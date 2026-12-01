@@ -13,7 +13,7 @@
 import { type Chart, type BirthInput, vimshottariDasha } from '~/lib/astro';
 import { GRAHAS, NAKSHATRAS, RASHIS, type StylePreset } from '~/content/vedic-mapping';
 import { LIFE_AREA_PROFILES, lifeAreaProfiles } from '~/content/life-areas';
-import { computeRegionalChart, getRegionalNakshatraName, getRegionalDisplayName, type RegionalSystem } from '~/lib/regional-calculations';
+import { computeRegionalPanchanga, type RegionalSystem } from '~/lib/regional-calculations';
 
 // ============================================================
 // INTERNAL ASTROLOGY REPORT
@@ -55,12 +55,23 @@ export interface InternalAstrologyReport {
   regional: {
     system: RegionalSystem;
     displayName: string;
+    state: string;
+    reckoning: 'amānta' | 'pūrṇimānta';
+    monthName: string;
+    year: number;
+    era: 'śaka' | 'vikram';
+    nativeRashiName: string;
+    nativeNakshatraName: string;
     nakshatraName?: string;
     newYearInfo?: { name: string; date: string; month: number };
   };
   
   // Chart notes/caveats
   notes: string[];
+
+  // Location disclosure
+  approximateLocation: boolean;
+  approximateLocationPlace?: string;
   
   // Generated timestamp
   generatedAt: number;
@@ -384,8 +395,9 @@ export function generateInternalReport(
   focusAreas: string | readonly string[],
   regional: RegionalSystem
 ): InternalAstrologyReport {
-  // Step 1: KUNDLI_ENGINE - Compute chart with regional adjustments
-  const chart = computeRegionalChart(input, regional);
+  // Step 1: KUNDLI_ENGINE - Compute chart and apply regional conventions
+  const regionalCalculation = computeRegionalPanchanga(input, regional);
+  const chart = regionalCalculation.chart;
   
   // Build planetary positions
   const planets = buildPlanetaryPositions(chart);
@@ -400,12 +412,15 @@ export function generateInternalReport(
   const problemAnalysis = analyzeProblem(chart, focusAreas);
   
   // Get regional info
-  const regionalNakshatraName = getRegionalNakshatraName(chart, regional);
-  const regionalDisplayName = getRegionalDisplayName(chart);
+  const regionalNakshatraName = regionalCalculation.nativeNakshatraName;
+  const regionalDisplayName = regionalCalculation.displayName;
   const lagnaSign = RASHIS[chart.lagna.signIndex];
   const moonSign = RASHIS[chart.moon.signIndex];
   const sunSign = RASHIS[chart.sunSign];
   const sunPlacement = chart.planets.find(p => p.key === 'sun');
+  const locationNote = chart.location.approximate
+    ? `Approximate location: ${chart.location.label} (fallback coordinates used).`
+    : undefined;
   
   return {
     // Core chart
@@ -441,18 +456,27 @@ export function generateInternalReport(
     regional: {
       system: regional,
       displayName: regionalDisplayName,
+      state: regionalCalculation.tradition.state,
+      reckoning: regionalCalculation.tradition.reckoning,
+      monthName: regionalCalculation.month.name,
+      year: regionalCalculation.year.value,
+      era: regionalCalculation.year.era,
+      nativeRashiName: regionalCalculation.nativeRashiName,
+      nativeNakshatraName: regionalCalculation.nativeNakshatraName,
       nakshatraName: regional !== 'vedic' ? regionalNakshatraName : undefined,
-      newYearInfo: regional !== 'vedic' ? (() => {
-        const names = ['Tamil New Year', 'Poila Boishakh', 'Vishu', 'Ugadi', 'Vikram Samvat', 'Vikram Samvat'];
-        const keys = ['tamil', 'bengali', 'malayalam', 'south-indian', 'north-indian'];
-        const idx = keys.indexOf(regional);
-        const name = idx >= 0 ? names[idx] : 'Vikram Samvat';
-        return { name, date: 'Chaitra Shukla 1', month: 3 };
-      })() : undefined,
+      newYearInfo: {
+        name: regionalCalculation.newYear.name,
+        date: regionalCalculation.newYear.description,
+        month: regionalCalculation.newYear.month,
+      },
     },
     
+    // Location disclosure
+    approximateLocation: chart.location.approximate,
+    approximateLocationPlace: chart.location.approximate ? chart.location.label : undefined,
+
     // Notes
-    notes: chart.notes || [],
+    notes: locationNote ? [...(chart.notes || []), locationNote] : chart.notes || [],
     
     // Timestamp
     generatedAt: Date.now(),

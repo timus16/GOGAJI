@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect, useCallback } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ChevronRight, Sparkles, Star, Shield, Heart, Gem, Crown, Zap, Eye, Loader2 } from "lucide-react";
+import { ChevronRight, Sparkles, Star, Shield, Gem, Crown, Eye, Loader2 } from "lucide-react";
 import { cn } from "~/lib/utils";
 
 gsap.registerPlugin(ScrollTrigger);
@@ -12,6 +12,17 @@ interface BirthInput {
   date: string;
   time: string;
   place: string;
+}
+
+interface PreviewResponse {
+  svg?: string;
+  chartFacts?: {
+    nakshatra?: string;
+    nakshatraDevanagari?: string;
+    rulingPlanet?: string;
+    namingSyllable?: string;
+    namingSyllableDevanagari?: string;
+  };
 }
 
 export default function HeroNicheA() {
@@ -32,14 +43,12 @@ export default function HeroNicheA() {
     namingSyllable: string;
     namingSyllableDevanagari: string;
   } | null>(null);
-  const [hasInteracted, setHasInteracted] = useState(false);
 
   const generatePreview = useCallback(async () => {
     if (!formData.name.trim() || !formData.date || !formData.time || !formData.place.trim()) return;
     
     setPreviewLoading(true);
     setPreviewError(null);
-    setHasInteracted(true);
     
     try {
       const response = await fetch("/api/preview/lightweight", {
@@ -62,7 +71,7 @@ export default function HeroNicheA() {
       
       if (!response.ok) throw new Error("Preview generation failed");
       
-      const data = await response.json();
+      const data = await response.json() as PreviewResponse;
       
       if (data.svg) {
         setPreviewImage(data.svg);
@@ -224,7 +233,7 @@ export default function HeroNicheA() {
                     id="hero-name"
                     type="text"
                     value={formData.name}
-                    onChange={(e) => { setFormData(prev => ({ ...prev, name: e.target.value })); setHasInteracted(true); }}
+                    onChange={(e) => { setFormData(prev => ({ ...prev, name: e.target.value })); }}
                     placeholder="Child's name"
                     className="input pr-12"
                     autoComplete="off"
@@ -484,7 +493,7 @@ function ParticleField({ count = 15 }: { count?: number }) {
           }}
         />
       ))}
-      <style jsx global>{`
+      <style>{`
         @keyframes particle-float {
           0%, 100% { opacity: 0; transform: translateY(0) scale(0.5); }
           10% { opacity: 0.6; }

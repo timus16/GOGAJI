@@ -1,6 +1,6 @@
 {
   "$schema": "https://app.kilo.ai/config.json",
-  "snapshot": true,
+  "snapshot": false,
   "indexing": {
     "enabled": true,
     "provider": "kilo",

@@ -58,6 +58,7 @@ for (const g of Object.values(GRAHAS)) {
   console.log("  " + g.name.padEnd(8) + " " + n + "\u00D7" + n + "  constant " + target + "  " + (ok ? "OK" : "*** FAILED ***") + "  (order=" + g.yantra.order + ")");
 }
 console.log(allOk ? "ALL MAGIC SQUARES VERIFIED" : "*** SQUARE DEFECT ***");
+if (!allOk) process.exitCode = 1;
 
 // Sample the day's motion to show pada-boundary sensitivity.
 const base = CASES[0];
@@ -97,8 +98,7 @@ for (const { input, systems } of REGIONAL_CASES) {
     
     console.log("  Regional System   : " + regional);
     console.log("  Regional Name     : " + (chart.regionalName || 'Standard'));
-    const malayalamNak = chart.malayalamNakshatra;
-    const malayalamName = typeof malayalamNak === 'object' && malayalamNak !== null && 'name' in malayalamNak ? malayalamNak.name : String(malayalamNak);
+    const malayalamName = chart.malayalamNakshatra || chart.moonNakshatra.name;
     console.log("  Moon Nakshatra    : " + chart.moonNakshatra.name + " (regional: " + (malayalamName || chart.moonNakshatra.name) + ")");
     console.log("  Lagna             : " + rashiOf(chart.lagna.signIndex).name + " " + dms(chart.lagna.degreeInSign));
     console.log("  Ayan\u0101\u1E43\u015Ba          : " + chart.ayanamsa.toFixed(4) + "\u00B0");

@@ -13,6 +13,7 @@ import { shouldCallAI } from "~/lib/qualification";
 import { captureSubmit } from "~/lib/crm";
 import { REGIONAL_SYSTEMS, type RegionalSystem } from "~/lib/regional-calculations";
 import { generateInternalReport, type InternalAstrologyReport } from "~/lib/astrology-pipeline";
+import { useChart } from "~/components/ChartProvider";
 
 interface Place {
   label: string;
@@ -201,6 +202,7 @@ interface GeneratorProps {
 }
 
 export default function Generator({ initialName = "", subject = "self", autoGenerate = false }: GeneratorProps) {
+  const { setChart: setStoredChart } = useChart();
   const [name, setName] = useState(initialName);
   // Direct-entry birth fields (no native date/time pickers): they compose the
   // same "YYYY-MM-DD" / "HH:MM[:SS]" strings the engine already expects, but a
@@ -363,6 +365,7 @@ export default function Generator({ initialName = "", subject = "self", autoGene
       // reported as an error instead of leaving the preview silently empty.
       buildWallpaperSvg({ chart: next, presetId: preset, width: PHONE.width, height: PHONE.height, fontFaceCss: previewFontFaceCss });
       setChart(next);
+      setStoredChart(next, input);
       // Generate internal astrology report (ALWAYS works - deterministic)
       try {
         const report = generateInternalReport(

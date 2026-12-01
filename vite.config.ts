@@ -33,8 +33,24 @@ export default defineConfig({
       external: ["@neondatabase/serverless", "cloudflare:workers", ...nodeBuiltins],
     },
   },
-  builder: {
-    esbuild: true,
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [
+                { name: "react", test: /node_modules[\\/]react(?:-dom)?[\\/]/, priority: 50 },
+                { name: "framer-motion", test: /node_modules[\\/]framer-motion[\\/]/, priority: 40 },
+                { name: "gsap", test: /node_modules[\\/](?:gsap|@gsap)[\\/]/, priority: 30 },
+                { name: "lucide-react", test: /node_modules[\\/]lucide-react[\\/]/, priority: 20 },
+                { name: "tanstack", test: /node_modules[\\/]@tanstack[\\/]/, priority: 10 },
+              ],
+            },
+          },
+        },
+      },
+    },
   },
   resolve: { alias: { "react-dom/server": "react-dom/server.edge" }, conditions: ["browser", "module", "import", "default"] },
   ssr: { resolve: { conditions: ["workerd", "edge", "worker", "browser"] } },

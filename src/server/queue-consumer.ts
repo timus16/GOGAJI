@@ -3,13 +3,14 @@
  * Runs with 15min timeout (Cloudflare Queues default), no 30s limit.
  */
 
-import { computeChart, type BirthInput } from "~/lib/astro";
+import { computeChart } from "~/lib/astro";
 import { type EnvLike } from "~/lib/env";
 import { assessChart, chartFactSheet } from "~/content/problems";
 import { presetById, getProblemAreaMantra, type ProblemArea, GRAHAS } from "~/content/vedic-mapping";
-import { readKundli, type Reading, type ReadingProvider } from "~/lib/gemini";
+import { readKundli } from "~/lib/gemini";
 import { nvidiaWallpaper, promptFromBrief, wallpaperSeed } from "~/lib/nvidia";
 import { errorMessage } from "~/lib/gemini";
+import type { JobData } from "~/server/jobs-do";
 
 export interface QueueMessage {
   jobId: string;
@@ -42,7 +43,9 @@ export async function processWallpaperJob(
   
   // Get DO stub
   const doId = env.JOBS_DO.idFromName("jobs");
-  const stub = env.JOBS_DO.get(doId);
+  const stub = env.JOBS_DO.get(doId) as DurableObjectStub<undefined> & {
+    updateJob(jobId: string, updates: Partial<JobData>): Promise<void>;
+  };
   
   console.log("[QueueConsumer] Got DO stub, updating status to processing");
   

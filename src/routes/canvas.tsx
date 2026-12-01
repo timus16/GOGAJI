@@ -1,15 +1,16 @@
 import { Link, useSearch } from '@tanstack/react-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
 import ZodiacWheel from '~/components/ZodiacWheel';
 import RashiChart from '~/components/RashiChart';
 import GenerateWallpaper from '~/components/GenerateWallpaper';
-import { Reveal, Chapter, Readout, Tag, Divider, cx } from '~/lib/ui';
-import { computeChart, computePanchang, vimshottariDasha, type Chart, type BirthInput, type Placement } from '~/lib/astro';
-import { GRAHAS, RASHIS, NAKSHATRAS, NAK_SPAN } from '~/content/vedic-mapping';
-import { dms, rashiOf } from '~/lib/astro';
+import { Reveal, Readout, Divider, cx } from '~/lib/ui';
+import { computePanchang, vimshottariDasha, type Chart, type Placement } from '~/lib/astro';
+import { GRAHAS, RASHIS, NAKSHATRAS } from '~/content/vedic-mapping';
+import { dms } from '~/lib/astro';
 import { createFileRoute } from '@tanstack/react-router';
+import { useChart } from '~/components/ChartProvider';
 
 function formatFixedDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -68,7 +69,7 @@ function PlanetDetail({ planet, chart, onClose }: PlanetDetailProps) {
               <Readout label="Sign" value={`${sign.name}`} tone="mute" />
               <Readout label="Degree in Sign" value={`${dms(planet.degreeInSign)}`} tone="mute" />
               <Readout label="House" value={String(house)} tone="gold" />
-              <Readout label="Nakshatra" value={`${nakshatra.name} -- Pada ${nakshatra.pada}`} tone="violet" />
+              <Readout label="Nakshatra" value={`${nakshatra.name} -- Pada ${planet.pada}`} tone="violet" />
               <Readout label="Retrograde" value={planet.retrograde ? 'Yes' : 'No'} tone={planet.retrograde ? 'crimson' : 'jade'} />
             </div>
 
@@ -196,7 +197,8 @@ function NakshatraDetail({ nakshatra, onClose }: NakshatraDetailProps) {
 
 function CanvasPage() {
   const search = useSearch({ from: '/canvas' });
-  const [chart, setChart] = useState<Chart | null>(null);
+  const [urlChart, setUrlChart] = useState<Chart | null>(null);
+  const { chart: storedChart } = useChart();
   const [view, setView] = useState<ViewMode>('wheel');
   const [showDrishti, setShowDrishti] = useState(true);
   const [selectedPlanet, setSelectedPlanet] = useState<string | null>(null);
@@ -204,15 +206,21 @@ function CanvasPage() {
   const [showGenerate, setShowGenerate] = useState(false);
 
   useEffect(() => {
-    if (search.chart) {
-      try {
-        const parsed = JSON.parse(search.chart as string);
-        setChart(parsed);
-      } catch {
-        // Invalid chart data
-      }
+    const raw = search.chart as unknown;
+    if (!raw) return;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || typeof parsed !== 'object') return;
+      const candidate = parsed as Chart & { utc?: string | number };
+      const utc = new Date(candidate.utc ?? NaN);
+      if (Number.isNaN(utc.getTime())) return;
+      setUrlChart({ ...candidate, utc } as Chart);
+    } catch {
+      return;
     }
   }, [search.chart]);
+
+  const chart = urlChart ?? storedChart;
 
   if (!chart) {
     return (

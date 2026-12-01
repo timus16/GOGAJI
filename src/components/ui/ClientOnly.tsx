@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
-let isClient = false;
-
 export function ClientOnly({ 
   children, 
   fallback = null 
@@ -15,7 +13,6 @@ export function ClientOnly({
   const [isClientState, setIsClientState] = useState(false);
 
   useEffect(() => {
-    isClient = true;
     setIsClientState(true);
   }, []);
 
@@ -31,7 +28,6 @@ export function useIsClient(): boolean {
   const [isClientState, setIsClientState] = useState(false);
 
   useEffect(() => {
-    isClient = true;
     setIsClientState(true);
   }, []);
 
@@ -42,7 +38,6 @@ export function NoSSR({ children }: { children: ReactNode }) {
   const [isClientState, setIsClientState] = useState(false);
 
   useEffect(() => {
-    isClient = true;
     setIsClientState(true);
   }, []);
 

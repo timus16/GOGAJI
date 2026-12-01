@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
 import Generator from '~/components/Generator';
 import { Reveal, Chapter } from '~/lib/ui';
 
 function ChartPage() {
-  const [showGenerator, setShowGenerator] = useState(true);
+  const [showGenerator] = useState(true);
 
   return (
     <>

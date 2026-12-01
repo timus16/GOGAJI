@@ -14,7 +14,7 @@ export const Route = createFileRoute("/wallpaper/$token")({
             });
           }
 
-          const sessionToken = readSessionToken(request);
+          const sessionToken = await readSessionToken(request);
           const userId = sessionToken ? await currentUserId(request, sessionToken) : null;
 
           if (!userId) {

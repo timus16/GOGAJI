@@ -2,10 +2,10 @@ import { Link, useSearch, createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
-import { Reveal, Chapter, Readout, Divider, Tag, cx } from '~/lib/ui';
+import { Reveal, Readout } from '~/lib/ui';
 import { computeChart, type Chart, type BirthInput } from '~/lib/astro';
-import { GRAHAS, RASHIS, NAKSHATRAS, NAK_SPAN } from '~/content/vedic-mapping';
-import { dms, rashiOf } from '~/lib/astro';
+import { GRAHAS, RASHIS } from '~/content/vedic-mapping';
+import { useChart } from '~/components/ChartProvider';
 
 const STORAGE_KEY = 'gogaji.profiles';
 
@@ -46,7 +46,8 @@ function deleteProfile(input: BirthInput) {
 export default function ProfilesPage() {
   const search = useSearch({ from: '/profiles' });
   const [profiles, setProfiles] = useState<BirthInput[]>([]);
-  const [chart, setChart] = useState<Chart | null>(null);
+  const [urlChart, setUrlChart] = useState<Chart | null>(null);
+  const { chart: storedChart, setChart: setStoredChart } = useChart();
   const [editing, setEditing] = useState<BirthInput | null>(null);
   const [editData, setEditData] = useState<Partial<BirthInput>>({});
 
@@ -55,13 +56,21 @@ export default function ProfilesPage() {
   }, []);
 
   useEffect(() => {
-    if (search.chart) {
-      try {
-        const parsed = JSON.parse(search.chart as string);
-        setChart(parsed);
-      } catch { }
+    const raw = search.chart as unknown;
+    if (!raw) return;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || typeof parsed !== 'object') return;
+      const candidate = parsed as Chart & { utc?: string | number };
+      const utc = new Date(candidate.utc ?? NaN);
+      if (Number.isNaN(utc.getTime())) return;
+      setUrlChart({ ...candidate, utc } as Chart);
+    } catch {
+      return;
     }
   }, [search.chart]);
+
+  const chart = urlChart ?? storedChart;
 
   const handleSave = (input: BirthInput) => {
     saveProfile(input);
@@ -180,7 +189,7 @@ export default function ProfilesPage() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {profiles.map((profile, i) => {
               const c = computeChart(profile);
-              const moon = c.GRAHAS.find(p => p.key === 'moon')!;
+              const selectProfile = () => setStoredChart(c, profile);
               return (
                 <motion.article
                   key={`${profile.name}-${profile.date}-${profile.time}`}
@@ -215,6 +224,7 @@ export default function ProfilesPage() {
                     <Link
                       to="/canvas"
                       search={{ chart: JSON.stringify(c) }}
+                      onClick={selectProfile}
                       className="flex-1 rounded-xl border border-gold/30 bg-void/60 px-3 py-2 text-center font-serif text-sm tracking-wide text-bone hover:border-gold hover:bg-gold/10"
                     >
                       View Canvas
@@ -222,6 +232,7 @@ export default function ProfilesPage() {
                     <Link
                       to="/match"
                       search={{ chart: JSON.stringify(c) }}
+                      onClick={selectProfile}
                       className="flex-1 rounded-xl border border-gold/30 bg-void/60 px-3 py-2 text-center font-serif text-sm tracking-wide text-bone hover:border-gold hover:bg-gold/10"
                     >
                       Match

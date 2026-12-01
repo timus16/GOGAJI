@@ -4,10 +4,6 @@
  */
 
 import type { QuotaIdentity } from "./session-utils.server";
-import { 
-  authAttemptLimit as authAttemptLimitFn, 
-  authAttemptWindowMs as authAttemptWindowMsFn 
-} from "./session-utils.server";
 import {
   requestIp as requestIpWorker,
   currentUserId as currentUserIdWorker,
@@ -78,7 +74,7 @@ export async function clearSessionCookie(request?: Request): Promise<string | vo
 
 export async function consumeAuthAttempt(key: string, request?: Request): Promise<string | undefined> {
   if (isCloudflareWorker() && request) {
-    return consumeAuthAttemptWorker(key, request);
+    return consumeAuthAttemptWorker(key);
   }
   const mod = await loadSession();
   return mod.consumeAuthAttempt(key, request);

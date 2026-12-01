@@ -1,28 +1,31 @@
-﻿/**
- * Regional Astrological Calculation Systems
- * 
- * Supports: vedic (standard), tamil, bengali, malayalam, north-indian, south-indian
- * 
- * Each system has different:
- * - Ayanāṃśa (precession calculation)
- * - House system (though most use whole-sign)
- * - Daśā variations
- * - Nakshatra naming variations
- * - New year calculation
+/**
+ * Regional pañchāṅga conventions applied to deterministic engine facts.
+ *
+ * The engine remains the only source of positions, tithi, lunar-month and
+ * saṃvat facts. This layer selects a state convention and labels those facts.
  */
 
-import { computeChart, type Chart, type BirthInput } from '~/lib/astro';
+import {
+  computeChart,
+  computePanchang,
+  type BirthInput,
+  type Chart,
+  type Panchang,
+} from '~/lib/astro';
+import {
+  REGIONAL_SYSTEM_BY_STATE,
+  REGIONAL_SYSTEM_DEFAULTS,
+  REGIONAL_SYSTEM_TRADITIONS,
+  regionalNewYearRule,
+  traditionByState,
+  traditionsByPlace,
+  type RegionalNewYearRule,
+  type RegionalSystemId,
+  type RegionalTradition,
+} from '~/content/regional';
 
-/** Supported regional systems */
-export type RegionalSystem = 
-  | 'vedic'      // Standard Lāhiri, all India
-  | 'tamil'      // Tamil Nadu, different planetary strengths
-  | 'bengali'    // Bengal/Odisha, Bengali calendar
-  | 'malayalam'  // Kerala, Manmatha nakshatra
-  | 'north-indian' // North India, KP style
-  | 'south-indian'; // Karnataka/Tamil Nadu, Sputa daśā
+export type RegionalSystem = RegionalSystemId;
 
-/** Regional system display info */
 export interface RegionalInfo {
   id: RegionalSystem;
   name: string;
@@ -30,230 +33,333 @@ export interface RegionalInfo {
   flag?: string;
 }
 
-/** All supported regional systems */
 export const REGIONAL_SYSTEMS: RegionalInfo[] = [
-  { id: 'vedic', name: 'Standard Vedic', description: 'Lāhiri ayanāṃśa, Vimśottarī daśā (All India)' },
-  { id: 'tamil', name: 'Tamil Jathaka', description: 'Tamil calendar, different planetary strengths', flag: '🇮🇳' },
-  { id: 'bengali', name: 'Bengali', description: 'Bengali calendar, Bengali new year (Poila Boishakh)', flag: '🇮🇳' },
-  { id: 'malayalam', name: 'Malayalam', description: 'Kerala calendar, Manmatha nakshatra system', flag: '🇮🇳' },
-  { id: 'north-indian', name: 'North Indian (KP)', description: 'KP style, Cusps-based calculations', flag: '🇮🇳' },
-  { id: 'south-indian', name: 'South Indian', description: 'Karnataka style, Sputa daśā', flag: '🇮🇳' },
+  { id: 'vedic', name: 'Standard Vedic', description: 'Lāhiri ayanāṃśa and Vimśottarī daśā (All India)' },
+  { id: 'tamil', name: 'Tamil Jathaka', description: 'Tamil reckoning, new-year and native names; Vimśottarī daśā', flag: '🇮🇳' },
+  { id: 'bengali', name: 'Bengali', description: 'Bengali reckoning, new-year and native names; Vimśottarī daśā', flag: '🇮🇳' },
+  { id: 'malayalam', name: 'Malayalam', description: 'Kerala reckoning, new-year and native names; Vimśottarī daśā', flag: '🇮🇳' },
+  { id: 'north-indian', name: 'North Indian (KP)', description: 'North-Indian conventions; KP cusp houses are not computed', flag: '🇮🇳' },
+  { id: 'south-indian', name: 'South Indian', description: 'South-Indian conventions; Sputa daśā is not computed', flag: '🇮🇳' },
 ];
 
-/**
- * Regional Ayanāṃśa values (approximate differences from Lāhiri)
- * 
- * These are simplified - real regional calculations have more nuance.
- * Most systems use Lāhiri but some have slight differences.
- */
 export const REGIONAL_AYANAMSA_OFFSETS: Record<RegionalSystem, number> = {
-  'vedic': 0,           // Lāhiri is standard
-  'tamil': 0,           // Uses Lāhiri
-  'bengali': 0,         // Uses Lāhiri (Raman ayanāṃśa variant)
-  'malayalam': 0,       // Uses Lāhiri
-  'north-indian': 0,    // Uses Lāhiri but different cusps
-  'south-indian': 0,    // Uses Lāhiri
+  'vedic': 0,
+  'tamil': 0,
+  'bengali': 0,
+  'malayalam': 0,
+  'north-indian': 0,
+  'south-indian': 0,
 };
 
-/**
- * Regional Nakshatra Name Variations
- * 
- * Some regions use slightly different names for nakshatras.
- */
 export const REGIONAL_NAKSHATRA_NAMES: Record<RegionalSystem, Record<string, string>> = {
-  'vedic': {},  // Uses standard names
-  'tamil': {},  // Tamil uses same names but different pronunciation
-  'bengali': {
-    'Ashwini': 'Ashwini',
-    'Bharani': 'Bharani',
-    'Kritika': 'Krittika',
-    // Similar variations
-  },
-  'malayalam': {
-    'Ashwini': 'Aswathi',
-    'Bharani': 'Bharani',
-    'Kritika': 'Kolithai',
-    // Malayalam has unique names
-  },
-  'north-indian': {},  // Uses standard names
-  'south-indian': {},  // Uses standard names
+  'vedic': {},
+  'tamil': {},
+  'bengali': {},
+  'malayalam': {},
+  'north-indian': {},
+  'south-indian': {},
 };
 
-/**
- * Regional New Year dates
- * 
- * Different regions have different new year dates.
- */
-export const REGIONAL_NEW_YEAR: Record<RegionalSystem, { name: string; date: string; month: number }> = {
-  'vedic': { name: 'Vikram Samvat', date: 'Chaitra Shukla 1', month: 1 },  // ~April
-  'tamil': { name: 'Tamil New Year', date: 'Chithirai 1', month: 4 },     // April 14
-  'bengali': { name: 'Poila Boishakh', date: '1 Boishakh', month: 4 },     // April 14/15
-  'malayalam': { name: 'Vishu', date: '1 Medam', month: 4 },              // April 14
-  'north-indian': { name: 'Vikram Samvat', date: 'Chaitra Shukla 1', month: 1 },
-  'south-indian': { name: 'Ugadi', date: 'Chaitra Shukla 1', month: 3 },  // March/April
-};
+export interface RegionalNewYearSummary {
+  name: string;
+  date: string;
+  month: number;
+}
+
+export interface RegionalNewYearInfo extends RegionalNewYearSummary {
+  description: string;
+  kind: RegionalNewYearRule['kind'];
+  passed: boolean;
+  precision: 'engine-boundary' | 'published-approximation' | 'not computed';
+}
+
+export interface RegionalMonthInfo {
+  name: string;
+  index: number;
+  reckoning: RegionalTradition['reckoning'];
+  amantaName: string;
+  purnimantaName: string;
+}
+
+export interface RegionalYearInfo {
+  era: RegionalTradition['samvatEra'];
+  value: number;
+  adjusted: boolean;
+  newYearPassed: boolean;
+}
+
+export interface RegionalCalculation {
+  system: RegionalSystem;
+  displayName: string;
+  tradition: RegionalTradition;
+  month: RegionalMonthInfo;
+  year: RegionalYearInfo;
+  newYear: RegionalNewYearInfo;
+  nativeRashiName: string;
+  nativeNakshatraName: string;
+  nativeLagnaRashiName: string;
+  panchang: Panchang;
+  dashaSystem: 'vimshottari';
+  notComputed: string[];
+}
+
+export interface RegionalChart extends Chart {
+  regionalSystem: RegionalSystem;
+  regionalName: string;
+  regionalTradition: RegionalTradition;
+  regionalMonthName: string;
+  regionalYear: number;
+  regionalEra: RegionalTradition['samvatEra'];
+  regionalRashiName: string;
+  regionalNakshatraName: string;
+  malayalamNakshatra?: string;
+}
+
+export interface RegionalPanchanga extends RegionalCalculation {
+  chart: RegionalChart;
+}
+
+function regionalInfo(system: RegionalSystem): RegionalInfo {
+  const info = REGIONAL_SYSTEMS.find((candidate) => candidate.id === system);
+  if (!info) throw new Error('Unsupported regional system');
+  return info;
+}
 
 /**
- * Calculate chart with regional adjustments
+ * Automatic selection is deterministic: the longest matching state alias wins;
+ * equal aliases retain INDIAN_STATES order. The canonical state-to-system map
+ * then selects one of the six supported systems. An explicit request always
+ * wins and is never overridden by place matching.
  */
+export function selectRegionalSystem(place: string): RegionalSystem {
+  const matched = traditionsByPlace(place)[0];
+  return matched ? (REGIONAL_SYSTEM_BY_STATE[matched.state] ?? 'vedic') : 'vedic';
+}
+
+/**
+ * Explicit-system state selection uses the same longest-alias/table-order tie
+ * break, restricted to states valid for that system. If the place does not
+ * identify a valid state, the system's first canonical default is used.
+ */
+export function selectRegionalTradition(
+  place: string,
+  system: RegionalSystem,
+): RegionalTradition {
+  const candidates = new Set(REGIONAL_SYSTEM_TRADITIONS[system]);
+  const matched = traditionsByPlace(place).find((tradition) => candidates.has(tradition.state));
+  if (matched) return matched;
+
+  const fallback = traditionByState(REGIONAL_SYSTEM_DEFAULTS[system]);
+  if (!fallback) throw new Error('Regional default tradition is missing');
+  return fallback;
+}
+
+interface CivilDate {
+  year: number;
+  month: number;
+  day: number;
+}
+
+function civilDate(date: string): CivilDate {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date);
+  if (!match) throw new Error('Invalid regional birth date');
+  return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
+}
+
+function newYearPassed(
+  rule: RegionalNewYearRule,
+  panchang: Panchang,
+  date: CivilDate,
+): boolean {
+  if (rule.kind === 'lunar' && rule.month === 'chaitra') {
+    return panchang.lunarMonth.amantaIndex === 0 || date.month >= 4;
+  }
+  if (rule.kind === 'lunar' && rule.month === 'kartika') {
+    return date.month >= 10 && panchang.lunarMonth.amantaIndex >= 7;
+  }
+  if (rule.kind === 'solar') {
+    return date.month > rule.approximateMonth
+      || (date.month === rule.approximateMonth && date.day >= rule.approximateDay);
+  }
+  return false;
+}
+
+function regionalYear(
+  era: RegionalTradition['samvatEra'],
+  panchang: Panchang,
+  rule: RegionalNewYearRule,
+  date: CivilDate,
+): RegionalYearInfo {
+  const engineYear = era === 'śaka' ? panchang.samvat.shaka : panchang.samvat.vikram;
+  const passed = newYearPassed(rule, panchang, date);
+  const value = passed ? engineYear : engineYear - 1;
+  return { era, value, adjusted: value !== engineYear, newYearPassed: passed };
+}
+
+function regionalMonth(
+  reckoning: RegionalTradition['reckoning'],
+  panchang: Panchang,
+): RegionalMonthInfo {
+  const index = reckoning === 'amānta'
+    ? panchang.lunarMonth.amantaIndex
+    : panchang.lunarMonth.purnimantaIndex;
+  const name = reckoning === 'amānta'
+    ? panchang.lunarMonth.amantaName
+    : panchang.lunarMonth.purnimantaName;
+  return {
+    name,
+    index,
+    reckoning,
+    amantaName: panchang.lunarMonth.amantaName,
+    purnimantaName: panchang.lunarMonth.purnimantaName,
+  };
+}
+
+function regionalNewYearInfo(
+  rule: RegionalNewYearRule,
+  passed: boolean,
+): RegionalNewYearInfo {
+  const month = rule.kind === 'solar'
+    ? rule.approximateMonth
+    : rule.kind === 'lunar'
+      ? (rule.month === 'chaitra' ? 4 : 11)
+      : 0;
+  const precision = rule.kind === 'solar'
+    ? 'published-approximation'
+    : rule.kind === 'lunar'
+      ? 'engine-boundary'
+      : 'not computed';
+  return {
+    name: rule.name,
+    date: rule.description,
+    month,
+    description: rule.description,
+    kind: rule.kind,
+    passed,
+    precision,
+  };
+}
+
+function regionalNotComputed(
+  system: RegionalSystem,
+  rule: RegionalNewYearRule,
+): string[] {
+  const notes: string[] = [];
+  if (rule.kind === 'solar') {
+    notes.push('Exact Meṣa saṅkrānti instant is not computed; the published April approximation is used.');
+  }
+  if (rule.kind === 'unspecified') {
+    notes.push('Regional new-year rule is not computed because the content rule is unspecified.');
+  }
+  if (system === 'north-indian') {
+    notes.push('KP/Placidus cusp houses are not computed; the engine exposes whole-sign houses only.');
+  }
+  if (system === 'south-indian') {
+    notes.push('Sputa daśā is not computed; the engine-derived Vimśottarī daśā remains in use.');
+  }
+  return notes;
+}
+
+function calculateRegional(chart: Chart, system: RegionalSystem): RegionalCalculation {
+  const panchang = computePanchang(chart.utc, chart.offsetMinutes);
+  const tradition = selectRegionalTradition(chart.input.place, system);
+  const rule = regionalNewYearRule(tradition);
+  const date = civilDate(chart.input.date);
+  const month = regionalMonth(tradition.reckoning, panchang);
+  const year = regionalYear(tradition.samvatEra, panchang, rule, date);
+  const nativeRashiName = tradition.rashis[chart.moonSign];
+  const nativeNakshatraName = tradition.nakshatras[chart.moon.nakshatraIndex];
+  const nativeLagnaRashiName = tradition.rashis[chart.lagna.signIndex];
+
+  if (!nativeRashiName || !nativeNakshatraName || !nativeLagnaRashiName) {
+    throw new Error('Regional tradition is missing a native rāśi or nakṣatra');
+  }
+
+  return {
+    system,
+    displayName: regionalInfo(system).name,
+    tradition,
+    month,
+    year,
+    newYear: regionalNewYearInfo(rule, year.newYearPassed),
+    nativeRashiName,
+    nativeNakshatraName,
+    nativeLagnaRashiName,
+    panchang,
+    dashaSystem: 'vimshottari',
+    notComputed: regionalNotComputed(system, rule),
+  };
+}
+
+function computeRegionalDetails(
+  input: BirthInput,
+  system: RegionalSystem,
+): RegionalPanchanga {
+  const chart = computeChart(input);
+  const calculation = calculateRegional(chart, system);
+  const regionalChart = chart as RegionalChart;
+  regionalChart.regionalSystem = calculation.system;
+  regionalChart.regionalName = calculation.displayName;
+  regionalChart.regionalTradition = calculation.tradition;
+  regionalChart.regionalMonthName = calculation.month.name;
+  regionalChart.regionalYear = calculation.year.value;
+  regionalChart.regionalEra = calculation.year.era;
+  regionalChart.regionalRashiName = calculation.nativeRashiName;
+  regionalChart.regionalNakshatraName = calculation.nativeNakshatraName;
+  regionalChart.malayalamNakshatra = calculation.nativeNakshatraName;
+  return { ...calculation, chart: regionalChart };
+}
+
 export function computeRegionalChart(
   input: BirthInput,
-  regional: RegionalSystem
-): Chart {
-  // Base chart always uses Lāhiri (the standard)
-  const chart = computeChart(input);
-  
-  // Apply regional adjustments
-  if (regional !== 'vedic') {
-    applyRegionalAdjustments(chart, regional);
-  }
-  
-  return chart;
+  regional: RegionalSystem,
+): RegionalChart {
+  return computeRegionalDetails(input, regional).chart;
 }
 
-/**
- * Apply regional adjustments to the chart
- */
-function applyRegionalAdjustments(chart: Chart, regional: RegionalSystem): void {
-  switch (regional) {
-    case 'tamil':
-      // Tamil calculations - different planetary strengths considered
-      applyTamilAdjustments(chart);
-      break;
-    case 'bengali':
-      // Bengali calculations
-      applyBengaliAdjustments(chart);
-      break;
-    case 'malayalam':
-      // Malayalam calculations - Manmatha nakshatra
-      applyMalayalamAdjustments(chart);
-      break;
-    case 'north-indian':
-      // North Indian KP style
-      applyNorthIndianAdjustments(chart);
-      break;
-    case 'south-indian':
-      // South Indian style
-      applySouthIndianAdjustments(chart);
-      break;
-    default:
-      // No adjustments for vedic
-      break;
-  }
+export function computeRegionalPanchanga(
+  input: BirthInput,
+  regional: RegionalSystem,
+): RegionalPanchanga {
+  return computeRegionalDetails(input, regional);
 }
 
-/**
- * Tamil adjustments - different planetary strengths
- */
-function applyTamilAdjustments(chart: Chart): void {
-  // In Tamil astrology, planetary strengths (shad bala) are calculated differently
-  // For now, we just mark the chart with Tamil regional flag
-  (chart as any).regionalSystem = 'tamil';
-  (chart as any).regionalName = 'Tamil Jathaka';
-}
-
-/**
- * Bengali adjustments - Bengali calendar variations
- */
-function applyBengaliAdjustments(chart: Chart): void {
-  (chart as any).regionalSystem = 'bengali';
-  (chart as any).regionalName = 'Bengali Panji';
-}
-
-/**
- * Malayalam adjustments - Manmatha nakshatra system
- */
-function applyMalayalamAdjustments(chart: Chart): void {
-  (chart as any).regionalSystem = 'malayalam';
-  (chart as any).regionalName = 'Malayalam Manmatha';
-  
-  // Malayalam nakshatra names are different
-  // Map standard to Malayalam
-  const malayalamNames: Record<string, string> = {
-    'Ashwini': 'Aswathi',
-    'Bharani': 'Bharani',
-    'Kritika': 'Kolithai',
-    'Rohini': 'Rohini',
-    'Mrigashira': 'Makayiram',
-    'Ardra': 'Thiruvathira',
-    'Punarvasu': 'Punartham',
-    'Pushya': 'Pooyam',
-    'Ashlesha': 'Ayiliam',
-    'Magha': 'Makam',
-    'Purva Phalguni': 'Pooram',
-    'Uttara Phalguni': 'Uthram',
-    'Hasta': 'Hastham',
-    'Chitra': 'Chithira',
-    'Swati': 'Swathi',
-    'Vishakha': 'Vishakham',
-    'Anuradha': 'Anizham',
-    'Jyeshtha': 'Thrikketa',
-    'Mula': 'Moolam',
-    'Purva Ashadha': 'Pooradam',
-    'Uttara Ashadha': 'Uthradam',
-    'Shravana': 'Thiruvonam',
-    'Dhanishtha': 'Avittam',
-    'Shatabhisha': 'Chatayam',
-    'Purva Bhadrapada': 'Poorattadhi',
-    'Uttara Bhadrapada': 'Uthrittadhi',
-    'Revati': 'Revathi',
-  };
-  (chart as any).malayalamNakshatra = malayalamNames[chart.moonNakshatra.name] || chart.moonNakshatra.name;
-}
-
-/**
- * North Indian KP style adjustments
- */
-function applyNorthIndianAdjustments(chart: Chart): void {
-  (chart as any).regionalSystem = 'north-indian';
-  (chart as any).regionalName = 'North Indian KP';
-  
-  // KP uses Cusp-based house system instead of whole-sign
-  // This affects house calculations significantly
-  // For now, we just mark the chart
-}
-
-/**
- * South Indian adjustments
- */
-function applySouthIndianAdjustments(chart: Chart): void {
-  (chart as any).regionalSystem = 'south-indian';
-  (chart as any).regionalName = 'South Indian';
-}
-
-/**
- * Get regional nakshatra name if different
- */
 export function getRegionalNakshatraName(chart: Chart, regional: RegionalSystem): string {
-  if (regional === 'malayalam') {
-    return (chart as any).malayalamNakshatra || chart.moonNakshatra.name;
+  const regionalChart = chart as Partial<RegionalChart>;
+  if (regionalChart.regionalSystem === regional && regionalChart.regionalNakshatraName) {
+    return regionalChart.regionalNakshatraName;
   }
-  
-  const names = REGIONAL_NAKSHATRA_NAMES[regional];
-  if (names && names[chart.moonNakshatra.name]) {
-    return names[chart.moonNakshatra.name];
-  }
-  
-  return chart.moonNakshatra.name;
+  return calculateRegional(chart, regional).nativeNakshatraName;
 }
 
-/**
- * Get regional display name for the chart
- */
 export function getRegionalDisplayName(chart: Chart): string {
-  return (chart as any).regionalName || 'Standard Vedic';
+  return (chart as Partial<RegionalChart>).regionalName ?? 'Standard Vedic';
 }
 
-/**
- * Check if regional system is different from standard
- */
 export function isRegionalVariant(regional: RegionalSystem): boolean {
   return regional !== 'vedic';
 }
 
-/**
- * Get regional new year info
- */
-export function getRegionalNewYear(regional: RegionalSystem) {
+function legacyNewYear(system: RegionalSystem): RegionalNewYearSummary {
+  const tradition = selectRegionalTradition('', system);
+  const rule = regionalNewYearRule(tradition);
+  const month = rule.kind === 'solar'
+    ? rule.approximateMonth
+    : rule.kind === 'lunar'
+      ? (rule.month === 'chaitra' ? 4 : 11)
+      : 0;
+  return { name: rule.name, date: rule.description, month };
+}
+
+export const REGIONAL_NEW_YEAR: Record<RegionalSystem, RegionalNewYearSummary> = {
+  'vedic': legacyNewYear('vedic'),
+  'tamil': legacyNewYear('tamil'),
+  'bengali': legacyNewYear('bengali'),
+  'malayalam': legacyNewYear('malayalam'),
+  'north-indian': legacyNewYear('north-indian'),
+  'south-indian': legacyNewYear('south-indian'),
+};
+
+export function getRegionalNewYear(regional: RegionalSystem): RegionalNewYearSummary {
   return REGIONAL_NEW_YEAR[regional];
 }

@@ -15,7 +15,7 @@ import { dms, rashiOf } from "~/lib/astro";
 import {
   GRAHAS, NAKSHATRAS, presetById, type MotifKey, type StylePreset,
 } from "~/content/vedic-mapping";
-import { REGIONAL_SYSTEMS, type RegionalSystem } from "~/lib/regional-calculations";
+import { REGIONAL_SYSTEMS } from "~/lib/regional-calculations";
 import {
   houseBhavaName, lifeAreaProfiles, type EmblemKey, type LifeAreaProfile,
 } from "~/content/life-areas";
@@ -100,7 +100,7 @@ export interface WallpaperOptions {
 /* ------------------------------------------------------------------ motifs */
 
 /** Each motif is drawn inside a unit box: x,y in [-0.5, 0.5]. */
-function motifShape(m: MotifKey, sw: number): string {
+function motifShape(m: MotifKey, sw: number): string | undefined {
   const st = `fill="none" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"`;
   switch (m) {
     case "horse":

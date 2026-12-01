@@ -1,31 +1,21 @@
-import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
 import { hashPassword, verifyPassword, signSession, verifySession, randomId } from "./auth";
 import {
   findUserByEmail,
   findUserById,
   insertUser,
   setUserPlan,
-  type UserRow,
-  type DbResult,
 } from "./db";
 import {
   checkQuota,
   currentQuotaIdentity,
-  type QuotaIdentity,
   type QuotaResult,
 } from "./quota.server";
 import {
   readSessionToken,
-  currentUserId,
   setSessionCookie,
   clearSessionCookie,
-  requestIp,
   consumeAuthAttempt,
-  authAttemptLimit,
-  authAttemptWindowMs,
 } from "./session-helpers";
-import { isProduction } from "./auth";
 
 export type Plan = "free" | "premium";
 
@@ -221,7 +211,8 @@ export async function sessionState(
 
     const userResult = await findUserById(userId);
     if (!userResult.ok || !userResult.value) {
-      return { ok: false, error: "User not found: " + (userResult.error || "unknown") };
+      const error = "error" in userResult ? userResult.error : "unknown";
+      return { ok: false, error: "User not found: " + (error || "unknown") };
     }
 
     const user = userResult.value;

@@ -1,7 +1,7 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
 import Razorpay from "razorpay";
 import { readSessionToken, currentUserId } from "~/server/session-helpers";
-import { findUserById, insertUser } from "~/server/db";
+import { insertUser } from "~/server/db";
 import { randomId } from "~/server/auth";
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID?.trim();
@@ -26,7 +26,7 @@ interface CreateOrderRequest {
     wallpaperPrompt: string;
     image?: { dataUrl: string; mime: string; width: number; height: number };
     presetId?: string;
-    focusAreas?: string[];
+    focusAreas?: string[] | string;
   };
   deviceId?: string;
 }
@@ -60,7 +60,7 @@ export const Route = createFileRoute("/api/payment/create-order")({
             );
           }
 
-          const token = readSessionToken(request);
+          const token = await readSessionToken(request);
           let userId = token ? await currentUserId(request, token) : null;
 
           if (!userId) {
@@ -149,9 +149,9 @@ export const Route = createFileRoute("/api/payment/create-order")({
 
           const response: CreateOrderResponse = {
             orderId: order.id,
-            amount: order.amount,
+            amount: order.amount as number,
             currency: order.currency,
-            keyId: RAZORPAY_KEY_ID,
+            keyId: RAZORPAY_KEY_ID!,
             wallpaperToken,
           };
 

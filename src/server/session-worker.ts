@@ -3,15 +3,10 @@
  * Works with standard Request/Response objects and Cloudflare Workers headers.
  */
 
-import { 
-  
-  
-  isProduction, 
-  
-  hmacHexWith, 
-  ipHashSecret, 
-  safeEqual,
-  SESSION_TTL_SECONDS 
+import {
+  isProduction,
+  verifySession,
+  SESSION_TTL_SECONDS
 } from "./auth";
 import type { QuotaIdentity } from "./session-utils.server";
 
@@ -66,7 +61,7 @@ export function setSessionCookie(token: string, request: Request): string {
     (options.secure ? "; Secure" : "");
 }
 
-export function clearSessionCookie(request: Request): string {
+export function clearSessionCookie(_request: Request): string {
   return SESSION_COOKIE + "=; Path=/; HttpOnly; SameSite=lax; Max-Age=0";
 }
 

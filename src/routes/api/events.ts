@@ -12,7 +12,6 @@ import {
 import { type PlanetKey } from "~/content/vedic-mapping";
 
 const DEFAULT_INTERVAL = 30000;
-const YEAR_MS = 365.25 * 86400000;
 
 interface TransitPosition {
   planet: PlanetKey;
@@ -95,7 +94,7 @@ function getDashaInfo(chart: Chart): DashaInfo {
   };
 }
 
-function getKaalTimings(forDate: Date, latitude: number, longitude: number, timezone: string): KaalTiming[] {
+function getKaalTimings(forDate: Date): KaalTiming[] {
   const dayStart = new Date(forDate);
   dayStart.setUTCHours(0, 0, 0, 0);
 
@@ -136,7 +135,7 @@ function buildEvent(chart: Chart, at: Date): SSEEvent {
   const transits = mapTransits(astroTransits);
   const dasha = getDashaInfo(chart);
   const panchang = computePanchang(at, chart.offsetMinutes);
-  const kaalTimings = getKaalTimings(at, chart.input.latitude, chart.input.longitude, chart.input.timezone);
+  const kaalTimings = getKaalTimings(at);
 
   return {
     timestamp: at.toISOString(),
@@ -147,11 +146,9 @@ function buildEvent(chart: Chart, at: Date): SSEEvent {
   };
 }
 
-function parseChartParam(searchParams: URLSearchParams): Chart | null {
-  const chartParam = searchParams.get("chart");
-  if (!chartParam) return null;
+async function parseChartBody(request: Request): Promise<Chart | null> {
   try {
-    const input: BirthInput = JSON.parse(chartParam);
+    const input: BirthInput = await request.json();
     return computeChart(input);
   } catch {
     return null;
@@ -165,14 +162,14 @@ function formatSSE(data: SSEEvent): string {
 export const Route = createFileRoute("/api/events")({
   server: {
     handlers: {
-      GET: async ({ request }) => {
+      POST: async ({ request }) => {
         const url = new URL(request.url);
         const searchParams = url.searchParams;
 
         const intervalParam = searchParams.get("interval");
         const interval = intervalParam ? Math.max(1000, parseInt(intervalParam, 10)) : DEFAULT_INTERVAL;
 
-        const chart = parseChartParam(searchParams);
+        const chart = await parseChartBody(request);
         if (!chart) {
           return new Response(
             JSON.stringify({ error: "Invalid or missing chart parameter" }),

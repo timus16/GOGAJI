@@ -1,6 +1,6 @@
+/// <reference types="@cloudflare/workers-types" />
 import {
   createStartHandler,
-  defaultStreamHandler,
   createServerEntry as createCoreServerEntry,
 } from "@tanstack/react-start/server";
 import type { Register } from "@tanstack/react-router";

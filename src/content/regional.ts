@@ -15,6 +15,19 @@ export interface RegionalTradition {
   notes: string[];
 }
 
+export type RegionalSystemId =
+  | 'vedic'
+  | 'tamil'
+  | 'bengali'
+  | 'malayalam'
+  | 'north-indian'
+  | 'south-indian';
+
+export type RegionalNewYearRule =
+  | { kind: 'lunar'; month: 'chaitra' | 'kartika'; paksha: 'śukla'; day: 1; name: string; description: string }
+  | { kind: 'solar'; sign: 'meṣa'; approximateMonth: 4; approximateDay: number; name: string; description: string }
+  | { kind: 'unspecified'; name: string; description: string };
+
 // ——— script-level sequences (12 raśis, 27 nakṣatras, Aśvinī..Revatī) ———
 
 const RASHI_MR = ["मेष","वृषभ","मिथुन","कर्क","सिंह","कन्या","तूळ","वृश्चिक","धनु","मकर","कुंभ","मीन"];
@@ -95,6 +108,136 @@ export const INDIAN_STATES: RegionalTradition[] = [
   { state: "Lakṣadwīp", aliases: ["Lakshadweep", "LD"], language: "Malayalam", reckoning: "amānta", samvatEra: "śaka", newYear: "Chaitra Śukla 1", rashis: RASHI_ML, nakshatras: NAKS_ML, deityTradition: "Sunni Muslim tradition dominates with local maulid custom — PROVISIONAL pending review.", notes: ["Renderings follow Kerala usage."] },
   { state: "Puducherry", aliases: ["PY", "Pondicherry"], language: "Tamil", reckoning: "amānta", samvatEra: "śaka", newYear: "Puthandu — Meṣa saṅkrānti (Chithirai 1, ~14 April)", rashis: RASHI_TA, nakshatras: NAKS_TA, deityTradition: "Tamil Śaiva–Vaiṣṇava temple traditions dominate; classically attested.", notes: ["Karaikal, Mahe and Yanam enclaves follow surrounding-state usage."] },
 ];
+
+export const REGIONAL_SYSTEM_BY_STATE: Readonly<Record<string, RegionalSystemId>> = {
+  'Āndhra Pradesh': 'south-indian',
+  'Aruṇācal Pradesh': 'vedic',
+  'Assam': 'vedic',
+  'Bihār': 'north-indian',
+  'Chhattīsgaṛh': 'north-indian',
+  'Goa': 'north-indian',
+  'Gujarāt': 'north-indian',
+  'Haryāṇa': 'north-indian',
+  'Himācal Pradesh': 'north-indian',
+  'Jhārkhaṇḍ': 'north-indian',
+  'Karṇāṭaka': 'south-indian',
+  'Kerala': 'malayalam',
+  'Madhya Pradesh': 'north-indian',
+  'Mahārāṣṭra': 'north-indian',
+  'Manipur': 'vedic',
+  'Meghālaya': 'vedic',
+  'Mizorām': 'vedic',
+  'Nāgāland': 'vedic',
+  'Oḍiśā': 'bengali',
+  'Pañjāb': 'north-indian',
+  'Rājasthān': 'north-indian',
+  'Sikkim': 'north-indian',
+  'Tamiḻnāḍu': 'tamil',
+  'Telaṅgāṇa': 'south-indian',
+  'Tripurā': 'bengali',
+  'Uttar Pradesh': 'north-indian',
+  'Uttarākhaṇḍ': 'north-indian',
+  'West Bengal': 'bengali',
+  'Andaman and Nicobar Islands': 'bengali',
+  'Chandigarh': 'north-indian',
+  'Dadra and Nagar Haveli and Daman and Diu': 'north-indian',
+  'Delhi': 'north-indian',
+  'Jammu and Kashmir': 'north-indian',
+  'Ladakh': 'north-indian',
+  'Lakṣadwīp': 'malayalam',
+  'Puducherry': 'tamil',
+};
+
+export const REGIONAL_SYSTEM_TRADITIONS: Readonly<Record<RegionalSystemId, readonly string[]>> = {
+  'vedic': INDIAN_STATES.map((tradition) => tradition.state),
+  'tamil': ['Tamiḻnāḍu', 'Puducherry'],
+  'bengali': ['West Bengal', 'Tripurā', 'Oḍiśā', 'Andaman and Nicobar Islands'],
+  'malayalam': ['Kerala', 'Lakṣadwīp'],
+  'north-indian': [
+    'Bihār', 'Chhattīsgaṛh', 'Goa', 'Gujarāt', 'Haryāṇa', 'Himācal Pradesh',
+    'Jhārkhaṇḍ', 'Madhya Pradesh', 'Mahārāṣṭra', 'Pañjāb', 'Rājasthān', 'Sikkim',
+    'Uttar Pradesh', 'Uttarākhaṇḍ', 'Chandigarh',
+    'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Jammu and Kashmir', 'Ladakh',
+  ],
+  'south-indian': [
+    'Āndhra Pradesh', 'Karṇāṭaka', 'Kerala', 'Oḍiśā', 'Tamiḻnāḍu',
+    'Telaṅgāṇa', 'Puducherry',
+  ],
+};
+
+export const REGIONAL_SYSTEM_DEFAULTS: Readonly<Record<RegionalSystemId, string>> = {
+  'vedic': 'Uttar Pradesh',
+  'tamil': 'Tamiḻnāḍu',
+  'bengali': 'West Bengal',
+  'malayalam': 'Kerala',
+  'north-indian': 'Uttar Pradesh',
+  'south-indian': 'Karṇāṭaka',
+};
+
+export function regionalNewYearRule(tradition: RegionalTradition): RegionalNewYearRule {
+  const description = tradition.newYear;
+  const separator = description.indexOf(' — ');
+  const name = separator >= 0 ? description.slice(0, separator) : description;
+
+  if (description.includes('Kārtika Śukla 1')) {
+    return { kind: 'lunar', month: 'kartika', paksha: 'śukla', day: 1, name, description };
+  }
+  if (description.includes('Chaitra Śukla 1')) {
+    return { kind: 'lunar', month: 'chaitra', paksha: 'śukla', day: 1, name, description };
+  }
+  if (description.includes('saṅkrānti')) {
+    const dayMatch = description.match(/~([0-9]{1,2}) April/);
+    return {
+      kind: 'solar',
+      sign: 'meṣa',
+      approximateMonth: 4,
+      approximateDay: dayMatch ? Number(dayMatch[1]) : 14,
+      name,
+      description,
+    };
+  }
+  return { kind: 'unspecified', name, description };
+}
+
+function normalizePlace(value: string): string {
+  return value.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function placeAliasScore(place: string, alias: string): number {
+  const placeText = normalizePlace(place);
+  const aliasText = normalizePlace(alias);
+  if (!placeText || !aliasText) return 0;
+  if (placeText === aliasText) return 10_000 + aliasText.length;
+  if (aliasText.length <= 3) {
+    return placeText.split(' ').includes(aliasText) ? aliasText.length : 0;
+  }
+  if (
+    placeText.startsWith(aliasText + ' ')
+    || placeText.endsWith(' ' + aliasText)
+    || placeText.includes(' ' + aliasText + ' ')
+  ) {
+    return aliasText.length;
+  }
+  return 0;
+}
+
+export function traditionsByPlace(name: string): RegionalTradition[] {
+  return INDIAN_STATES
+    .map((tradition, index) => ({
+      tradition,
+      index,
+      score: Math.max(
+        ...[tradition.state, ...tradition.aliases].map((alias) => placeAliasScore(name, alias)),
+      ),
+    }))
+    .filter((match) => match.score > 0)
+    .sort((left, right) => right.score - left.score || left.index - right.index)
+    .map((match) => match.tradition);
+}
+
+export function traditionByPlace(name: string): RegionalTradition | undefined {
+  return traditionsByPlace(name)[0];
+}
 
 export function traditionByState(name: string): RegionalTradition | undefined {
   const q = name.trim().toLowerCase();

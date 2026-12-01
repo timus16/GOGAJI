@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { buildWallpaperResponse, rateLimitedResponse, type WallpaperRequest } from "~/server/ai";
+import { buildWallpaperResponse } from "~/server/ai";
+import { parseWallpaperRequest } from "./generate";
 import { syncedEnv } from "~/server/env-sync";
 import { checkGenerationRateLimit } from "~/server/rate-limit.server";
+import { AstroInputError, FALLBACK_LOCATION } from "~/lib/astro";
 
 export const Route = createFileRoute("/api/preview")({
   server: {
@@ -16,25 +18,22 @@ export const Route = createFileRoute("/api/preview")({
             });
           }
           const data = await request.json();
-          const date = data.date || data.birthDate;
-          const time = data.time || data.birthTime;
-          const place = data.place || data.birthPlace;
-          if (!data.name?.trim() || !date || !time || !place?.trim()) {
+          const payload = parseWallpaperRequest(data);
+          if (!payload) {
             return new Response(JSON.stringify({ error: "Missing required fields" }), { status: 400 });
           }
-          const payload = {
-            ...data, date, time, place,
-            latitude: data.latitude || 28.6139,
-            longitude: data.longitude || 77.2090,
-            timezone: data.timezone || "Asia/Kolkata",
-            presetId: data.presetId || "temple-gold",
-            focusAreas: data.focusAreas || ["all"],
-            regionalSystem: data.regionalSystem || "vedic",
-            subject: data.subject || "child",
-          };
           const response = await buildWallpaperResponse(payload, syncedEnv());
-          return new Response(JSON.stringify(response), { headers: { "Content-Type": "application/json" } });
+          const body = payload.latitude === undefined && payload.longitude === undefined
+            ? { ...response, approximateLocation: true, approximateLocationPlace: FALLBACK_LOCATION.label }
+            : response;
+          return new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
         } catch (err) {
+          if (err instanceof AstroInputError) {
+            return new Response(
+              JSON.stringify({ error: err.error, code: err.code, field: err.field }),
+              { status: 400, headers: { "Content-Type": "application/json" } },
+            );
+          }
           console.error("Preview API error:", err);
           return new Response(JSON.stringify({ error: "Preview generation failed: " + (err instanceof Error ? err.message : String(err)) }), { status: 500 });
         }

@@ -2,22 +2,27 @@
 import { Link } from "@tanstack/react-router";
 import { createFileRoute } from "@tanstack/react-router";
 import { api } from "~/lib/api-client";
-import type { SessionResponse } from "~/server/api-auth";
-import { useToast } from "~/components/ui/Toast";
+import type { SessionResponse } from "~/server/api-auth.server";
+import { toast, useToast } from "~/components/ui/Toast";
+
+type AccountSession = Partial<SessionResponse> & {
+  loggedIn?: boolean;
+  plan?: "free" | "premium";
+};
 
 export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
 function AccountPage() {
-  const { toast, dismissAll } = useToast();
+  const { dismissAll } = useToast();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [bypassCode, setBypassCode] = useState("");
   const [loading, setLoading] = useState(false);
-  const [session, setSession] = useState<SessionResponse | null>(null);
+  const [session, setSession] = useState<AccountSession | null>(null);
   const [showBypassPrompt, setShowBypassPrompt] = useState(false);
 
   useEffect(() => {
@@ -28,7 +33,7 @@ function AccountPage() {
     setLoading(true);
     try {
       const res = await api.post("/api/auth/session", {});
-      const sessionData = await res.json();
+      const sessionData = await res.json() as AccountSession;
       setSession(sessionData);
     } catch {
       setSession({ loggedIn: false, plan: "free", isPremium: false, quota: { used: 0, limit: 0, remaining: 0, authRequired: true } });
@@ -57,7 +62,7 @@ function AccountPage() {
     setLoading(true);
     try {
       const res = await api.post("/api/auth/login", { email, password });
-      const result = await res.json();
+      const result = await res.json() as { ok: boolean; error?: string };
       if (result.ok) {
         toast.success("Welcome back", "Signed in successfully.");
         await checkSession();
@@ -80,7 +85,7 @@ function AccountPage() {
     setLoading(true);
     try {
       const res = await api.post("/api/auth/register", { email, password });
-      const result = await res.json();
+      const result = await res.json() as { ok: boolean; error?: string };
       if (result.ok) {
         toast.success("Account created", "You are now signed in.");
         await checkSession();
@@ -114,7 +119,7 @@ function AccountPage() {
     setLoading(true);
     try {
       const res = await api.post("/api/auth/premium", { code: bypassCode.trim() });
-      const result = await res.json();
+      const result = await res.json() as { ok: boolean; error?: string };
       if (result.ok) {
         toast.success("Premium activated", "Welcome to the premium tier!");
         setShowBypassPrompt(false);
@@ -174,8 +179,8 @@ function AccountPage() {
 
               <div className="border-t border-neutral-800 pt-6 space-y-4">
                 <div className="text-center text-sm text-neutral-500">
-                  Quota: <span className="text-neutral-300 font-mono">{session?.quota.used}</span> /{" "}
-                  <span className="text-neutral-300 font-mono">{session?.quota.limit}</span> used
+                  Quota: <span className="text-neutral-300 font-mono">{session?.quota?.used}</span> /{" "}
+                  <span className="text-neutral-300 font-mono">{session?.quota?.limit}</span> used
                 </div>
                 <div className="text-center text-sm text-neutral-500">
                   Resets:{" "}

@@ -1,16 +1,17 @@
 ﻿import { Link, useSearch, createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
 import ZodiacWheel from '~/components/ZodiacWheel';
-import { Reveal, Readout, Divider, Tag, cx } from '~/lib/ui';
+import { Reveal, Tag } from '~/lib/ui';
 import { computeChart, type Chart, type Placement } from '~/lib/astro';
-import { GRAHAS, RASHIS, NAKSHATRAS, NAK_SPAN } from '~/content/vedic-mapping';
-import { dms, rashiOf } from '~/lib/astro';
+import { GRAHAS, RASHIS, NAKSHATRAS } from '~/content/vedic-mapping';
+import { dms } from '~/lib/astro';
+import { useChart } from '~/components/ChartProvider';
 
 export default function SkyPage() {
   const search = useSearch({ from: '/sky' });
-  const [chart, setChart] = useState<Chart | null>(null);
+  const [urlChart, setUrlChart] = useState<Chart | null>(null);
+  const { chart: storedChart } = useChart();
   const [transits, setTransits] = useState<Placement[]>([]);
   const [selectedPlanet, setSelectedPlanet] = useState<string | null>(null);
   const [isClient, setIsClient] = useState(false);
@@ -20,25 +21,40 @@ export default function SkyPage() {
   }, []);
 
   useEffect(() => {
-    if (search.chart && isClient) {
-      try {
-        const parsed = JSON.parse(search.chart as string);
-        setChart(parsed);
-        const now = new Date();
-        const transitInput = {
-          name: 'Now',
-          date: now.toISOString().split('T')[0],
-          time: now.toTimeString().slice(0, 5),
-          place: parsed.input.place,
-          latitude: parsed.input.latitude,
-          longitude: parsed.input.longitude,
-          timezone: parsed.input.timezone,
-        };
-        const transitChart = computeChart(transitInput);
-        setTransits(transitChart.GRAHAS);
-      } catch { }
+    if (!isClient) return;
+    const raw = search.chart as unknown;
+    if (!raw) return;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || typeof parsed !== 'object') return;
+      const candidate = parsed as Chart & { utc?: string | number };
+      const utc = new Date(candidate.utc ?? NaN);
+      if (Number.isNaN(utc.getTime())) return;
+      setUrlChart({ ...candidate, utc } as Chart);
+    } catch {
+      return;
     }
   }, [search.chart, isClient]);
+
+  const chart = urlChart ?? storedChart;
+
+  useEffect(() => {
+    if (!chart || !isClient) return;
+    try {
+      const now = new Date();
+      const transitInput = {
+        name: 'Now',
+        date: now.toISOString().split('T')[0],
+        time: now.toTimeString().slice(0, 5),
+        place: chart.input.place,
+        latitude: chart.input.latitude,
+        longitude: chart.input.longitude,
+        timezone: chart.input.timezone,
+      };
+      const transitChart = computeChart(transitInput);
+      setTransits(transitChart.GRAHAS);
+    } catch { }
+  }, [chart, isClient]);
 
   if (!chart) {
     return (

@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { computeChart } from "~/lib/astro";
-import { presetById } from "~/content/vedic-mapping";
 import { buildWallpaperSvg } from "~/lib/wallpaper";
 import { previewFontFaceCss } from "~/lib/exporter";
 
@@ -79,7 +78,7 @@ export const Route = createFileRoute("/api/preview/lightweight")({
               lagna: chart.lagna.signIndex,
               moonSign: chart.moonSign,
               sunSign: chart.sunSign,
-              moonNakshatra: chart.moonNakshatraIndex,
+              moonNakshatra: chart.moon.nakshatraIndex,
               moonPada: chart.moonPada,
               rulingPlanet: chart.rulingPlanet,
             }

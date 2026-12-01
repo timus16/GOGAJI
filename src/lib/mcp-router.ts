@@ -156,7 +156,7 @@ export function generateSubmissionId(): string {
  * In the current implementation, skills are documentation for agents.
  * The actual computation happens in src/lib/astro.ts, src/content/problems.ts, etc.
  */
-export async function loadSkill(skillName: string): Promise<string | null> {
+export async function loadSkill(_skillName: string): Promise<string | null> {
   // Skill loading is handled by the agent system
   // This function is a placeholder for future MCP server implementation
   // where skills might be loaded from a remote server

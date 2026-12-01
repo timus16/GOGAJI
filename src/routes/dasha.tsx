@@ -1,11 +1,11 @@
 import { createFileRoute, Link, useSearch } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
-import { Reveal, Chapter, Readout, Divider, Tag, cx } from '~/lib/ui';
-import { computeChart, vimshottariDasha, type Chart } from '~/lib/astro';
-import { RASHIS, NAKSHATRAS } from '~/content/vedic-mapping';
-import { dms, rashiOf } from '~/lib/astro';
+import { Reveal, Readout, Tag, cx } from '~/lib/ui';
+import { vimshottariDasha, type Chart } from '~/lib/astro';
+import { NAKSHATRAS } from '~/content/vedic-mapping';
+import { useChart } from '~/components/ChartProvider';
 
 function formatFixedDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -13,17 +13,23 @@ function formatFixedDate(date: Date): string {
 
 export default function DashaPage() {
   const search = useSearch({ from: '/dasha' });
-  const [chart, setChart] = useState<Chart | null>(null);
-  const [dashaData, setDashaData] = useState<ReturnType<typeof vimshottariDasha> | null>(null);
-  const [level, setLevel] = useState(0);
+  const [urlChart, setUrlChart] = useState<Chart | null>(null);
+  const { chart: storedChart } = useChart();
+  const chart = urlChart ?? storedChart;
+  const dashaData = useMemo(() => (chart ? vimshottariDasha(chart, 9) : null), [chart]);
 
   useEffect(() => {
-    if (search.chart) {
-      try {
-        const parsed = JSON.parse(search.chart as string);
-        setChart(parsed);
-        setDashaData(vimshottariDasha(parsed, 9));
-      } catch { }
+    const raw = search.chart as unknown;
+    if (!raw) return;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || typeof parsed !== 'object') return;
+      const candidate = parsed as Chart & { utc?: string | number };
+      const utc = new Date(candidate.utc ?? NaN);
+      if (Number.isNaN(utc.getTime())) return;
+      setUrlChart({ ...candidate, utc } as Chart);
+    } catch {
+      return;
     }
   }, [search.chart]);
 

@@ -72,7 +72,7 @@ export const getSession = createServerFn({ method: "POST" })
   });
 
 export const setPremium = createServerFn({ method: "POST" })
-  .validator((d?: SetPremiumInput): SetPremiumInput => d ?? {})
+  .validator((d?: SetPremiumInput): SetPremiumInput => d ?? { code: "" })
   .handler(async ({ data }): Promise<SetPremiumResponse> => {
     const request = getRequest();
     return upgradeAccount(data, request);

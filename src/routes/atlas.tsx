@@ -3,23 +3,32 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
 import { Reveal, Chapter, Readout, Divider, Tag, cx } from '~/lib/ui';
-import { computeChart, type Chart } from '~/lib/astro';
-import { GRAHAS, RASHIS, NAKSHATRAS, NAK_SPAN } from '~/content/vedic-mapping';
-import { dms, rashiOf } from '~/lib/astro';
+import { type Chart } from '~/lib/astro';
+import { GRAHAS, NAKSHATRAS } from '~/content/vedic-mapping';
+import { useChart } from '~/components/ChartProvider';
 
 export default function AtlasPage() {
   const search = useSearch({ from: '/atlas' });
-  const [chart, setChart] = useState<Chart | null>(null);
+  const [urlChart, setUrlChart] = useState<Chart | null>(null);
+  const { chart: storedChart } = useChart();
   const [selectedNak, setSelectedNak] = useState<number | null>(null);
 
   useEffect(() => {
-    if (search.chart) {
-      try {
-        const parsed = JSON.parse(search.chart as string);
-        setChart(parsed);
-      } catch { }
+    const raw = search.chart as unknown;
+    if (!raw) return;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || typeof parsed !== 'object') return;
+      const candidate = parsed as Chart & { utc?: string | number };
+      const utc = new Date(candidate.utc ?? NaN);
+      if (Number.isNaN(utc.getTime())) return;
+      setUrlChart({ ...candidate, utc } as Chart);
+    } catch {
+      return;
     }
   }, [search.chart]);
+
+  const chart = urlChart ?? storedChart;
 
   return (
     <>
@@ -32,7 +41,7 @@ export default function AtlasPage() {
               Nakshatra Atlas
             </h1>
             <p className="text-mute mt-1">
-              {chart ? `Reference for ${chart.profile.name}` : 'All 27 lunar mansions'}
+              {chart ? `Reference for ${chart.input.name}` : 'All 27 lunar mansions'}
             </p>
           </div>
           {chart && (

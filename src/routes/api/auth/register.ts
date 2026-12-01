@@ -8,11 +8,12 @@ export const Route = createFileRoute("/api/auth/register")({
         try {
           const data: CredentialsInput = await request.json();
           const result = await registerAccount(data, request);
+          const { cookieHeader, ...responseBody } = result;
           const headers: Record<string, string> = { "Content-Type": "application/json" };
-          if (result.cookieHeader) {
-            headers["Set-Cookie"] = result.cookieHeader;
+          if (cookieHeader) {
+            headers["Set-Cookie"] = cookieHeader;
           }
-          return new Response(JSON.stringify(result), {
+          return new Response(JSON.stringify(responseBody), {
             status: result.ok ? 200 : 400,
             headers,
           });

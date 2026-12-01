@@ -29,7 +29,7 @@ export interface QuotaIdentity {
 }
 
 /** The client IP, when the runtime can read one. */
-export function requestIp(request?: Request): string | undefined {
+export function requestIp(_request?: Request): string | undefined {
   try {
     return getRequestIP({ xForwardedFor: true }) ?? undefined;
   } catch {
@@ -38,7 +38,7 @@ export function requestIp(request?: Request): string | undefined {
 }
 
 /** True when the request arrived over HTTPS (or the deployment is production). */
-export function isSecureRequest(request?: Request): boolean {
+export function isSecureRequest(_request?: Request): boolean {
   if (isProduction()) return true;
   try {
     return getRequestProtocol({ xForwardedProto: true }) === "https";
@@ -64,7 +64,7 @@ export function sessionCookieOptions(): {
 }
 
 /** Set the session cookie. The raw token is NEVER returned to the client. */
-export function setSessionCookie(token: string, request?: Request): void {
+export function setSessionCookie(token: string, _request?: Request): void {
   try {
     setCookie(SESSION_COOKIE, token, sessionCookieOptions());
   } catch {
@@ -72,7 +72,7 @@ export function setSessionCookie(token: string, request?: Request): void {
   }
 }
 
-export function clearSessionCookie(request?: Request): void {
+export function clearSessionCookie(_request?: Request): void {
   try {
     deleteCookie(SESSION_COOKIE, { path: "/" });
   } catch {
@@ -81,7 +81,7 @@ export function clearSessionCookie(request?: Request): void {
 }
 
 /** The session token from the request cookie, or an explicit override. */
-export function readSessionToken(request?: Request, explicit?: string): string | undefined {
+export function readSessionToken(_request?: Request, explicit?: string): string | undefined {
   if (explicit && explicit.trim()) return explicit.trim();
   try {
     return getCookie(SESSION_COOKIE) ?? undefined;
@@ -156,7 +156,7 @@ const attemptWindows = new Map<string, AttemptWindow>();
  * Consume one attempt for `key`. Returns a generic error message when the
  * window is exhausted, or undefined when the attempt may proceed.
  */
-export function consumeAuthAttempt(key: string, request?: Request): string | undefined {
+export function consumeAuthAttempt(key: string, _request?: Request): string | undefined {
   const limit = authAttemptLimit();
   const windowMs = authAttemptWindowMs();
   const now = Date.now();

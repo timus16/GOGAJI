@@ -1,11 +1,11 @@
 import { createFileRoute, Link, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
-import { Reveal, Chapter, Readout, Divider, Tag, cx } from '~/lib/ui';
-import { computeChart, computePanchang, vimshottariDasha, computeTransits, type Chart, type BirthInput, type TransitPosition } from '~/lib/astro';
+import { Reveal, Chapter, Readout, Tag, cx } from '~/lib/ui';
+import { computePanchang, vimshottariDasha, type Chart } from '~/lib/astro';
 import { GRAHAS, RASHIS, NAKSHATRAS, PROBLEM_AREA_MANTRAS, type ProblemArea } from '~/content/vedic-mapping';
-import { dms, rashiOf } from '~/lib/astro';
+import { dms } from '~/lib/astro';
+import { useChart } from '~/components/ChartProvider';
 
 function formatFixedDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -16,30 +16,32 @@ function getTodaysPanchang(chart: Chart): ReturnType<typeof computePanchang> {
   return computePanchang(now, chart.offsetMinutes);
 }
 
-function getTransitPositions(chart: Chart): TransitPosition[] {
-  const now = new Date();
-  return computeTransits(now);
-}
-
 export default function RashifalPage() {
-  const search = useSearch({ from: '/rashifal' });
-  const [chart, setChart] = useState<Chart | null>(null);
-  const [input, setInput] = useState<BirthInput | null>(null);
-  const [today, setToday] = useState(new Date());
+  const search = useSearch({ from: '/rashifal' }) as { chart?: string };
+  const [urlChart, setUrlChart] = useState<Chart | null>(null);
+  const { chart: storedChart } = useChart();
+  const [today] = useState(new Date());
 
   useEffect(() => {
-    if (search.chart) {
-      try {
-        const parsed = JSON.parse(search.chart as string);
-        setChart(parsed);
-        setInput(parsed.input);
-      } catch {
-        // Invalid chart data
-      }
+    const raw = search.chart as unknown;
+    if (!raw) return;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || typeof parsed !== 'object') return;
+      const candidate = parsed as Chart & { utc?: string | number };
+      const utc = new Date(candidate.utc ?? NaN);
+      if (Number.isNaN(utc.getTime())) return;
+      setUrlChart({ ...candidate, utc } as Chart);
+    } catch {
+      return;
     }
   }, [search.chart]);
 
-  if (!chart) {
+  const chart = urlChart ?? storedChart;
+  const panchang = useMemo(() => (chart ? getTodaysPanchang(chart) : null), [chart]);
+  const dasha = useMemo(() => (chart ? vimshottariDasha(chart, 9) : null), [chart]);
+
+  if (!chart || !panchang || !dasha) {
     return (
       <>
         <Starfield density={0.5} className="fixed inset-0 -z-10" aria-hidden="true" />
@@ -55,9 +57,6 @@ export default function RashifalPage() {
   }
 
   const moon = chart.GRAHAS.find((p) => p.key === 'moon')!;
-  const panchang = useMemo(() => getTodaysPanchang(chart), [chart]);
-  const dasha = useMemo(() => vimshottariDasha(chart, 9), [chart]);
-  const transit = useMemo(() => getTransitPositions(chart), [chart]);
   const moonRashi = RASHIS[chart.moonSign];
   const lagnaRashi = RASHIS[chart.lagna.signIndex];
   const currentDasha = dasha.periods[0];
@@ -111,7 +110,7 @@ export default function RashifalPage() {
                     <div className="font-semibold text-bone mt-1">{currentDasha.lord} <span className="text-gold">({currentDasha.lordDevanagari})</span></div>
                     <div className="text-sm text-mute mt-1">{formatFixedDate(currentDasha.start)} — {formatFixedDate(currentDasha.end)}</div>
                     <div className="text-sm font-mono text-gold mt-1">{currentDasha.years.toFixed(2)} years</div>
-                    <Tag tone="gold" className="mt-2">Current</Tag>
+                    <span className="mt-2 inline-flex"><Tag tone="gold">Current</Tag></span>
                   </div>
                   <div className={cx('p-4 rounded-lg border', 'bg-void/40 border-gold/10')}>
                     <div className="text-xs text-mute uppercase tracking-widest">Balance Remaining</div>
@@ -202,7 +201,7 @@ export default function RashifalPage() {
                           <h4 className="display text-sm font-semibold text-bone capitalize">{area}</h4>
                           <span className="text-xs text-gold">{graha.name}</span>
                         </div>
-                        <p className="text-sm text-mute mb-3">{getRashifalText(area, moonRashi.name, chart)}</p>
+                        <p className="text-sm text-mute mb-3">{getRashifalText(area, moonRashi.name)}</p>
                         <div className="text-[10px] text-gold/60 font-mono">{mantra.roman}</div>
                       </div>
                     );
@@ -305,7 +304,7 @@ export default function RashifalPage() {
   );
 }
 
-function getRashifalText(area: ProblemArea, moonSign: string, chart: Chart): string {
+function getRashifalText(area: ProblemArea, moonSign: string): string {
   const templates: Record<string, Record<string, string>> = {
     career: {
       'Meṣa': 'Strong initiative today. Lead with confidence but avoid impulsive decisions.',
@@ -425,8 +424,8 @@ function getRashifalText(area: ProblemArea, moonSign: string, chart: Chart): str
 }
 
 function getLagnaGuidance(lagnaSign: string, chart: Chart): string {
-  const moon = chart.GRAHAS.find((p) => p.key === 'moon')!;
   const moonRashi = RASHIS[chart.moonSign];
+  const lagnaRashi = RASHIS[chart.lagna.signIndex];
   
   const guides: Record<string, string> = {
     'Meṣa': `With ${lagnaSign} rising, your path is one of initiation and courage. Today, the Moon in ${moonRashi.name} colors your emotional landscape. Lead with your natural pioneering spirit, but temper impulse with the wisdom of your current ${chart.moonNakshatra.name} nakṣatra. The ${GRAHAS[chart.rulingPlanet].name} daśa supports new beginnings.`,

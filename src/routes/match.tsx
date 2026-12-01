@@ -2,10 +2,10 @@ import { Link, useSearch, createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
-import { Reveal, Readout, Divider, Tag, Chapter, cx } from '~/lib/ui';
+import { Reveal, Tag, Chapter } from '~/lib/ui';
 import { computeChart, type Chart, type BirthInput } from '~/lib/astro';
-import { GRAHAS, RASHIS, NAKSHATRAS, NAK_SPAN } from '~/content/vedic-mapping';
-import { dms, rashiOf } from '~/lib/astro';
+import { GRAHAS, RASHIS, NAKSHATRAS } from '~/content/vedic-mapping';
+import { useChart } from '~/components/ChartProvider';
 
 const KOOTAS = [
   { key: 'varna', name: 'Varṇa', max: 1, desc: 'Spiritual compatibility' },
@@ -87,19 +87,28 @@ function calculateAshtakoota(chart1: Chart, chart2: Chart) {
 
 export default function MatchPage() {
   const search = useSearch({ from: '/match' });
-  const [chart1, setChart1] = useState<Chart | null>(null);
+  const [urlChart, setUrlChart] = useState<Chart | null>(null);
+  const { chart: storedChart } = useChart();
   const [chart2, setChart2] = useState<Chart | null>(null);
   const [result, setResult] = useState<ReturnType<typeof calculateAshtakoota> | null>(null);
   const [input2, setInput2] = useState<Partial<BirthInput>>({});
 
   useEffect(() => {
-    if (search.chart) {
-      try {
-        const parsed = JSON.parse(search.chart as string);
-        setChart1(parsed);
-      } catch { }
+    const raw = search.chart as unknown;
+    if (!raw) return;
+    try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!parsed || typeof parsed !== 'object') return;
+      const candidate = parsed as Chart & { utc?: string | number };
+      const utc = new Date(candidate.utc ?? NaN);
+      if (Number.isNaN(utc.getTime())) return;
+      setUrlChart({ ...candidate, utc } as Chart);
+    } catch {
+      return;
     }
   }, [search.chart]);
+
+  const chart1 = urlChart ?? storedChart;
 
   const handleGenerate = () => {
     if (!chart1) return;

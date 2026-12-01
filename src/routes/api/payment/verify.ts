@@ -1,7 +1,6 @@
 ﻿import { createFileRoute } from "@tanstack/react-router";
 import { readSessionToken, currentUserId, setSessionCookie } from "~/server/session-helpers";
-import { findUserById, insertUser } from "~/server/db";
-import { randomId, hashPassword, signSession } from "~/server/auth";
+import { signSession } from "~/server/auth";
 import crypto from "crypto";
 
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET?.trim();
@@ -11,12 +10,6 @@ interface VerifyRequest {
   razorpay_payment_id: string;
   razorpay_signature: string;
   wallpaperToken: string;
-}
-
-interface VerifyResponse {
-  success: boolean;
-  wallpaperUrl?: string;
-  error?: string;
 }
 
 function verifySignature(
@@ -69,7 +62,7 @@ export const Route = createFileRoute("/api/payment/verify")({
             );
           }
 
-          const token = readSessionToken(request);
+          const token = await readSessionToken(request);
           let userId = token ? await currentUserId(request, token) : null;
 
           if (!userId) {

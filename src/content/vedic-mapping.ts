@@ -365,19 +365,19 @@ export const PADA_SPAN = NAK_SPAN / 4;
 
 /* ------------------------------------------------------------------- rashis */
 
-export const RASHIS: { name: string; devanagari: string; english: string; lord: PlanetKey }[] = [
-  { name: "Meṣa", devanagari: "मेष", english: "Aries", lord: "mars" },
-  { name: "Vṛṣabha", devanagari: "वृषभ", english: "Taurus", lord: "venus" },
-  { name: "Mithuna", devanagari: "मिथुन", english: "Gemini", lord: "mercury" },
-  { name: "Karka", devanagari: "कर्क", english: "Cancer", lord: "moon" },
-  { name: "Siṃha", devanagari: "सिंह", english: "Leo", lord: "sun" },
-  { name: "Kanyā", devanagari: "कन्या", english: "Virgo", lord: "mercury" },
-  { name: "Tulā", devanagari: "तुला", english: "Libra", lord: "venus" },
-  { name: "Vṛścika", devanagari: "वृश्चिक", english: "Scorpio", lord: "mars" },
-  { name: "Dhanu", devanagari: "धनु", english: "Sagittarius", lord: "jupiter" },
-  { name: "Makara", devanagari: "मकर", english: "Capricorn", lord: "saturn" },
-  { name: "Kumbha", devanagari: "कुम्भ", english: "Aquarius", lord: "saturn" },
-  { name: "Mīna", devanagari: "मीन", english: "Pisces", lord: "jupiter" },
+export const RASHIS: { index: number; name: string; devanagari: string; english: string; lord: PlanetKey }[] = [
+  { index: 0, name: "Meṣa", devanagari: "मेष", english: "Aries", lord: "mars" },
+  { index: 1, name: "Vṛṣabha", devanagari: "वृषभ", english: "Taurus", lord: "venus" },
+  { index: 2, name: "Mithuna", devanagari: "मिथुन", english: "Gemini", lord: "mercury" },
+  { index: 3, name: "Karka", devanagari: "कर्क", english: "Cancer", lord: "moon" },
+  { index: 4, name: "Siṃha", devanagari: "सिंह", english: "Leo", lord: "sun" },
+  { index: 5, name: "Kanyā", devanagari: "कन्या", english: "Virgo", lord: "mercury" },
+  { index: 6, name: "Tulā", devanagari: "तुला", english: "Libra", lord: "venus" },
+  { index: 7, name: "Vṛścika", devanagari: "वृश्चिक", english: "Scorpio", lord: "mars" },
+  { index: 8, name: "Dhanu", devanagari: "धनु", english: "Sagittarius", lord: "jupiter" },
+  { index: 9, name: "Makara", devanagari: "मकर", english: "Capricorn", lord: "saturn" },
+  { index: 10, name: "Kumbha", devanagari: "कुम्भ", english: "Aquarius", lord: "saturn" },
+  { index: 11, name: "Mīna", devanagari: "मीन", english: "Pisces", lord: "jupiter" },
 ];
 
 /* -------------------------------------------------------- problem area mantras */

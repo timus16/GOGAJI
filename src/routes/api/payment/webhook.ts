@@ -13,6 +13,7 @@ interface WebhookEvent {
         amount: number;
         currency: string;
         status: string;
+        error_description?: string;
         method?: string;
         email?: string;
         contact?: string;

@@ -35,7 +35,7 @@ export default function Starfield({
  let w = 0;
  let h = 0;
  let dpr = 1;
- let stars = [];
+ let stars: Star[] = [];
  let raf = 0;
  let t = 0;
  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -101,7 +101,7 @@ export default function Starfield({
  raf = requestAnimationFrame(draw);
  };
 
- const onPointer = (e) => {
+ const onPointer = (e: PointerEvent) => {
  const rect = canvas.getBoundingClientRect();
  pointer.current.tx = (e.clientX - rect.left) / rect.width - 0.5;
  pointer.current.ty = (e.clientY - rect.top) / rect.height - 0.5;

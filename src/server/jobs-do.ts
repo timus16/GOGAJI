@@ -4,21 +4,11 @@
  */
 
 import { DurableObject } from 'cloudflare:workers';
-
-interface DurableObjectState {
-  storage: DurableObjectStorage;
-  blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;
-}
-
-interface DurableObjectStorage {
-  get<T>(key: string): Promise<T | undefined>;
-  put(key: string, value: unknown): Promise<void>;
-  delete(key: string): Promise<boolean>;
-  list(options?: { prefix?: string }): AsyncIterable<[string, unknown]>;
-}
+import { currentUserId } from "./session-helpers";
 
 export interface JobData {
   id: string;
+  ownerUserId: string;
   status: 'pending' | 'processing' | 'completed' | 'failed';
   input: WallpaperRequest;
   result?: WallpaperResponse;
@@ -51,15 +41,29 @@ export interface WallpaperResponse {
   provider?: string;
 }
 
+export interface JobOwnerStore {
+  createJob(input: WallpaperRequest, ownerUserId: string): Promise<string>;
+}
+
+export async function createJobForRequest(
+  store: JobOwnerStore,
+  input: WallpaperRequest,
+  request: Request,
+): Promise<string> {
+  const ownerUserId = await currentUserId(request);
+  if (!ownerUserId) {
+    throw new Error("Authentication required");
+  }
+  return store.createJob(input, ownerUserId);
+}
+
 export class JobsDurableObject extends DurableObject {
   private state: DurableObjectState;
-  private env: any;
   private jobs: Map<string, JobData> = new Map();
 
   constructor(state: DurableObjectState, env: any) {
     super(state, env);
     this.state = state;
-    this.env = env;
     
     // Load persisted jobs from storage
     this.state.blockConcurrencyWhile(async () => {
@@ -68,11 +72,16 @@ export class JobsDurableObject extends DurableObject {
     });
   }
 
-  async createJob(input: WallpaperRequest): Promise<string> {
+  async createJob(input: WallpaperRequest, ownerUserId: string): Promise<string> {
+    const normalizedOwnerUserId = ownerUserId.trim();
+    if (!normalizedOwnerUserId) {
+      throw new Error("Authentication required");
+    }
     const id = crypto.randomUUID();
     const now = Date.now();
     const job: JobData = {
       id,
+      ownerUserId: normalizedOwnerUserId,
       status: 'pending',
       input,
       createdAt: now,

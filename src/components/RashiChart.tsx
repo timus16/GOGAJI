@@ -42,7 +42,6 @@ export default function RashiChart({
   onSelectPlanet?: (k: PlanetKey) => void;
   selectedPlanet?: PlanetKey | null;
 }) {
-  const byHouse = (house: number) => chart.GRAHAS.filter((p) => ((p.signIndex - chart.lagna.signIndex + 12) % 12) + 1 === house);
   const bySign = (sign: number) => chart.GRAHAS.filter((p) => p.signIndex === sign);
 
   if (style === 'south') {

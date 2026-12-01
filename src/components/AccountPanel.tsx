@@ -14,12 +14,13 @@ export default function AccountPanel({ deviceId }: AccountPanelProps) {
   const [upgradeCode, setUpgradeCode] = useState("");
   const [upgradeError, setUpgradeError] = useState<string | null>(null);
   const [upgrading, setUpgrading] = useState(false);
+  const sessionInput = { deviceId } as { deviceId: string; token?: string };
 
   useEffect(() => {
     let mounted = true;
     setLoading(true);
     setError(null);
-    getSession({ data: { deviceId } })
+    getSession({ data: sessionInput })
       .then((res) => {
         if (mounted) {
           setSession(res);
@@ -53,10 +54,10 @@ export default function AccountPanel({ deviceId }: AccountPanelProps) {
       if (res.ok) {
         setShowUpgradePrompt(false);
         setUpgradeCode("");
-        const fresh = await getSession({ data: { deviceId } });
+        const fresh = await getSession({ data: sessionInput });
         setSession(fresh);
       } else {
-        setUpgradeError(res.error);
+        setUpgradeError(res.error ?? "Premium activation failed");
       }
     } catch (err) {
       setUpgradeError(err instanceof Error ? err.message : String(err));

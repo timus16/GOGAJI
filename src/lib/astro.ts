@@ -39,11 +39,47 @@ export interface BirthInput {
    */
   time: string;
   place: string;
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
   /** IANA zone, e.g. "Asia/Kolkata" */
   timezone: string;
 }
+
+export type CoordinateField = "latitude" | "longitude";
+export type AstroErrorCode = "INVALID_COORDINATES";
+
+export interface AstroErrorShape {
+  code: AstroErrorCode;
+  error: string;
+  field: CoordinateField;
+}
+
+export class AstroInputError extends Error implements AstroErrorShape {
+  readonly code: AstroErrorCode = "INVALID_COORDINATES";
+  readonly field: CoordinateField;
+  readonly error: string;
+
+  constructor(field: CoordinateField, message: string) {
+    super(message);
+    this.name = "AstroInputError";
+    this.field = field;
+    this.error = message;
+  }
+}
+
+export interface ChartLocation {
+  latitude: number;
+  longitude: number;
+  source: "exact" | "fallback";
+  label: string;
+  approximate: boolean;
+}
+
+export const FALLBACK_LOCATION = {
+  latitude: 28.6139,
+  longitude: 77.2090,
+  label: "New Delhi, India",
+} as const;
 
 export interface Placement {
   key: PlanetKey;
@@ -58,6 +94,7 @@ export interface Placement {
 
 export interface Chart {
   input: BirthInput;
+  location: ChartLocation;
   /** the resolved UTC instant */
   utc: Date;
   /** offset in minutes east of UTC applied to the birth wall-clock time */
@@ -270,7 +307,52 @@ function placement(key: PlanetKey, lon: number): Placement {
   };
 }
 
+function checkedCoordinate(value: unknown, field: CoordinateField, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    const range = field === "latitude" ? "-90 and 90" : "-180 and 180";
+    throw new AstroInputError(field, `${field} must be a finite number between ${range}.`);
+  }
+  return value;
+}
+
+export function validateCoordinates(
+  latitude: unknown,
+  longitude: unknown,
+): { latitude?: number; longitude?: number } {
+  const hasLatitude = latitude !== undefined;
+  const hasLongitude = longitude !== undefined;
+  if (hasLatitude !== hasLongitude) {
+    throw new AstroInputError(
+      hasLatitude ? "longitude" : "latitude",
+      "latitude and longitude must be supplied together.",
+    );
+  }
+  return {
+    ...(latitude === undefined ? {} : { latitude: checkedCoordinate(latitude, "latitude", -90, 90) }),
+    ...(longitude === undefined ? {} : { longitude: checkedCoordinate(longitude, "longitude", -180, 180) }),
+  };
+}
+
+export function resolveChartLocation(input: Pick<BirthInput, "latitude" | "longitude" | "place">): ChartLocation {
+  const coordinates = validateCoordinates(input.latitude, input.longitude);
+  if (coordinates.latitude === undefined || coordinates.longitude === undefined) {
+    return {
+      ...FALLBACK_LOCATION,
+      source: "fallback",
+      approximate: true,
+    };
+  }
+  return {
+    latitude: coordinates.latitude,
+    longitude: coordinates.longitude,
+    source: "exact",
+    label: input.place.trim() || "Provided coordinates",
+    approximate: false,
+  };
+}
+
 export function computeChartSync(input: BirthInput): Chart {
+  const location = resolveChartLocation(input);
   const { utc, offsetMinutes } = localToUtc(input.date, input.time, input.timezone);
   const jd = jdFromDate(utc);
   const T = (jd - 2451545.0) / 36525;
@@ -291,7 +373,7 @@ export function computeChartSync(input: BirthInput): Chart {
   const sidereal = {} as Record<PlanetKey, number>;
   for (const k of Object.keys(tropical) as PlanetKey[]) sidereal[k] = norm360(tropical[k] - ayan);
 
-  const lagnaTropical = tropicalAscendant(jd, input.latitude, input.longitude);
+  const lagnaTropical = tropicalAscendant(jd, location.latitude, location.longitude);
   const lagnaLon = norm360(lagnaTropical - ayan);
 
   const order: PlanetKey[] = ["sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu"];
@@ -331,6 +413,7 @@ export function computeChartSync(input: BirthInput): Chart {
 
   return {
     input,
+    location,
     utc,
     offsetMinutes,
     ayanamsa: ayan,
@@ -524,7 +607,7 @@ export function computePanchang(utc: Date, offsetMinutes: number): Panchang {
   };
 }
 
-export interface DashaPeriod { lord: string; lordDevanagari: string; start: Date; end: Date; years: number; }
+export interface VimshottariDashaPeriod { lord: string; lordDevanagari: string; start: Date; end: Date; years: number; }
 
 const DASHA_ORDER: { key: PlanetKey; lord: string; deva: string; years: number }[] = [
   { key: "ketu", lord: "Ketu", deva: "केतु", years: 7 },
@@ -544,7 +627,7 @@ export function vimshottariDasha(chart: Chart, count = 9) {
   const fraction = (chart.moon.longitude % NAK_SPAN) / NAK_SPAN;
   const yearsLeft = (1 - fraction) * start.years;
   const YEAR_MS = 365.25 * 86400000;
-  const periods: DashaPeriod[] = [];
+  const periods: VimshottariDashaPeriod[] = [];
   let cursor = chart.utc.getTime();
   periods.push({
     lord: start.lord, lordDevanagari: start.deva,
@@ -589,6 +672,12 @@ export interface DashaResult {
   upcomingTransitions: Array<{ date: string; period: DashaPeriod }>;
 }
 
+interface DashaSequenceItem {
+  planet: string;
+  sanskrit: string;
+  years: number;
+}
+
 const VIMSHOTTARI_SEQUENCE = [
   { planet: 'Ketu', sanskrit: 'केतु', years: 7 },
   { planet: 'Venus', sanskrit: 'शुक्र', years: 20 },
@@ -624,16 +713,6 @@ const YOGINI_SEQUENCE = [
   { planet: 'Rahu', sanskrit: 'राहु', years: 8, name: 'Sankata' },
 ]
 
-const SIGN_NAMES = [
-  'Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo',
-  'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces'
-]
-
-const SIGN_SANSKRIT = [
-  'मेष', 'वृषभ', 'मिथुन', 'कर्क', 'सिंह', 'कन्या',
-  'तुला', 'वृश्चिक', 'धनु', 'मकर', 'कुम्भ', 'मीन'
-]
-
 const NAKSHATRAS_DASHA = [
   'Ashwini', 'Bharani', 'Kritika', 'Rohini', 'Mrigashira', 'Ardra',
   'Punarvasu', 'Pushya', 'Ashlesha', 'Magha', 'Purva Phalguni', 'Uttara Phalguni',
@@ -642,20 +721,11 @@ const NAKSHATRAS_DASHA = [
   'Purva Bhadrapada', 'Uttara Bhadrapada', 'Revati'
 ]
 
-const NAKSHATRA_LORDS = [
-  'Ketu', 'Venus', 'Sun', 'Moon', 'Mars', 'Rahu',
-  'Jupiter', 'Saturn', 'Mercury',
-  'Ketu', 'Venus', 'Sun', 'Moon', 'Mars', 'Rahu',
-  'Jupiter', 'Saturn', 'Mercury',
-  'Ketu', 'Venus', 'Sun', 'Moon', 'Mars', 'Rahu',
-  'Jupiter', 'Saturn', 'Mercury'
-]
-
-function buildMahadashaSequence(chart, sequence, startIndex) {
+function buildMahadashaSequence(chart: Chart, sequence: DashaSequenceItem[], startIndex: number): DashaPeriod[] {
   const birthDate = new Date(chart.input.date + 'T' + chart.input.time)
   const ordered = [...sequence.slice(startIndex), ...sequence.slice(0, startIndex)]
   let currentDate = new Date(birthDate)
-  const result = []
+  const result: DashaPeriod[] = []
   for (const period of ordered) {
     const endDate = new Date(currentDate)
     endDate.setFullYear(endDate.getFullYear() + period.years)
@@ -673,22 +743,22 @@ function buildMahadashaSequence(chart, sequence, startIndex) {
   return result
 }
 
-function findCurrentPeriod(periods) {
+function findCurrentPeriod(periods: DashaPeriod[]): { period: DashaPeriod; index: number } {
   const now = new Date()
-  const found = periods.find((p, i) => new Date(p.startDate) <= now && new Date(p.endDate) > now)
+  const found = periods.find((p) => new Date(p.startDate) <= now && new Date(p.endDate) > now)
   if (found) return { period: found, index: periods.indexOf(found) }
   return { period: periods[0], index: 0 }
 }
 
-function calculateAntardashaSequence(mahadashaPlanet, sequence) {
+function calculateAntardashaSequence(mahadashaPlanet: string, sequence: DashaSequenceItem[]): DashaSequenceItem[] {
   const startIndex = sequence.findIndex(p => p.planet === mahadashaPlanet)
   if (startIndex === -1) return sequence
   return [...sequence.slice(startIndex), ...sequence.slice(0, startIndex)]
 }
 
-function buildAntardashaPeriods(mahadasha, antardashaSeq) {
+function buildAntardashaPeriods(mahadasha: DashaPeriod, antardashaSeq: DashaSequenceItem[]): DashaPeriod[] {
   let currentDate = new Date(mahadasha.startDate)
-  const result = []
+  const result: DashaPeriod[] = []
   for (const period of antardashaSeq) {
     const endDate = new Date(currentDate)
     endDate.setFullYear(endDate.getFullYear() + period.years)
@@ -707,7 +777,7 @@ function buildAntardashaPeriods(mahadasha, antardashaSeq) {
   return result
 }
 
-export function calculateVimshottariDasha(chart) {
+export function calculateVimshottariDasha(chart: Chart): DashaResult {
   const moonNakIndex = NAKSHATRAS_DASHA.indexOf(chart.moonNakshatra.name)
   const startIndex = moonNakIndex % 9
   const mahadashaSequence = buildMahadashaSequence(chart, VIMSHOTTARI_SEQUENCE, startIndex)
@@ -727,7 +797,7 @@ export function calculateVimshottariDasha(chart) {
   }
 }
 
-export function calculateSputaDasha(chart) {
+export function calculateSputaDasha(chart: Chart): DashaResult {
   const moonNakIndex = NAKSHATRAS_DASHA.indexOf(chart.moonNakshatra.name)
   const startIndex = moonNakIndex % 9
   const mahadashaSequence = buildMahadashaSequence(chart, SPUTA_SEQUENCE, startIndex)
@@ -747,7 +817,7 @@ export function calculateSputaDasha(chart) {
   }
 }
 
-export function calculateYoginiDasha(chart) {
+export function calculateYoginiDasha(chart: Chart): DashaResult {
   const moonNakIndex = NAKSHATRAS_DASHA.indexOf(chart.moonNakshatra.name)
   const startIndex = moonNakIndex % 8
   const mahadashaSequence = buildMahadashaSequence(chart, YOGINI_SEQUENCE, startIndex)
@@ -772,7 +842,7 @@ export function calculateYoginiDasha(chart) {
 
 export type DashaSystem = 'vimshottari' | 'sputa' | 'yogini' | 'kalachakra' | 'char' | 'ashtottari'
 
-export function calculateDasha(chart, dashaSystem) {
+export function calculateDasha(chart: Chart, dashaSystem: DashaSystem): DashaResult {
   switch (dashaSystem) {
     case 'sputa':
       return calculateSputaDasha(chart)

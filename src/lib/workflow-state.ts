@@ -227,7 +227,7 @@ export function toClientState(state: WorkflowState): ClientReadyState {
 /**
  * Discard function - never store state beyond request lifetime
  */
-export function discardWorkflow(state: WorkflowState): void {
+export function discardWorkflow(_state: WorkflowState): void {
   // In a real implementation with Redis/DB persistence,
   // this would clean up the state
   // For in-memory state machine, this is a no-op

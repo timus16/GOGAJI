@@ -14,9 +14,6 @@ interface Toast {
   dismissible?: boolean;
 }
 
-const TOAST_LIMIT = 5;
-const TOAST_REMOVE_DELAY = 300;
-
 let toastCount = 0;
 const generateId = () => `${Date.now()}-${++toastCount}`;
 

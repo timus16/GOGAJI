@@ -7,11 +7,12 @@ export const Route = createFileRoute("/api/auth/logout")({
       POST: async ({ request }) => {
         try {
           const result = await logoutAccount(request);
+          const { cookieHeader, ...responseBody } = result;
           const headers: Record<string, string> = { "Content-Type": "application/json" };
-          if (result.cookieHeader) {
-            headers["Set-Cookie"] = result.cookieHeader;
+          if (cookieHeader) {
+            headers["Set-Cookie"] = cookieHeader;
           }
-          return new Response(JSON.stringify(result), {
+          return new Response(JSON.stringify(responseBody), {
             headers,
           });
         } catch (err) {
