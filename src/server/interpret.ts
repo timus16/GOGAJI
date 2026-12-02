@@ -1,6 +1,6 @@
 import { calculateDasha, computeChart, computeTransits, type BirthInput, type Chart, type DashaSystem } from '~/lib/astro';
 import { assessChart, chartFactSheet } from '~/content/problems';
-import { geminiReading } from '~/lib/gemini';
+import { buildReadingPrompt, geminiReading, type Reading } from '~/lib/gemini';
 import { NAKSHATRAS, RASHIS } from '~/content/vedic-mapping';
 
 export type InterpretationScope = 'reading' | 'dasha' | 'rashifal' | 'sky' | 'atlas' | 'match';
@@ -28,6 +28,15 @@ export interface InterpretResult {
 }
 
 const INTERPRET_TIMEOUT_MS = 60_000;
+
+const SCOPE_INSTRUCTIONS: Record<InterpretationScope, string> = {
+  reading: 'Focus the reading on the whole chart and on the querent in general.',
+  dasha: 'Focus the reading on the current mahadasa, the antardasa and the upcoming transitions named above.',
+  rashifal: 'Focus the reading on the rashi named above.',
+  sky: 'Focus the reading on the current transits named above.',
+  atlas: 'Focus the reading on the nakshatra, its ruling planet, its deity and its gana named above.',
+  match: 'Focus the reading on the match between the two charts and the Moon signs named above.',
+};
 
 function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -82,6 +91,35 @@ function scopeFacts(scope: InterpretationScope, chart: Chart, context: Interpret
   return lines.join(' ');
 }
 
+function composeReadingText(reading: Reading): string {
+  const lines: string[] = [];
+  const condition = reading.condition.trim();
+  const readingText = reading.reading.trim();
+  if (condition) lines.push(condition);
+  if (reading.primary.length) lines.push(reading.primary.join(', '));
+  if (readingText) lines.push(readingText);
+  if (lines.length) return lines.join('\n\n');
+
+  for (const remedy of reading.remedies) {
+    const line = [remedy.title, remedy.detail, remedy.mantraRoman || remedy.mantraDevanagari, remedy.deity, remedy.day]
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .join(' - ');
+    if (line) lines.push(line);
+  }
+  const affirmation = reading.affirmation.trim();
+  if (affirmation) lines.push(affirmation);
+  const brief = reading.wallpaperBrief;
+  const briefLine = [brief.mood, brief.palette, brief.motifs, brief.inscription]
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(' | ');
+  if (briefLine) lines.push(briefLine);
+
+  const text = lines.join('\n\n').trim();
+  return text || JSON.stringify(reading);
+}
+
 export async function interpret(req: InterpretRequest): Promise<InterpretResult> {
   let facts = '';
   try {
@@ -90,13 +128,17 @@ export async function interpret(req: InterpretRequest): Promise<InterpretResult>
     const sheet = chartFactSheet(chart, assessment, req.focusAreas);
     facts = sheet.text;
     const scopeText = scopeFacts(req.scope, chart, req.context ?? {});
-    const prompt = facts + '\n\n' + scopeText +
-      '\n\nDescribe only the chart facts above. Do not compute or correct any astronomical value. ' +
-      'Write three to five calm sentences about the requested scope, then one short practical suggestion.';
+    const scopeBlock =
+      '--- SCOPE FOCUS ---\n' +
+      (scopeText ? scopeText : 'No scope-specific facts were supplied for this scope.') +
+      '\n--- END SCOPE FOCUS ---';
+    const prompt =
+      buildReadingPrompt(sheet.text, req.focusAreas) +
+      '\n\n' + scopeBlock +
+      '\n\n' + SCOPE_INSTRUCTIONS[req.scope] +
+      ' Reason only from the chart facts above; never compute or correct any astronomical value.';
     const reading = await withTimeout(geminiReading(prompt, req.keys?.gemini, undefined, INTERPRET_TIMEOUT_MS), INTERPRET_TIMEOUT_MS, 'interpretation');
-    const text = [reading.condition, reading.primary, reading.reading].filter(Boolean).join('\n\n').trim();
-    if (!text) return { text: 'Chart facts: ' + facts, degraded: true };
-    return { text, degraded: false };
+    return { text: composeReadingText(reading), degraded: false };
   } catch {
     const fallback = facts || 'The chart facts for this request could not be assembled. Please try again.';
     return {
