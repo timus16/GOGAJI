@@ -65,3 +65,24 @@ playwright-report/
 /hello.ts
 /inspect-dom.ts
 /neon.ts
+
+# Agent session reports (generated analysis, not project source).
+.kilo/reports/
+
+# Rust/WASM experiment tree: generated binaries, never committed.
+/wasm/
+
+# Scratch assets and backups inside skill folders.
+.kilo/skills/**/*.b64
+*.backup*
+/.kilo/run-script.ps1
+
+# One-off patch scripts, encoded blobs and scratch dirs.
+/apply_*.cjs
+/modify.py
+/scripts/do_fix.py
+/scripts/fix*.py
+/scripts/fix*.ps1
+/scripts/write_*.py
+/scripts/encoded.txt
+/tmp/
