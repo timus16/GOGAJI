@@ -11,8 +11,6 @@
         "deploy": "bun run build:cloudflare && wrangler deploy",
         "start": "bun run serve.ts",
         "format": "prettier --write .",
-        "wasm:build": "cd wasm/astro && wasm-pack build --target web --out-dir ../../public/wasm",
-        "wasm:dev": "cd wasm/astro && wasm-pack build --target web --out-dir ../../public/wasm --dev",
         "prebuild": "bun run .kilo/scripts/enforce-skills.ts"
     },
     "dependencies": {

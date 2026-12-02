@@ -629,8 +629,9 @@ be rotated before release.
 - `docs/FEATURES.md` - feature inventory and per-feature status.
 - `docs/PHASES.md` - this plan.
 - `.github/workflows/deploy.yml` - release pipeline with gates.
-- `supabase/migrations/002_generation_usage_rls.sql` - RLS migration applied by CI.
+- `src/db.ts`, `src/server/db.ts` - Neon (`src/db.ts`) and D1 quota/auth storage; the schema is created at runtime and the quota is served by `POST /api/auth/quota`.
 - `.gitignore` - ignore build output, backups, base64 blobs and helper scripts.
+- `wasm/` - duplicate WASM chart engine deleted; `src/lib/astro.ts` is the only engine (single-engine rule).
 - Cloudflare Worker secrets - rotate `GEMINI_API_KEY` and `NVIDIA_API_KEY`.
 
 **Acceptance criteria.**
@@ -640,7 +641,7 @@ be rotated before release.
 - `docs/DEPLOYMENT.md` documents the actual bindings in `wrangler.jsonc` and the rollback procedure.
 - `docs/FEATURES.md` records per-feature status using the same DONE / IN PROGRESS / TODO vocabulary as this document.
 - A health endpoint is documented and reachable on the deployed Worker.
-- Migrations are applied by CI and recorded in the run log.
+- The quota/auth schema is created at runtime by the D1/Neon repository and `POST /api/auth/quota` is reachable.
 - Secret scanning and a dependency audit run in CI.
 - `git status --porcelain` is empty after a clean clone plus the documented setup.
 - `GEMINI_API_KEY` and `NVIDIA_API_KEY` are rotated in the Worker secret store, and the old values are revoked.
@@ -655,7 +656,7 @@ be rotated before release.
 `FEATURE_DEVELOPMENT_GUIDE.md` Phase 4 deployment checklist and enforcement
 (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:114-129`, `:191-195`). Evidence: `README.md`,
 `docs/API.md`, `docs/DEPLOYMENT.md`, `.github/workflows/deploy.yml:25-45`,
-`supabase/migrations/002_generation_usage_rls.sql:6-7`.
+`src/server/db.ts:4-12`, `src/routes/api/auth/quota.ts:4-20`.
 
 ## Critical Path
 
