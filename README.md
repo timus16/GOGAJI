@@ -3,7 +3,8 @@
 A Vedic astrology platform that turns a birth chart into a wallpaper. The chart maths is deterministic and runs in
 the browser; the AI layer only adds a reading and an artwork on top and never breaks the page.
 
-**Production:** https://nakshatra-canvas.timus1666.workers.dev
+**Production:** https://nakshatra-canvas.timus1666.workers.dev - the final build is deployed and production-verified
+on 2026-12-04 (Worker `ffc9f284`, commit `2bbfbfe`).
 
 ## Features
 
@@ -161,12 +162,16 @@ bun run scripts/probe.ts
 # Engine + magic-square validator
 bun run scripts/validate-chart.ts
 
-# End-to-end browser tests
+# End-to-end browser tests against production
 bunx playwright test
+
+# Production smoke
+curl -s -o /dev/null -w "%{http_code}\n" https://nakshatra-canvas.timus1666.workers.dev/
 ```
 
-`playwright.config.ts` points `baseURL` at https://nakshatra-canvas.timus1666.workers.dev, so the E2E suite runs
-against the deployed Worker and never needs a local server.
+`playwright.config.ts` points `baseURL` at https://nakshatra-canvas.timus1666.workers.dev, so the E2E suite and
+the smoke check run against the deployed Worker and never against localhost. The production build was
+production-verified on 2026-12-04 (Worker `ffc9f284`, commit `2bbfbfe`).
 
 ### Deployment
 

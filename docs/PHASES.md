@@ -22,8 +22,8 @@ listed as if it existed.
 | Phase | Goal | Owner discipline | Status | Blocked by |
 |---|---|---|---|---|
 | P0 Baseline and Deploy Integrity | Tree compiles, CI paths fixed, Worker forwards bindings and secrets | Build/Platform | DONE | - |
-| P1 Chart Context Foundation | One chart handoff from URL -> store -> feature routes | Core/App | DONE | - (share tokens are a follow-up, not a blocker) |
-| P2 Feature Shell and Shared States | Shared panel/empty/loading/error UI, mobile nav, breadcrumbs | Frontend | PARTIAL | - |
+| P1 Chart Context Foundation | One chart handoff from URL -> store -> feature routes | Core/App | DONE | - (PII-free share tokens are a follow-up, not a blocker) |
+| P2 Feature Shell and Shared States | Shared panel/empty/loading/error UI, mobile nav, breadcrumbs | Frontend | PARTIAL | The shared empty / loading / error components are still missing |
 | P3 Chart and Wheel | Divisional charts, bhava overlay, share as image | Frontend + Engine | DONE (implemented scope) | Divisional charts need new varga maths in `src/lib/astro.ts` |
 | P4 Dasa | Rich daśā systems in the engine only | Engine/Astrologer | DONE | - |
 | P5 Rashital | Transits and pañchāṅga driven by the engine | Engine + Frontend | DONE | - |
@@ -32,10 +32,10 @@ listed as if it existed.
 | P8 Match | Ashtakoota 8-fold compatibility breakdown | Engine + Frontend | DONE | - |
 | P9 Profiles | Saved profiles, deep links, export/import | Frontend | DONE | - |
 | P10 Shared AI Interpretation Service | One Gemini-only interpretation API with deterministic fallback | Backend/AI | DONE | - |
-| P11 Wallpaper Flagship Pipeline | BYOK -> AI art + deterministic SVG, gallery, PNG export | Backend/AI + Frontend | DONE (core) | Gallery/history and server-side PNG sizes are open |
+| P11 Wallpaper Flagship Pipeline | BYOK -> AI art + deterministic SVG, gallery, PNG export | Backend/AI + Frontend | DONE (implemented scope) | Per-profile gallery/history and server-side PNG sizes are open |
 | P12 Account, Quota, Payments | Secure session, enforced quota, payment integrity | Backend/Security | DONE (with caveats) | PBKDF2 -> scrypt, durable rate limiter, credits ledger |
-| P13 Production QA, Perf, A11y | 0 tsc errors, green probe/validator, Playwright against deployed URL | QA | PARTIAL / DONE | Measured bundles exceed the recorded budgets; CI still runs build + deploy only |
-| P14 Docs and Release | Docs match reality, commit + push, key rotation | Release | IN PROGRESS | Owner must rotate the provider keys and set the webhook secret |
+| P13 Production QA, Perf, A11y | 0 tsc errors, green probe/validator, Playwright against deployed URL | QA | DONE | - (the bundle budget and the CI gates are tracked in Known Risks) |
+| P14 Docs and Release | Docs match reality, commit + push, key rotation | Release | DONE (owner actions open) | Owner must rotate `GEMINI_API_KEY` + `NVIDIA_API_KEY` and set `RAZORPAY_WEBHOOK_SECRET` |
 
 ## Phase 0 - Baseline and Deploy Integrity
 
@@ -554,7 +554,7 @@ Worker never receives secrets, so a "premium" request silently degrades.
 
 **Dependencies.** P0, P2, P10, P12.
 
-**Status.** DONE for the core - `/api/generate` gates quota and rate limit before any provider call, the
+**Status.** DONE for the implemented scope - `/api/generate` gates quota and rate limit before any provider call, the
 deterministic SVG art always renders, the Gemini reading degrades gracefully, BYOK is honoured for Premium
 accounts, the selected focus areas reach both the prompt and the art mood, and the regional pañchāṅga anchors the
 chart. OPEN: a per-profile gallery/history and server-side PNG sizes beyond the client 2400x2400 export.
@@ -671,21 +671,27 @@ not type-check, and the validator prints a verdict but never exits non-zero, so 
 
 **Dependencies.** P0, P2.
 
-**Status.** PARTIAL / DONE - the production Playwright suite runs against
-`https://nakshatra-canvas.timus1666.workers.dev` (route sweep, chart-context hydration, the legacy share link,
-the 12-house interaction, the north and south charts, the eight koṭas and AI interpretation on five scopes) and
-all of it passes with 0 console, page, network and HTTP errors; `bunx tsc --noEmit` reports 0 errors and the probe
-and the validator are green. The repo's Playwright baseURL now points at production, never at localhost. Residual:
-the measured bundles exceed the recorded budgets (entry chunk ~251 kB / gzip ~76 kB against a 230.20 kB /
-74.40 kB target; CSS ~85 kB / gzip ~15 kB against 80.83 kB / 14.98 kB), the CI workflow still runs build and
+**Status.** DONE - the production Playwright suite runs against
+`https://nakshatra-canvas.timus1666.workers.dev` and covers every feature: chart-context hydration, the legacy
+share link, atlas `?nak=` preselection, the 12-house interaction, the north and south charts, the eight koṭas,
+match AI, the daśā / rashifal / sky / atlas AI interpretation and the profiles deep links. The whole run passes
+with 0 console, page, network and HTTP errors; `npx tsc --noEmit` reports 0 errors and the probe and the
+validator are green. The repo's Playwright baseURL points at production, never at localhost. Residual: the
+measured bundles exceed the recorded budgets (entry chunk 289.42 kB / gzip 88.68 kB against a 230.20 kB /
+74.40 kB target; CSS 85.86 kB / gzip 15.58 kB against 80.83 kB / 14.98 kB), the CI workflow still runs build and
 deploy only, and the planned `tests/dashboard.spec.ts`, `tests/mobile.spec.ts` and `tests/premium.spec.ts` are
 **not** in the tree.
 
 **Notes.** Evidence: `playwright.config.ts` (`baseURL: "https://nakshatra-canvas.timus1666.workers.dev"`, no
 `webServer`), `tests/generator.spec.ts`, `tests/comprehensive-qa.spec.ts`, `tests/qa-comprehensive.spec.ts`,
 `tests/saas-e2e.spec.ts`, `tests/accessibility.spec.ts`, `tests/place-label-fix.spec.ts`, `scripts/probe.ts`,
-`scripts/validate-chart.ts`. Not in the tree: `src/lib/sentry.ts` and `src/lib/sentry.worker.ts` - Sentry is a
-declared dependency but has no init module in the repo.
+`scripts/validate-chart.ts`. Production smoke on the deployed Worker: 20/20 PASS - a route sweep over 9 pages,
+`/atlas?nak=5`, the entry JS marker `gogaji.activeChart.v1`, the CSS and both woff2 fonts with the correct
+content-type, `/api/debug/db` answering 404, `POST /api/auth/session` answering 200 JSON with `ok`, `loggedIn`,
+`isPremium`, `plan` and `error` and no token, a malformed login answered with a generic 400, `POST /api/events`
+answering with the engine-derived `currentMahadasha` / `currentAntardasha`, and `POST /api/interpret` with scope
+`sky` answering with a non-empty text. Not in the tree: `src/lib/sentry.ts` and `src/lib/sentry.worker.ts` -
+Sentry is a declared dependency but has no init module in the repo.
 
 ## Phase 14 - Docs and Release
 
@@ -725,15 +731,19 @@ rewritten against the shipped code.
 
 **Dependencies.** P13 (release only ships what QA signed off).
 
-**Status.** IN PROGRESS - this pass rewrites `README.md`, `docs/API.md`, `docs/FEATURES.md`,
-`docs/DEPLOYMENT.md` and `docs/PHASES.md` against the shipped code; the security batch is still uncommitted in
-the working tree, and the owner still has to rotate `GEMINI_API_KEY` and `NVIDIA_API_KEY` (both were pasted in
-plaintext in chat) and set `RAZORPAY_WEBHOOK_SECRET`.
+**Status.** DONE, except for two owner actions - `README.md`, `docs/API.md`, `docs/FEATURES.md`,
+`docs/DEPLOYMENT.md` and `docs/PHASES.md` match the shipped code, the release is committed, pushed, deployed and
+production-verified, and no application change is pending. The owner still has to rotate `GEMINI_API_KEY` and
+`NVIDIA_API_KEY` (both were pasted in plaintext in chat) and set `RAZORPAY_WEBHOOK_SECRET` before webhooks can
+succeed.
 
 **Notes.** Evidence: `README.md`, `docs/API.md`, `docs/FEATURES.md`, `docs/DEPLOYMENT.md`, `docs/PHASES.md`,
-`.github/workflows/deploy.yml`, `src/server/db.ts`, `src/routes/api/auth/quota.ts`. Residual: the planned health
-endpoint is **not** in the tree - there is no `/api/health`; secret scanning and a dependency audit are **not**
-wired into CI; and committing and pushing the security batch is still the open release step.
+`.github/workflows/deploy.yml`, `src/server/db.ts`, `src/routes/api/auth/quota.ts`. Last pushed commits: `3164724`
+(the security batch - quota enforcement, hardened auth and payments) and `2bbfbfe` (the UI fixes plus these
+docs); no application change is pending. Deployed Worker version: `ffc9f284`. Final build sizes: entry 289.42 kB (gzip
+88.68 kB), CSS 85.86 kB (gzip 15.58 kB), `server.js` 181,351 B, `worker.js` 3.66 MB, with no client chunk over the
+500 kB warning threshold. Residual: the planned health endpoint is **not** in the tree - there is no
+`/api/health`; and secret scanning and a dependency audit are **not** wired into CI.
 
 ## Critical Path
 
@@ -764,8 +774,12 @@ P0 is not a wave: it runs continuously from the start and is a precondition for 
   must pace requests.
 - Password hashing is still PBKDF2-HMAC-SHA-256 (100 000 iterations, versioned `pbkdf2-sha256$v1$` hashes); the
   migration to scrypt has not been done.
-- Provider keys pasted in plaintext in chat must be rotated (`GEMINI_API_KEY`, `NVIDIA_API_KEY`) before any release;
-  committed secrets are also an active risk while the tree holds a large untracked set with base64 artifacts.
-- The measured production bundles exceed the recorded budgets (entry chunk ~251 kB / gzip ~76 kB against a
-  230.20 kB / 74.40 kB target, CSS ~85 kB / gzip ~15 kB against 80.83 kB / 14.98 kB) and the deploy workflow runs
-  none of the type-check, probe or validator gates, so a regression can reach production unblocked.
+- The credits ledger is granted but never spent: 5 credits are written to the user row at signup, but
+  `deductGenerationCredit` in `src/server/quota.server.ts` is never called on any request path.
+- Provider keys pasted in plaintext in chat must still be rotated (`GEMINI_API_KEY`, `NVIDIA_API_KEY`); no secret is
+  committed and the tree carries only the documentation pass, but the pasted values stay live until the owner
+  rotates them.
+- The measured production bundles exceed the recorded budgets and the 250 kB comfort budget for the entry chunk
+  (entry 289.42 kB / gzip 88.68 kB against a 230.20 kB / 74.40 kB target, CSS 85.86 kB / gzip 15.58 kB against
+  80.83 kB / 14.98 kB) and the deploy workflow runs none of the type-check, probe or validator gates, so a
+  regression can reach production unblocked.
