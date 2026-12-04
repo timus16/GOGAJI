@@ -1,5 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { checkGenerationRateLimit } from '~/server/rate-limit.server';
+import { currentQuotaIdentity } from '~/server/session-helpers';
+import { enforceQuota, recordGeneration } from '~/server/quota.server';
 import { LIFE_AREAS } from '~/content/problems';
 import { interpret, type InterpretContext, type InterpretationScope } from '~/server/interpret';
 import type { BirthInput, DashaSystem } from '~/lib/astro';
@@ -113,8 +115,24 @@ export const Route = createFileRoute('/api/interpret')({
           });
         }
 
+        const deviceId = typeof body.deviceId === 'string' ? body.deviceId : undefined;
+        const identity = await currentQuotaIdentity(request, deviceId);
+        const quota = await enforceQuota(identity);
+        if (!quota.allowed) {
+          return new Response(
+            JSON.stringify({ error: quota.reason ?? 'Daily limit reached', code: 'QUOTA_EXCEEDED' }),
+            { status: 429, headers: { 'content-type': 'application/json' } },
+          );
+        }
+
         try {
           const result = await interpret({ scope: scope as InterpretationScope, birth, focusAreas, context, keys });
+          if (!result.degraded) {
+            try {
+              await recordGeneration({ ...identity, focusAreas });
+            } catch {
+            }
+          }
           return new Response(JSON.stringify({ text: result.text, degraded: result.degraded, model: result.model }), {
             status: 200,
             headers: { 'content-type': 'application/json' },

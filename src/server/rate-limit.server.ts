@@ -1,3 +1,5 @@
+import { hmacHexWith, ipHashSecret } from "./auth";
+
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_DEFAULT = 5;
 
@@ -26,34 +28,32 @@ interface RateWindow {
 
 const rateWindows = new Map<string, RateWindow>();
 
-/**
- * The limiter key for this request. Extracts IP from headers directly
- * to avoid any request body consumption issues.
- */
 export function rateLimitKey(request?: Request): string {
   return getRequestIp(request);
 }
 
-/**
- * Consume one unit for this client. Returns an explanatory string when the
- * window is exhausted, or undefined when the request may proceed.
- */
 interface RateLimitOptions {
   limit: number;
   windowMs: number;
   scope: string;
   allowMissingIp?: boolean;
   message?: string;
+  keySuffix?: string;
+  key?: string;
 }
 
 export function checkRateLimit(request?: Request, options?: RateLimitOptions): string | undefined {
   const limit = options?.limit ?? rateLimitPerMinute();
   const windowMs = options?.windowMs ?? RATE_LIMIT_WINDOW_MS;
   const clientIp = getClientIp(request);
-  if (!clientIp && options?.allowMissingIp) return undefined;
+  const customKey = options?.key;
+  if (!clientIp && options?.allowMissingIp && !options?.keySuffix && !customKey) return undefined;
 
   const now = Date.now();
-  const key = options ? options.scope + ":" + (clientIp ?? "*global*") : rateLimitKey(request);
+  const key = customKey
+    ?? (options
+      ? options.scope + ":" + (clientIp ?? "*global*") + (options.keySuffix ? ":" + options.keySuffix : "")
+      : rateLimitKey(request));
   let win = rateWindows.get(key);
   if (!win || now >= win.resetAt) {
     win = { count: 0, resetAt: now + windowMs };
@@ -83,5 +83,36 @@ export function checkGenerationRateLimit(request: Request): string | undefined {
     scope: "generation",
     allowMissingIp: true,
     message: GENERATION_RATE_LIMIT_MESSAGE,
+  });
+}
+
+export const AUTH_RATE_LIMIT_MAX_REQUESTS = 10;
+export const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60_000;
+export const AUTH_RATE_LIMIT_MESSAGE =
+  "Too many attempts. Please try again in about 15 minutes.";
+
+export async function checkAuthRateLimit(
+  request: Request,
+  scope: string,
+  identity?: string,
+): Promise<string | undefined> {
+  const ipLimited = checkRateLimit(request, {
+    limit: AUTH_RATE_LIMIT_MAX_REQUESTS,
+    windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
+    scope: "auth:" + scope,
+    allowMissingIp: true,
+    message: AUTH_RATE_LIMIT_MESSAGE,
+  });
+  if (ipLimited) return ipLimited;
+  const normalized = identity?.trim().toLowerCase();
+  if (!normalized) return undefined;
+  const suffix = (await hmacHexWith(ipHashSecret(), normalized)).slice(0, 16);
+  return checkRateLimit(request, {
+    limit: AUTH_RATE_LIMIT_MAX_REQUESTS,
+    windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
+    scope: "auth:" + scope,
+    allowMissingIp: true,
+    message: AUTH_RATE_LIMIT_MESSAGE,
+    key: "auth:" + scope + ":account:" + suffix,
   });
 }

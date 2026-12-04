@@ -61,8 +61,13 @@ export function setSessionCookie(token: string, request: Request): string {
     (options.secure ? "; Secure" : "");
 }
 
-export function clearSessionCookie(_request: Request): string {
-  return SESSION_COOKIE + "=; Path=/; HttpOnly; SameSite=lax; Max-Age=0";
+export function clearSessionCookie(request: Request): string {
+  const options = sessionCookieOptions(request);
+  return SESSION_COOKIE + "=; Path=" + options.path +
+    "; HttpOnly" +
+    "; SameSite=" + options.sameSite +
+    "; Max-Age=0" +
+    (options.secure ? "; Secure" : "");
 }
 
 /** The session token from the request cookie, or an explicit override. */

@@ -73,8 +73,14 @@ export function setSessionCookie(token: string, _request?: Request): void {
 }
 
 export function clearSessionCookie(_request?: Request): void {
+  const options = sessionCookieOptions();
   try {
-    deleteCookie(SESSION_COOKIE, { path: "/" });
+    deleteCookie(SESSION_COOKIE, {
+      path: options.path,
+      httpOnly: options.httpOnly,
+      sameSite: options.sameSite,
+      secure: options.secure,
+    });
   } catch {
     return;
   }

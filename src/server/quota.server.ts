@@ -4,8 +4,8 @@
  * Semantics (both tiers are DAILY, counted since UTC midnight):
  *   - ANONYMOUS : FREE_ANON_LIMIT (default 5) generations per day, counted
  *                 for the client device id and/or the hashed client IP.
- *   - SIGNED IN : Uses credits system. 1 credit per generation.
- *                 Credits are deducted on successful generation.
+ *   - SIGNED IN : AUTH_DAILY_LIMIT (default 25) generations per day, counted
+ *                 for the signed-in account.
  *
  * Both limits are read from the environment LAZILY, per call, so a changed
  * environment takes effect without a rebuild.
@@ -20,8 +20,9 @@
  */
 
 import { hmacHexWith, ipHashSecret } from "./auth";
-import { countGenerationsFor, insertGeneration, UNKNOWN_IP_HASH, type DbResult, getCredits, deductCredits } from "./db";
+import { countGenerationsFor, insertGeneration, UNKNOWN_IP_HASH, type DbResult, deductCredits } from "./db";
 import type { QuotaIdentity } from "./session-utils.server";
+import { currentUserId, requestIp } from "./session-helpers";
 
 export type { QuotaIdentity } from "./session-utils.server";
 export { currentQuotaIdentity } from "./session-utils.server";
@@ -111,21 +112,23 @@ export async function checkQuota(identity: QuotaIdentity): Promise<QuotaResult> 
   const sinceUtc = startOfUtcDay();
 
   if (identity.userId) {
-    const creditsResult = await getCredits(identity.userId);
-    if (!creditsResult.ok) {
+    const countResult = await countGenerationsFor({
+      userId: identity.userId,
+      sinceUtc,
+    });
+    if (!countResult.ok) {
       return {
         used: 0,
-        limit: 1,
+        limit: authDailyLimit(),
         remaining: 0,
         authRequired: true,
-        error: creditsResult.error,
+        error: countResult.error,
       };
     }
-    const credits = creditsResult.value;
-    const used = credits > 0 ? 0 : 1;
-    const limit = 1;
-    const remaining = Math.max(0, credits);
-    const authRequired = credits <= 0;
+    const used = countResult.value;
+    const limit = authDailyLimit();
+    const remaining = Math.max(0, limit - used);
+    const authRequired = used >= limit;
     return { used, limit, remaining, authRequired };
   }
 
@@ -165,17 +168,34 @@ export async function recordGeneration(identity: GenerationRecord): Promise<void
 }
 
 /** The typed result of `recordGeneration`, for callers that care. */
+async function resolveGenerationIdentity(identity: GenerationRecord): Promise<GenerationRecord> {
+  const resolved: GenerationRecord = { ...identity };
+  try {
+    if (!resolved.userId) {
+      const userId = await currentUserId();
+      if (userId) resolved.userId = userId;
+    }
+    if (!resolved.ip) {
+      const ip = await requestIp();
+      if (ip) resolved.ip = ip;
+    }
+  } catch {
+  }
+  return resolved;
+}
+
 export async function recordGenerationResult(
   identity: GenerationRecord,
 ): Promise<DbResult<{ id: string }>> {
-  const hashed = identity.ip ? await ipHash(identity.ip) : undefined;
+  const resolved = await resolveGenerationIdentity(identity);
+  const hashed = resolved.ip ? await ipHash(resolved.ip) : undefined;
   return insertGeneration({
-    userId: identity.userId,
-    deviceId: identity.deviceId,
+    userId: resolved.userId,
+    deviceId: resolved.deviceId,
     ipHash: hashed,
-    presetId: identity.presetId,
-    nakshatra: identity.nakshatra,
-    focusAreas: identity.focusAreas,
+    presetId: resolved.presetId,
+    nakshatra: resolved.nakshatra,
+    focusAreas: resolved.focusAreas,
   });
 }
 
@@ -208,7 +228,7 @@ export async function enforceQuota(
   if (quotaResult.authRequired) {
     return {
       allowed: false,
-      reason: 'Daily limit reached',
+      reason: 'Daily limit reached. Sign in for more wallpapers.',
       result: quotaResult,
     };
   }

@@ -1,37 +1,58 @@
-﻿import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import crypto from "crypto";
+import { settleWallpaperPayment } from "~/server/db";
+import { WALLPAPER_PRICE } from "~/server/price-table.server";
 
-const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET?.trim();
+const RAZORPAY_WEBHOOK_SECRET =
+  process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || process.env.RAZORPAY_KEY_SECRET?.trim();
+
+interface WebhookPaymentEntity {
+  id: string;
+  order_id: string;
+  amount: number | string;
+  currency: string;
+  status: string;
+  error_description?: string;
+  notes?: Record<string, unknown>;
+}
 
 interface WebhookEvent {
   event: string;
-  payload: {
-    payment?: {
-      entity: {
-        id: string;
-        order_id: string;
-        amount: number;
-        currency: string;
-        status: string;
-        error_description?: string;
-        method?: string;
-        email?: string;
-        contact?: string;
-        notes?: Record<string, string>;
-        created_at: number;
-      };
-    };
-    order?: {
-      entity: {
-        id: string;
-        amount: number;
-        currency: string;
-        receipt?: string;
-        notes?: Record<string, string>;
-        status: string;
-        created_at: number;
-      };
-    };
+  payment?: WebhookPaymentEntity;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseWebhookEvent(raw: string): WebhookEvent | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed)) return null;
+  const event = typeof parsed.event === "string" ? parsed.event : "";
+  if (!event) return null;
+  const payload = isRecord(parsed.payload) ? parsed.payload : {};
+  const paymentBlock = isRecord(payload.payment) ? payload.payment : null;
+  const entity = paymentBlock && isRecord(paymentBlock.entity) ? paymentBlock.entity : null;
+  if (!entity) return { event };
+  const notes = isRecord(entity.notes) ? entity.notes : undefined;
+  const amount = entity.amount;
+  return {
+    event,
+    payment: {
+      id: typeof entity.id === "string" ? entity.id : "",
+      order_id: typeof entity.order_id === "string" ? entity.order_id : "",
+      amount: typeof amount === "number" ? amount : Number(amount ?? 0),
+      currency: typeof entity.currency === "string" ? entity.currency : "",
+      status: typeof entity.status === "string" ? entity.status : "",
+      error_description:
+        typeof entity.error_description === "string" ? entity.error_description : undefined,
+      notes,
+    },
   };
 }
 
@@ -44,9 +65,22 @@ function verifyWebhookSignature(
     .createHmac("sha256", secret)
     .update(body)
     .digest("hex");
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expectedSignature)
+  const provided = Buffer.from(signature, "utf8");
+  const expected = Buffer.from(expectedSignature, "utf8");
+  if (provided.length !== expected.length) return false;
+  return crypto.timingSafeEqual(provided, expected);
+}
+
+function readNote(notes: Record<string, unknown> | undefined, key: string): string {
+  if (!notes) return "";
+  const value = notes[key];
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function matchesPrice(amount: number | string, currency: string): boolean {
+  return (
+    Number(amount) === WALLPAPER_PRICE.amount &&
+    String(currency).toUpperCase() === WALLPAPER_PRICE.currency
   );
 }
 
@@ -55,132 +89,76 @@ export const Route = createFileRoute("/api/payment/webhook")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          if (!RAZORPAY_KEY_SECRET) {
-            console.warn("[payment] Webhook received but Razorpay not configured");
-            return new Response("OK", { status: 200 });
+          if (!RAZORPAY_WEBHOOK_SECRET) {
+            console.warn("[payment] webhook rejected: no webhook secret configured");
+            return new Response("Payment webhook unavailable", { status: 503 });
           }
 
           const signature = request.headers.get("x-razorpay-signature");
           const rawBody = await request.text();
 
-          if (!signature || !verifyWebhookSignature(rawBody, signature, RAZORPAY_KEY_SECRET)) {
-            console.warn("[payment] Invalid webhook signature");
+          if (!signature || !verifyWebhookSignature(rawBody, signature, RAZORPAY_WEBHOOK_SECRET)) {
+            console.warn("[payment] webhook rejected: invalid signature");
             return new Response("Invalid signature", { status: 400 });
           }
 
-          const event: WebhookEvent = JSON.parse(rawBody);
-          console.log(`[payment] Webhook received: ${event.event}`);
+          const event = parseWebhookEvent(rawBody);
+          if (!event) {
+            return new Response("Invalid payload", { status: 400 });
+          }
 
-          switch (event.event) {
-            case "payment.captured": {
-              const payment = event.payload.payment?.entity;
-              if (payment) {
-                const wallpaperToken = payment.notes?.wallpaper_token;
-                const userId = payment.notes?.user_id;
-                
-                if (wallpaperToken && userId) {
-                  try {
-                    const { sql } = await import("~/db");
-                    const runner = (await sql()) as unknown as {
-                      query: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
-                    };
-                    await runner.query(
-                      `UPDATE wallpapers 
-                       SET status = $1, razorpay_order_id = $2, razorpay_payment_id = $3, paid_at = $4
-                       WHERE id = $5 AND user_id = $6 AND status = $7`,
-                      [
-                        "paid",
-                        payment.order_id,
-                        payment.id,
-                        new Date().toISOString(),
-                        wallpaperToken,
-                        userId,
-                        "pending_payment",
-                      ]
-                    );
-                    console.log(`[payment] Wallpaper ${wallpaperToken} marked as paid via webhook`);
-                  } catch (err) {
-                    console.error("[payment] Failed to update wallpaper via webhook:", err);
-                  }
-                }
-              }
-              break;
+          if (event.event === "payment.captured" || event.event === "payment.failed") {
+            const payment = event.payment;
+            if (!payment) {
+              return new Response("OK", { status: 200 });
             }
-            case "payment.failed": {
-              const payment = event.payload.payment?.entity;
-              if (payment) {
-                const wallpaperToken = payment.notes?.wallpaper_token;
-                const userId = payment.notes?.user_id;
-                
-                if (wallpaperToken && userId) {
-                  try {
-                    const { sql } = await import("~/db");
-                    const runner = (await sql()) as unknown as {
-                      query: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
-                    };
-                    await runner.query(
-                      `UPDATE wallpapers 
-                       SET status = $1, razorpay_order_id = $2, razorpay_payment_id = $3, failed_at = $4, failure_reason = $5
-                       WHERE id = $6 AND user_id = $7 AND status = $8`,
-                      [
-                        "failed",
-                        payment.order_id,
-                        payment.id,
-                        new Date().toISOString(),
-                        payment.error_description || "Payment failed",
-                        wallpaperToken,
-                        userId,
-                        "pending_payment",
-                      ]
-                    );
-                    console.log(`[payment] Wallpaper ${wallpaperToken} marked as failed via webhook`);
-                  } catch (err) {
-                    console.error("[payment] Failed to update wallpaper via webhook:", err);
-                  }
-                }
+
+            if (event.event === "payment.captured") {
+              if (payment.status !== "captured" || !matchesPrice(payment.amount, payment.currency)) {
+                console.warn("[payment] captured payment did not match the expected state");
+                return new Response("OK", { status: 200 });
               }
-              break;
             }
-            case "order.paid": {
-              const order = event.payload.order?.entity;
-              if (order) {
-                const wallpaperToken = order.notes?.wallpaper_token;
-                const userId = order.notes?.user_id;
-                
-                if (wallpaperToken && userId) {
-                  try {
-                    const { sql } = await import("~/db");
-                    const runner = (await sql()) as unknown as {
-                      query: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
-                    };
-                    await runner.query(
-                      `UPDATE wallpapers 
-                       SET status = $1, razorpay_order_id = $2, paid_at = $3
-                       WHERE id = $4 AND user_id = $5 AND status = $6`,
-                      [
-                        "paid",
-                        order.id,
-                        new Date().toISOString(),
-                        wallpaperToken,
-                        userId,
-                        "pending_payment",
-                      ]
-                    );
-                    console.log(`[payment] Wallpaper ${wallpaperToken} marked as paid via order.paid webhook`);
-                  } catch (err) {
-                    console.error("[payment] Failed to update wallpaper via order.paid webhook:", err);
-                  }
-                }
-              }
-              break;
+
+            const wallpaperToken = readNote(payment.notes, "wallpaper_token");
+            const userId = readNote(payment.notes, "user_id");
+            if (!wallpaperToken || !userId) {
+              console.warn("[payment] payment event without a purchase reference ignored");
+              return new Response("OK", { status: 200 });
             }
-            default:
-              console.log(`[payment] Unhandled webhook event: ${event.event}`);
+
+            const settlement = await settleWallpaperPayment({
+              providerRef:
+                event.event === "payment.failed"
+                  ? "failed:" + payment.id
+                  : payment.id,
+              razorpayPaymentId: payment.id,
+              razorpayOrderId: payment.order_id,
+              wallpaperId: wallpaperToken,
+              userId,
+              status: event.event === "payment.failed" ? "failed" : "paid",
+              failureReason: payment.error_description,
+            });
+
+            if (!settlement.ok) {
+              console.error("[payment] webhook settlement failed");
+              return new Response("Internal Server Error", { status: 500 });
+            }
+
+            if (settlement.value === "credited") {
+              console.log("[payment] purchase settled");
+            } else if (settlement.value === "duplicate") {
+              console.log("[payment] duplicate payment event ignored");
+            } else {
+              console.log("[payment] no matching pending purchase for this event");
+            }
+          } else {
+            console.log(`[payment] webhook received: ${event.event}`);
           }
 
           return new Response("OK", { status: 200 });
-        } catch (err) {
-          console.error("[payment] Webhook error:", err);
+        } catch {
+          console.error("[payment] webhook error");
           return new Response("Internal Server Error", { status: 500 });
         }
       },

@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { buildWallpaperResponse, type WallpaperRequest as BaseWallpaperRequest } from "~/server/ai";
 import { syncedEnv } from "~/server/env-sync";
 import { checkGenerationRateLimit } from "~/server/rate-limit.server";
+import { currentQuotaIdentity } from "~/server/session-helpers";
+import { enforceQuota } from "~/server/quota.server";
 import { REGIONAL_SYSTEMS, type RegionalSystem } from "~/lib/regional-calculations";
 import { AstroInputError, FALLBACK_LOCATION, validateCoordinates } from "~/lib/astro";
 
@@ -92,6 +94,15 @@ export const Route = createFileRoute("/api/generate")({
           const payload = parseWallpaperRequest(data);
           if (!payload) {
             return new Response(JSON.stringify({ error: "Missing required fields" }), { status: 400 });
+          }
+
+          const identity = await currentQuotaIdentity(request, payload.deviceId);
+          const quota = await enforceQuota(identity);
+          if (!quota.allowed) {
+            return new Response(
+              JSON.stringify({ error: quota.reason ?? "Daily limit reached" }),
+              { status: 429, headers: { "Content-Type": "application/json" } }
+            );
           }
 
           const response = await buildWallpaperResponse(payload, syncedEnv());

@@ -1,8 +1,9 @@
-﻿import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import Razorpay from "razorpay";
-import { readSessionToken, currentUserId } from "~/server/session-helpers";
-import { insertUser } from "~/server/db";
-import { randomId } from "~/server/auth";
+import { readSessionToken, currentUserId, setSessionCookie } from "~/server/session-helpers";
+import { insertUser, insertWallpaper } from "~/server/db";
+import { hashPassword, randomId, signSession } from "~/server/auth";
+import { wallpaperPrice } from "~/server/price-table.server";
 
 const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID?.trim();
 const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET?.trim();
@@ -18,16 +19,18 @@ function getRazorpayInstance(): Razorpay | null {
   });
 }
 
+interface WallpaperPayload {
+  chartSummary: unknown;
+  conditions: unknown;
+  reading: unknown;
+  wallpaperPrompt: string;
+  image?: { dataUrl: string; mime: string; width: number; height: number };
+  presetId?: string;
+  focusAreas?: string[] | string;
+}
+
 interface CreateOrderRequest {
-  wallpaperData: {
-    chartSummary: unknown;
-    conditions: unknown;
-    reading: unknown;
-    wallpaperPrompt: string;
-    image?: { dataUrl: string; mime: string; width: number; height: number };
-    presetId?: string;
-    focusAreas?: string[] | string;
-  };
+  wallpaperData: WallpaperPayload;
   deviceId?: string;
 }
 
@@ -37,6 +40,36 @@ interface CreateOrderResponse {
   currency: string;
   keyId: string;
   wallpaperToken: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseCreateOrderRequest(raw: unknown): CreateOrderRequest | null {
+  if (!isRecord(raw)) return null;
+  const wallpaper = raw.wallpaperData;
+  if (!isRecord(wallpaper)) return null;
+  const prompt = typeof wallpaper.wallpaperPrompt === "string" ? wallpaper.wallpaperPrompt.trim() : "";
+  if (!prompt) return null;
+  const focusAreas =
+    typeof wallpaper.focusAreas === "string" || Array.isArray(wallpaper.focusAreas)
+      ? (wallpaper.focusAreas as string[] | string)
+      : undefined;
+  return {
+    wallpaperData: {
+      chartSummary: wallpaper.chartSummary,
+      conditions: wallpaper.conditions,
+      reading: wallpaper.reading,
+      wallpaperPrompt: prompt,
+      image: isRecord(wallpaper.image)
+        ? (wallpaper.image as { dataUrl: string; mime: string; width: number; height: number })
+        : undefined,
+      presetId: typeof wallpaper.presetId === "string" ? wallpaper.presetId : undefined,
+      focusAreas,
+    },
+    deviceId: typeof raw.deviceId === "string" ? raw.deviceId : undefined,
+  };
 }
 
 export const Route = createFileRoute("/api/payment/create-order")({
@@ -52,8 +85,20 @@ export const Route = createFileRoute("/api/payment/create-order")({
             );
           }
 
-          const body: CreateOrderRequest = await request.json();
-          if (!body.wallpaperData?.wallpaperPrompt) {
+          const headers: Record<string, string> = { "Content-Type": "application/json" };
+
+          let raw: unknown;
+          try {
+            raw = await request.json();
+          } catch {
+            return new Response(
+              JSON.stringify({ error: "Invalid wallpaper data" }),
+              { status: 400, headers: { "Content-Type": "application/json" } }
+            );
+          }
+
+          const body = parseCreateOrderRequest(raw);
+          if (!body) {
             return new Response(
               JSON.stringify({ error: "Invalid wallpaper data" }),
               { status: 400, headers: { "Content-Type": "application/json" } }
@@ -65,9 +110,7 @@ export const Route = createFileRoute("/api/payment/create-order")({
 
           if (!userId) {
             const email = `guest_${randomId().slice(0, 8)}@gogaji.local`;
-            const passwordHash = await import("~/server/auth").then((m) =>
-              m.hashPassword(randomId())
-            );
+            const passwordHash = await hashPassword(randomId());
             const insertResult = await insertUser({
               id: randomId(),
               email,
@@ -75,71 +118,56 @@ export const Route = createFileRoute("/api/payment/create-order")({
             });
             if (insertResult.ok) {
               userId = insertResult.value.id;
+              try {
+                const guestToken = await signSession(userId);
+                const guestCookie = await setSessionCookie(guestToken, request);
+                if (typeof guestCookie === "string") headers["Set-Cookie"] = guestCookie;
+              } catch {
+                console.error("[payment] Failed to create guest session");
+              }
             }
           }
 
           if (!userId) {
             return new Response(
               JSON.stringify({ error: "Could not create user session" }),
-              { status: 500, headers: { "Content-Type": "application/json" } }
+              { status: 500, headers }
             );
           }
 
           const wallpaperToken = randomId();
-          const wallpaperRecord = {
-            id: wallpaperToken,
-            user_id: userId,
-            device_id: body.deviceId?.trim() || null,
-            ip_hash: "payment_pending",
-            preset_id: body.wallpaperData.presetId?.trim() || null,
-            nakshatra: null,
-            focus_areas: Array.isArray(body.wallpaperData.focusAreas)
-              ? body.wallpaperData.focusAreas.join(",")
-              : body.wallpaperData.focusAreas?.trim() || null,
-            chart_summary: JSON.stringify(body.wallpaperData.chartSummary),
-            conditions: JSON.stringify(body.wallpaperData.conditions),
-            reading: JSON.stringify(body.wallpaperData.reading),
-            wallpaper_prompt: body.wallpaperData.wallpaperPrompt,
-            image_data: body.wallpaperData.image
-              ? JSON.stringify(body.wallpaperData.image)
-              : null,
-            status: "pending_payment",
-            created_at: new Date().toISOString(),
-          };
+          const focusAreas = Array.isArray(body.wallpaperData.focusAreas)
+            ? body.wallpaperData.focusAreas.join(",")
+            : body.wallpaperData.focusAreas?.trim() || null;
 
-          try {
-            const { sql } = await import("~/db");
-            const runner = (await sql()) as unknown as {
-              query: (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
-            };
-            await runner.query(
-              `INSERT INTO wallpapers (id, user_id, device_id, ip_hash, preset_id, nakshatra, focus_areas, chart_summary, conditions, reading, wallpaper_prompt, image_data, status, created_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-              [
-                wallpaperRecord.id,
-                wallpaperRecord.user_id,
-                wallpaperRecord.device_id,
-                wallpaperRecord.ip_hash,
-                wallpaperRecord.preset_id,
-                wallpaperRecord.nakshatra,
-                wallpaperRecord.focus_areas,
-                wallpaperRecord.chart_summary,
-                wallpaperRecord.conditions,
-                wallpaperRecord.reading,
-                wallpaperRecord.wallpaper_prompt,
-                wallpaperRecord.image_data,
-                wallpaperRecord.status,
-                wallpaperRecord.created_at,
-              ]
+          const insertResult = await insertWallpaper({
+            id: wallpaperToken,
+            userId,
+            deviceId: body.deviceId?.trim() || null,
+            ipHash: "payment_pending",
+            presetId: body.wallpaperData.presetId?.trim() || null,
+            nakshatra: null,
+            focusAreas,
+            chartSummary: JSON.stringify(body.wallpaperData.chartSummary) ?? null,
+            conditions: JSON.stringify(body.wallpaperData.conditions) ?? null,
+            reading: JSON.stringify(body.wallpaperData.reading) ?? null,
+            wallpaperPrompt: body.wallpaperData.wallpaperPrompt,
+            imageData: body.wallpaperData.image ? JSON.stringify(body.wallpaperData.image) : null,
+            status: "pending_payment",
+          });
+
+          if (!insertResult.ok) {
+            console.error("[payment] Failed to store wallpaper");
+            return new Response(
+              JSON.stringify({ error: "Could not prepare the purchase" }),
+              { status: 500, headers }
             );
-          } catch (err) {
-            console.error("[payment] Failed to store wallpaper:", err);
           }
 
-          const amount = 9900;
+          const price = wallpaperPrice();
           const order = await razorpay.orders.create({
-            amount,
-            currency: "INR",
+            amount: price.amount,
+            currency: price.currency,
             receipt: `wallpaper_${wallpaperToken}`,
             notes: {
               wallpaper_token: wallpaperToken,
@@ -155,11 +183,9 @@ export const Route = createFileRoute("/api/payment/create-order")({
             wallpaperToken,
           };
 
-          return new Response(JSON.stringify(response), {
-            headers: { "Content-Type": "application/json" },
-          });
+          return new Response(JSON.stringify(response), { headers });
         } catch (err) {
-          console.error("[payment] Create order error:", err);
+          console.error("[payment] Create order error");
           return new Response(
             JSON.stringify({ error: "Failed to create payment order" }),
             { status: 500, headers: { "Content-Type": "application/json" } }

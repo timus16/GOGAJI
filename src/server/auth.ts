@@ -19,6 +19,7 @@ const PBKDF2_ITERATIONS = 100_000;
 const MAX_ACCEPTED_ITERATIONS = 1_000_000;
 const SALT_BYTES = 16;
 const KEY_BYTES = 32;
+export const MAX_PASSWORD_LENGTH = 200;
 const SESSION_TTL_MS = 30 * 86_400_000;
 
 export const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -201,6 +202,19 @@ export async function verifyPassword(password: string, stored: string): Promise<
   } catch {
     return false;
   }
+}
+
+let cachedDummyHash: string | null = null;
+
+export async function dummyPasswordHash(): Promise<string> {
+  if (!cachedDummyHash) {
+    cachedDummyHash = await hashPassword(crypto.randomUUID());
+  }
+  return cachedDummyHash;
+}
+
+export async function verifyPasswordDummy(password: string): Promise<boolean> {
+  return verifyPassword(password, await dummyPasswordHash());
 }
 
 export async function signSession(uid: string): Promise<string> {

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * The accounts + quota repository.
  *
  * ONE API, THREE drivers, chosen at RUNTIME on every call:
@@ -120,6 +120,8 @@ const D1_SCHEMA_STATEMENTS: string[] = [
   "CREATE INDEX IF NOT EXISTS idx_wallpapers_user_id ON wallpapers(user_id);",
   "CREATE INDEX IF NOT EXISTS idx_wallpapers_status ON wallpapers(status);",
   "CREATE INDEX IF NOT EXISTS idx_wallpapers_razorpay_order_id ON wallpapers(razorpay_order_id);",
+  "CREATE TABLE IF NOT EXISTS payment_events (id text PRIMARY KEY, provider_ref text NOT NULL UNIQUE, razorpay_payment_id text, razorpay_order_id text, wallpaper_id text NOT NULL, user_id text NOT NULL, status text NOT NULL, created_at text NOT NULL DEFAULT (datetime('now')));",
+  "CREATE INDEX IF NOT EXISTS idx_payment_events_wallpaper_id ON payment_events(wallpaper_id);",
 ];
 
 let d1SchemaPromise: Promise<void> | null = null;
@@ -209,6 +211,17 @@ const SCHEMA_STATEMENTS: string[] = [
   `CREATE INDEX IF NOT EXISTS idx_wallpapers_user_id ON wallpapers(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_wallpapers_status ON wallpapers(status)`,
   `CREATE INDEX IF NOT EXISTS idx_wallpapers_razorpay_order_id ON wallpapers(razorpay_order_id)`,
+  `CREATE TABLE IF NOT EXISTS payment_events (
+     id text PRIMARY KEY,
+     provider_ref text NOT NULL UNIQUE,
+     razorpay_payment_id text,
+     razorpay_order_id text,
+     wallpaper_id text NOT NULL,
+     user_id text NOT NULL,
+     status text NOT NULL,
+     created_at timestamptz NOT NULL DEFAULT now()
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_payment_events_wallpaper_id ON payment_events(wallpaper_id)`,
 ];
 
 let schemaPromise: Promise<void> | null = null;
@@ -275,11 +288,23 @@ interface MemoryWallpaper {
   created_at: string;
 }
 
+interface MemoryPaymentEvent {
+  id: string;
+  provider_ref: string;
+  razorpay_payment_id: string | null;
+  razorpay_order_id: string | null;
+  wallpaper_id: string;
+  user_id: string;
+  status: string;
+  created_at: string;
+}
+
 const memoryStore = {
   users: new Map<string, MemoryUser>(),
   emails: new Map<string, string>(),
   generations: [] as MemoryGeneration[],
   wallpapers: [] as MemoryWallpaper[],
+  paymentEvents: new Map<string, MemoryPaymentEvent>(),
 };
 
 /** Drop every in-memory row. Used by tests; a no-op on the Neon/D1 driver. */
@@ -288,6 +313,7 @@ export function resetMemoryStore(): void {
   memoryStore.emails.clear();
   memoryStore.generations.length = 0;
   memoryStore.wallpapers.length = 0;
+  memoryStore.paymentEvents.clear();
 }
 
 /*
@@ -713,5 +739,177 @@ export async function insertGeneration(
   }
 }
 
+export interface WallpaperInput {
+  id: string;
+  userId: string;
+  deviceId?: string | null;
+  ipHash?: string | null;
+  presetId?: string | null;
+  nakshatra?: string | null;
+  focusAreas?: string | null;
+  chartSummary?: string | null;
+  conditions?: string | null;
+  reading?: string | null;
+  wallpaperPrompt?: string | null;
+  imageData?: string | null;
+  status?: string;
+}
 
+export async function insertWallpaper(input: WallpaperInput): Promise<DbResult<{ id: string }>> {
+  const id = input.id.trim();
+  const userId = input.userId.trim();
+  if (!id || !userId) return fail("wallpaper id and user id are required", "invalid");
+  const deviceId = input.deviceId?.trim() || null;
+  const ipHash = normalizeIpHash(input.ipHash);
+  const presetId = input.presetId?.trim() || null;
+  const nakshatra = input.nakshatra?.trim() || null;
+  const focusAreas = input.focusAreas?.trim() || null;
+  const chartSummary = input.chartSummary ?? null;
+  const conditions = input.conditions ?? null;
+  const reading = input.reading ?? null;
+  const wallpaperPrompt = input.wallpaperPrompt ?? null;
+  const imageData = input.imageData ?? null;
+  const status = input.status?.trim() || "pending_payment";
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      await runner.query(
+        "INSERT INTO wallpapers (id, user_id, device_id, ip_hash, preset_id, nakshatra, focus_areas, chart_summary, conditions, reading, wallpaper_prompt, image_data, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [id, userId, deviceId, ipHash, presetId, nakshatra, focusAreas, chartSummary, conditions, reading, wallpaperPrompt, imageData, status],
+      );
+      return ok({ id });
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      await runner.query(
+        "INSERT INTO wallpapers (id, user_id, device_id, ip_hash, preset_id, nakshatra, focus_areas, chart_summary, conditions, reading, wallpaper_prompt, image_data, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+        [id, userId, deviceId, ipHash, presetId, nakshatra, focusAreas, chartSummary, conditions, reading, wallpaperPrompt, imageData, status],
+      );
+      return ok({ id });
+    }
+    memoryStore.wallpapers.push({
+      id,
+      user_id: userId,
+      device_id: deviceId,
+      ip_hash: ipHash,
+      preset_id: presetId,
+      nakshatra,
+      focus_areas: focusAreas,
+      chart_summary: chartSummary,
+      conditions,
+      reading,
+      wallpaper_prompt: wallpaperPrompt,
+      image_data: imageData,
+      status,
+      razorpay_order_id: null,
+      razorpay_payment_id: null,
+      paid_at: null,
+      failed_at: null,
+      failure_reason: null,
+      created_at: new Date().toISOString(),
+    });
+    return ok({ id });
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
 
+export type PaymentSettleOutcome = "credited" | "duplicate" | "not_found";
+
+export interface PaymentSettleInput {
+  providerRef: string;
+  razorpayPaymentId?: string;
+  razorpayOrderId?: string;
+  wallpaperId: string;
+  userId: string;
+  status: "paid" | "failed";
+  failureReason?: string;
+}
+
+export async function settleWallpaperPayment(
+  input: PaymentSettleInput,
+): Promise<DbResult<PaymentSettleOutcome>> {
+  const providerRef = input.providerRef.trim();
+  const wallpaperId = input.wallpaperId.trim();
+  const userId = input.userId.trim();
+  if (!providerRef || !wallpaperId || !userId) {
+    return fail("invalid payment reference", "invalid");
+  }
+  const nextStatus = input.status === "failed" ? "failed" : "paid";
+  const orderId = input.razorpayOrderId?.trim() || null;
+  const paymentId = input.razorpayPaymentId?.trim() || null;
+  const failureReason = input.failureReason?.slice(0, 200) || "Payment failed";
+  const now = new Date().toISOString();
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const claimed = await runner.query(
+        "INSERT INTO payment_events (id, provider_ref, razorpay_payment_id, razorpay_order_id, wallpaper_id, user_id, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (provider_ref) DO NOTHING RETURNING id",
+        [crypto.randomUUID(), providerRef, paymentId, orderId, wallpaperId, userId, nextStatus, now],
+      );
+      if (!claimed.length) return ok("duplicate");
+      const rows = await runner.query(
+        nextStatus === "paid"
+          ? "UPDATE wallpapers SET status = ?, razorpay_order_id = ?, razorpay_payment_id = ?, paid_at = ? WHERE id = ? AND user_id = ? AND status = ? RETURNING id"
+          : "UPDATE wallpapers SET status = ?, razorpay_order_id = ?, razorpay_payment_id = ?, failed_at = ?, failure_reason = ? WHERE id = ? AND user_id = ? AND status = ? RETURNING id",
+        nextStatus === "paid"
+          ? [nextStatus, orderId, paymentId, now, wallpaperId, userId, "pending_payment"]
+          : [nextStatus, orderId, paymentId, now, failureReason, wallpaperId, userId, "pending_payment"],
+      );
+      return ok(rows.length ? "credited" : "not_found");
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const claimed = await runner.query(
+        "INSERT INTO payment_events (id, provider_ref, razorpay_payment_id, razorpay_order_id, wallpaper_id, user_id, status, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (provider_ref) DO NOTHING RETURNING id",
+        [crypto.randomUUID(), providerRef, paymentId, orderId, wallpaperId, userId, nextStatus, now],
+      );
+      if (!claimed.length) return ok("duplicate");
+      const rows = await runner.query(
+        nextStatus === "paid"
+          ? "UPDATE wallpapers SET status = $1, razorpay_order_id = $2, razorpay_payment_id = $3, paid_at = $4 WHERE id = $5 AND user_id = $6 AND status = $7 RETURNING id"
+          : "UPDATE wallpapers SET status = $1, razorpay_order_id = $2, razorpay_payment_id = $3, failed_at = $4, failure_reason = $5 WHERE id = $6 AND user_id = $7 AND status = $8 RETURNING id",
+        nextStatus === "paid"
+          ? [nextStatus, orderId, paymentId, now, wallpaperId, userId, "pending_payment"]
+          : [nextStatus, orderId, paymentId, now, failureReason, wallpaperId, userId, "pending_payment"],
+      );
+      return ok(rows.length ? "credited" : "not_found");
+    }
+    if (memoryStore.paymentEvents.has(providerRef)) return ok("duplicate");
+    memoryStore.paymentEvents.set(providerRef, {
+      id: crypto.randomUUID(),
+      provider_ref: providerRef,
+      razorpay_payment_id: paymentId,
+      razorpay_order_id: orderId,
+      wallpaper_id: wallpaperId,
+      user_id: userId,
+      status: nextStatus,
+      created_at: now,
+    });
+    const wallpaper = memoryStore.wallpapers.find(
+      (row) =>
+        row.id === wallpaperId &&
+        row.user_id === userId &&
+        row.status === "pending_payment",
+    );
+    if (!wallpaper) return ok("not_found");
+    wallpaper.status = nextStatus;
+    wallpaper.razorpay_order_id = orderId;
+    wallpaper.razorpay_payment_id = paymentId;
+    if (nextStatus === "paid") {
+      wallpaper.paid_at = now;
+    } else {
+      wallpaper.failed_at = now;
+      wallpaper.failure_reason = failureReason;
+    }
+    return ok("credited");
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}

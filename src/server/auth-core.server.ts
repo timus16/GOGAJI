@@ -1,9 +1,19 @@
-import { hashPassword, verifyPassword, signSession, verifySession, randomId } from "./auth";
+import {
+  hashPassword,
+  verifyPassword,
+  verifyPasswordDummy,
+  signSession,
+  verifySession,
+  randomId,
+  safeEqual,
+  MAX_PASSWORD_LENGTH,
+} from "./auth";
 import {
   findUserByEmail,
   findUserById,
   insertUser,
   setUserPlan,
+  type DbResult,
 } from "./db";
 import {
   checkQuota,
@@ -14,8 +24,8 @@ import {
   readSessionToken,
   setSessionCookie,
   clearSessionCookie,
-  consumeAuthAttempt,
 } from "./session-helpers";
+import { checkAuthRateLimit } from "./rate-limit.server";
 
 export type Plan = "free" | "premium";
 
@@ -50,6 +60,7 @@ export interface SessionResponse {
   loggedIn?: boolean;
   isPremium?: boolean;
   email?: string;
+  plan?: Plan;
   ok: boolean;
   user?: {
     id: string;
@@ -71,81 +82,103 @@ export interface SetPremiumResponse {
   error?: string;
 }
 
-function getRequestIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0].trim();
-  }
-  return "unknown";
+const GENERIC_AUTH_ERROR = "Invalid email or password";
+const GENERIC_LOGIN_ERROR = "Login failed. Please try again.";
+const GENERIC_REGISTER_ERROR = "Registration failed. Please try again.";
+
+export function normalizeEmail(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-async function rateLimitCheck(key: string, request: Request): Promise<string | undefined> {
-  const ip = getRequestIp(request);
-  const rateKey = `${key}:${ip}`;
-  return consumeAuthAttempt(rateKey, request);
+export function parseCredentialsInput(raw: unknown): CredentialsInput {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { email: "", password: "" };
+  }
+  const record = raw as Record<string, unknown>;
+  return {
+    email: typeof record.email === "string" ? record.email : "",
+    password: typeof record.password === "string" ? record.password : "",
+  };
+}
+
+async function rateLimitCheck(
+  scope: string,
+  request: Request,
+  identity?: string,
+): Promise<string | undefined> {
+  return checkAuthRateLimit(request, scope, identity);
 }
 
 export async function registerAccount(
   data: CredentialsInput,
   request: Request,
 ): Promise<AuthResponse> {
-  const email = data?.email?.trim().toLowerCase();
-  const password = data?.password;
+  const email = normalizeEmail(data?.email);
+  const password = typeof data?.password === "string" ? data.password : "";
 
   if (!email || !password) {
-    return { ok: false, error: "Email and password are required" };
+    return { ok: false, error: GENERIC_AUTH_ERROR };
   }
 
-  if (password.length < 8) {
-    return { ok: false, error: "Password must be at least 8 characters" };
+  if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) {
+    return {
+      ok: false,
+      error: "Password must be between 8 and " + MAX_PASSWORD_LENGTH + " characters",
+    };
   }
 
-  const rateError = await rateLimitCheck("register", request);
+  const rateError = await rateLimitCheck("register", request, email);
   if (rateError) {
     return { ok: false, error: rateError };
   }
 
   const existing = await findUserByEmail(email);
-  if (existing.ok && existing.value) {
-    return { ok: false, error: "Invalid email or password" };
+  if (!existing.ok) {
+    console.error("register: user lookup failed");
+    return { ok: false, error: GENERIC_REGISTER_ERROR };
+  }
+
+  if (existing.value) {
+    await verifyPassword(password, existing.value.password_hash);
+    return { ok: false, error: GENERIC_AUTH_ERROR };
   }
 
   let passwordHash: string;
   try {
     passwordHash = await hashPassword(password);
-  } catch (err) {
-    console.error("Hash error:", err);
-    return { ok: false, error: "Hash failed: " + String(err) };
+  } catch {
+    console.error("register: password hashing failed");
+    return { ok: false, error: GENERIC_REGISTER_ERROR };
   }
 
-  const userId = randomId();
-
-  let insertResult;
+  let insertResult: DbResult<{ id: string }>;
   try {
     insertResult = await insertUser({
-      id: userId,
+      id: randomId(),
       email,
       password_hash: passwordHash,
     });
-  } catch (err) {
-    console.error("Insert error:", err);
-    return { ok: false, error: "Insert failed: " + String(err) };
+  } catch {
+    console.error("register: insert failed");
+    return { ok: false, error: GENERIC_REGISTER_ERROR };
   }
 
   if (!insertResult.ok) {
     if (insertResult.code === "conflict") {
-      return { ok: false, error: "Invalid email or password" };
+      await verifyPasswordDummy(password);
+      return { ok: false, error: GENERIC_AUTH_ERROR };
     }
-    return { ok: false, error: "Registration failed: " + insertResult.error };
+    console.error("register: insert rejected");
+    return { ok: false, error: GENERIC_REGISTER_ERROR };
   }
 
   try {
-    const token = await signSession(userId);
+    const token = await signSession(insertResult.value.id);
     const cookieHeader = await setSessionCookie(token, request);
     return { ok: true, cookieHeader: typeof cookieHeader === "string" ? cookieHeader : undefined };
-  } catch (err) {
-    console.error("Session error:", err);
-    return { ok: false, error: "Session failed: " + String(err) };
+  } catch {
+    console.error("register: session creation failed");
+    return { ok: false, error: GENERIC_REGISTER_ERROR };
   }
 }
 
@@ -153,32 +186,44 @@ export async function loginAccount(
   data: CredentialsInput,
   request: Request,
 ): Promise<AuthResponse> {
-  const email = data?.email?.trim().toLowerCase();
-  const password = data?.password;
+  const email = normalizeEmail(data?.email);
+  const password = typeof data?.password === "string" ? data.password : "";
 
   if (!email || !password) {
-    return { ok: false, error: "Invalid email or password" };
+    await verifyPasswordDummy(password);
+    return { ok: false, error: GENERIC_AUTH_ERROR };
   }
 
-  const rateError = await rateLimitCheck("login", request);
+  const rateError = await rateLimitCheck("login", request, email);
   if (rateError) {
     return { ok: false, error: rateError };
   }
 
   const userResult = await findUserByEmail(email);
-  if (!userResult.ok || !userResult.value) {
-    return { ok: false, error: "Invalid email or password" };
+  if (!userResult.ok) {
+    console.error("login: user lookup failed");
+    await verifyPasswordDummy(password);
+    return { ok: false, error: GENERIC_AUTH_ERROR };
   }
 
-  const user = userResult.value;
-  const valid = await verifyPassword(password, user.password_hash);
+  if (!userResult.value) {
+    await verifyPasswordDummy(password);
+    return { ok: false, error: GENERIC_AUTH_ERROR };
+  }
+
+  const valid = await verifyPassword(password, userResult.value.password_hash);
   if (!valid) {
-    return { ok: false, error: "Invalid email or password" };
+    return { ok: false, error: GENERIC_AUTH_ERROR };
   }
 
-  const token = await signSession(user.id);
-  const cookieHeader = await setSessionCookie(token, request);
-  return { ok: true, cookieHeader: typeof cookieHeader === "string" ? cookieHeader : undefined };
+  try {
+    const token = await signSession(userResult.value.id);
+    const cookieHeader = await setSessionCookie(token, request);
+    return { ok: true, cookieHeader: typeof cookieHeader === "string" ? cookieHeader : undefined };
+  } catch {
+    console.error("login: session creation failed");
+    return { ok: false, error: GENERIC_LOGIN_ERROR };
+  }
 }
 
 export async function logoutAccount(request: Request): Promise<LogoutResponse> {
@@ -199,20 +244,20 @@ export async function sessionState(
   request: Request,
 ): Promise<SessionResponse> {
   try {
-    const token = input.token ?? (await readSessionToken(request));
+    const token = input?.token ?? (await readSessionToken(request));
     if (!token) {
-      return { ok: false, error: "Not authenticated" };
+      return { ok: false, loggedIn: false, isPremium: false, plan: "free", error: "Not authenticated" };
     }
 
     const userId = await verifySession(token);
     if (!userId) {
-      return { ok: false, error: "Not authenticated" };
+      return { ok: false, loggedIn: false, isPremium: false, plan: "free", error: "Not authenticated" };
     }
 
     const userResult = await findUserById(userId);
     if (!userResult.ok || !userResult.value) {
-      const error = "error" in userResult ? userResult.error : "unknown";
-      return { ok: false, error: "User not found: " + (error || "unknown") };
+      console.error("session: user lookup failed");
+      return { ok: false, loggedIn: false, isPremium: false, plan: "free", error: "Session unavailable" };
     }
 
     const user = userResult.value;
@@ -221,6 +266,10 @@ export async function sessionState(
 
     return {
       ok: true,
+      loggedIn: true,
+      email: user.email,
+      isPremium: user.plan === "premium",
+      plan: user.plan,
       user: {
         id: user.id,
         email: user.email,
@@ -230,10 +279,9 @@ export async function sessionState(
       },
       quota: quotaResult,
     };
-  } catch (e) {
-    console.error("sessionState error:", e);
-    console.error("sessionState stack:", e instanceof Error ? e.stack : String(e));
-    return { ok: false, error: "Session error: " + (e instanceof Error ? e.message : String(e)) };
+  } catch {
+    console.error("session: lookup failed");
+    return { ok: false, loggedIn: false, isPremium: false, plan: "free", error: "Session unavailable" };
   }
 }
 
@@ -241,10 +289,10 @@ export async function upgradeAccount(
   input: SetPremiumInput,
   request: Request,
 ): Promise<SetPremiumResponse> {
-  const code = input.code?.trim();
-  const bypassCode = process.env.PREMIUM_BYPASS_CODE?.trim();
+  const code = typeof input?.code === "string" ? input.code.trim() : "";
+  const bypassCode = process.env.PREMIUM_BYPASS_CODE?.trim() ?? "";
 
-  if (!code || !bypassCode || code !== bypassCode) {
+  if (!code || !bypassCode || !safeEqual(code, bypassCode)) {
     const rateError = await rateLimitCheck("premium", request);
     if (rateError) {
       return { ok: false, error: rateError };
@@ -277,4 +325,3 @@ export async function premiumStatusFor(userId: string): Promise<Plan> {
   }
   return userResult.value.plan;
 }
-
