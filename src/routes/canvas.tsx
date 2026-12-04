@@ -1,14 +1,14 @@
 import { Link, useSearch } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
 import ZodiacWheel from '~/components/ZodiacWheel';
 import RashiChart from '~/components/RashiChart';
 import GenerateWallpaper from '~/components/GenerateWallpaper';
 import { Reveal, Readout, Divider, cx } from '~/lib/ui';
-import { computePanchang, vimshottariDasha, type Chart, type Placement } from '~/lib/astro';
-import { GRAHAS, RASHIS, NAKSHATRAS } from '~/content/vedic-mapping';
-import { dms } from '~/lib/astro';
+import { calculateDasha, computePanchang, dms, vimshottariDasha, type Chart, type Placement } from '~/lib/astro';
+import { GRAHAS, RASHIS, NAKSHATRAS, type PlanetKey } from '~/content/vedic-mapping';
+import { downloadBlob, embeddedFontFaceCss, fontDataUris, svgToPngBlob } from '~/lib/exporter';
 import { createFileRoute } from '@tanstack/react-router';
 import { useChart } from '~/components/ChartProvider';
 
@@ -30,6 +30,7 @@ function PlanetDetail({ planet, chart, onClose }: PlanetDetailProps) {
   const sign = RASHIS[planet.signIndex];
   const nakshatra = NAKSHATRAS[planet.nakshatraIndex];
   const house = ((planet.signIndex - chart.lagna.signIndex + 12) % 12) + 1;
+  const dasha = calculateDasha(chart, 'vimshottari');
 
   return (
     <motion.div
@@ -71,6 +72,8 @@ function PlanetDetail({ planet, chart, onClose }: PlanetDetailProps) {
               <Readout label="House" value={String(house)} tone="gold" />
               <Readout label="Nakshatra" value={`${nakshatra.name} -- Pada ${planet.pada}`} tone="violet" />
               <Readout label="Retrograde" value={planet.retrograde ? 'Yes' : 'No'} tone={planet.retrograde ? 'crimson' : 'jade'} />
+              <Readout label="Mahadasha" value={`${dasha.currentMahadasha.planet} (${dasha.currentMahadasha.planetSanskrit})`} tone="gold" hint={`${dasha.currentMahadasha.startDate} to ${dasha.currentMahadasha.endDate}`} />
+              <Readout label="Antardasha" value={`${dasha.currentAntardasha.planet} (${dasha.currentAntardasha.planetSanskrit})`} tone="violet" hint={`${dasha.currentAntardasha.startDate} to ${dasha.currentAntardasha.endDate}`} />
             </div>
 
             <Divider />
@@ -112,6 +115,13 @@ function PlanetDetail({ planet, chart, onClose }: PlanetDetailProps) {
                 View Sky
               </Link>
             </div>
+
+            <a
+              href={`/atlas?nak=${planet.nakshatraIndex + 1}`}
+              className="block rounded-xl border border-violet/30 bg-void/60 px-4 py-2 text-center font-serif text-sm tracking-wide text-bone hover:border-violet hover:bg-violet/10"
+            >
+              Open in Nakshatra Atlas
+            </a>
           </div>
         </div>
       </motion.div>
@@ -201,9 +211,12 @@ function CanvasPage() {
   const { chart: storedChart } = useChart();
   const [view, setView] = useState<ViewMode>('wheel');
   const [showDrishti, setShowDrishti] = useState(true);
-  const [selectedPlanet, setSelectedPlanet] = useState<string | null>(null);
+  const [selectedPlanet, setSelectedPlanet] = useState<PlanetKey | null>(null);
+  const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
   const [selectedNakshatra, setSelectedNakshatra] = useState<number | null>(null);
   const [showGenerate, setShowGenerate] = useState(false);
+  const chartStageRef = useRef<HTMLDivElement | null>(null);
+  const [exportState, setExportState] = useState<'idle' | 'working' | 'done' | 'error'>('idle');
 
   useEffect(() => {
     const raw = search.chart as unknown;
@@ -240,6 +253,44 @@ function CanvasPage() {
   const moon = chart.GRAHAS.find((p) => p.key === 'moon')!;
   const panchang = computePanchang(chart.utc, chart.offsetMinutes);
   const dasha = vimshottariDasha(chart, 9);
+  const houseEntry = selectedHouse !== null ? chart.houses[selectedHouse - 1] : null;
+  const houseSign = houseEntry ? RASHIS[houseEntry.signIndex] : null;
+  const houseLord = houseSign ? GRAHAS[houseSign.lord] : null;
+  const chartName = chart.input.name || 'chart';
+
+  async function downloadChartPng(): Promise<void> {
+    const svgEl = chartStageRef.current?.querySelector('svg');
+    if (!svgEl) {
+      setExportState('error');
+      return;
+    }
+    setExportState('working');
+    try {
+      const clone = svgEl.cloneNode(true) as SVGSVGElement;
+      clone.setAttribute('width', '2400');
+      clone.setAttribute('height', '2400');
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      let fontCss = '';
+      try {
+        const uris = await fontDataUris();
+        fontCss = embeddedFontFaceCss(uris);
+      } catch {
+        fontCss = '';
+      }
+      const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      styleEl.textContent = fontCss;
+      clone.insertBefore(styleEl, clone.firstChild);
+      let markup = new XMLSerializer().serializeToString(clone);
+      markup = markup.replace(/font-family="Cinzel, serif"/g, "font-family=\"Cinzel, 'Noto Sans Devanagari', serif\"");
+      markup = markup.replace(/font-family="IBM Plex Mono, monospace"/g, "font-family=\"'IBM Plex Mono', 'Noto Sans Devanagari', monospace\"");
+      const blob = await svgToPngBlob(markup, 2400, 2400);
+      const safe = chartName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      downloadBlob(blob, `nakshatra-canvas-${view}-${safe}.png`);
+      setExportState('done');
+    } catch {
+      setExportState('error');
+    }
+  }
 
   return (
     <>
@@ -255,8 +306,19 @@ function CanvasPage() {
               {NAKSHATRAS[moon.nakshatraIndex].name} -- Pada {moon.pada} -- {RASHIS[chart.lagna.signIndex].name} Lagna
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
+              onClick={downloadChartPng}
+              disabled={exportState === 'working'}
+              className="rounded-xl border border-gold/30 bg-void/60 px-4 py-2 font-serif text-sm tracking-wide text-bone hover:border-gold hover:bg-gold/10 disabled:opacity-60"
+            >
+              {exportState === 'working' ? 'Rendering' : 'Download PNG'}
+            </button>
+            {exportState === 'done' && <span className="mono text-[10px] uppercase tracking-[0.2em] text-jade">PNG saved</span>}
+            {exportState === 'error' && <span className="mono text-[10px] uppercase tracking-[0.2em] text-crimson">Export failed</span>}
+            <button
+              type="button"
               onClick={() => setShowGenerate(true)}
               className="rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2 font-serif text-sm tracking-wide text-void hover:from-gold-light hover:to-gold shadow-lg"
             >
@@ -311,35 +373,91 @@ function CanvasPage() {
           </label>
         </div>
 
+        <div className="mb-6">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <span className="mono text-[10px] uppercase tracking-[0.28em] text-mute">Bhava</span>
+            {selectedHouse !== null && (
+              <button
+                type="button"
+                onClick={() => setSelectedHouse(null)}
+                className="mono text-[10px] uppercase tracking-[0.2em] text-mute transition-colors hover:text-gold"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-6 gap-1 sm:grid-cols-12">
+            {chart.houses.map((house, i) => {
+              const houseNo = i + 1;
+              const sign = RASHIS[house.signIndex];
+              const isSelected = selectedHouse === houseNo;
+              return (
+                <button
+                  key={houseNo}
+                  type="button"
+                  aria-pressed={isSelected}
+                  aria-label={`House ${houseNo}, ${sign.name} sign, ${house.planets.length} planets`}
+                  onClick={() => setSelectedHouse(isSelected ? null : houseNo)}
+                  className={cx(
+                    'rounded-lg border px-1 py-2 text-center transition-colors',
+                    isSelected
+                      ? 'border-gold bg-gold/15 text-gold'
+                      : 'border-gold/20 bg-void/60 text-mute hover:border-gold/50 hover:text-bone'
+                  )}
+                >
+                  <span className="mono block text-[10px]">{houseNo}</span>
+                  <span className="block truncate text-[9px] uppercase tracking-[0.14em]">{sign.name.slice(0, 4)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
           <div className="space-y-8">
-            {view === 'wheel' && (
-              <Reveal>
-                <ZodiacWheel
-                  chart={chart}
-                  selectedNak={selectedNakshatra}
-                  selectedPlanet={selectedPlanet as any}
-                  onSelectNak={(i) => setSelectedNakshatra(i)}
-                  onSelectPlanet={(k) => setSelectedPlanet(k)}
-                  showAspects={showDrishti}
-                  spin={true}
-                />
-              </Reveal>
-            )}
-            {view === 'north' && (
-              <Reveal>
-                <div className="aspect-square max-w-[500px] mx-auto">
-                  <RashiChart chart={chart} style="north" onSelectPlanet={setSelectedPlanet as any} selectedPlanet={selectedPlanet as any} />
-                </div>
-              </Reveal>
-            )}
-            {view === 'south' && (
-              <Reveal>
-                <div className="aspect-square max-w-[500px] mx-auto">
-                  <RashiChart chart={chart} style="south" onSelectPlanet={setSelectedPlanet as any} selectedPlanet={selectedPlanet as any} />
-                </div>
-              </Reveal>
-            )}
+            <div ref={chartStageRef}>
+              {view === 'wheel' && (
+                <Reveal>
+                  <ZodiacWheel
+                    chart={chart}
+                    selectedNak={selectedNakshatra}
+                    selectedPlanet={selectedPlanet}
+                    onSelectNak={(i) => setSelectedNakshatra(i)}
+                    onSelectPlanet={(k) => setSelectedPlanet(k)}
+                    showAspects={showDrishti}
+                    spin={true}
+                  />
+                </Reveal>
+              )}
+              {view === 'north' && (
+                <Reveal>
+                  <div className="aspect-square max-w-[500px] mx-auto">
+                    <RashiChart
+                      chart={chart}
+                      style="north"
+                      onSelectPlanet={setSelectedPlanet}
+                      selectedPlanet={selectedPlanet}
+                      onSelectHouse={setSelectedHouse}
+                      selectedHouse={selectedHouse}
+                    />
+                  </div>
+                </Reveal>
+              )}
+              {view === 'south' && (
+                <Reveal>
+                  <div className="aspect-square max-w-[500px] mx-auto">
+                    <RashiChart
+                      chart={chart}
+                      style="south"
+                      onSelectPlanet={setSelectedPlanet}
+                      selectedPlanet={selectedPlanet}
+                      onSelectHouse={setSelectedHouse}
+                      selectedHouse={selectedHouse}
+                    />
+                  </div>
+                </Reveal>
+              )}
+            </div>
 
             <Reveal>
               <div className="panel p-6">
@@ -366,7 +484,14 @@ function CanvasPage() {
                         return (
                           <tr key={p.key} className="border-b border-gold/10 hover:bg-gold/5 transition-colors cursor-pointer" onClick={() => setSelectedPlanet(p.key)}>
                             <td className="py-2 font-mono">
-                              <span style={{ color: meta.colour.glow }}>{meta.symbol}</span> {meta.name}
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setSelectedPlanet(p.key); }}
+                                aria-label={`Show graha details for ${meta.name}`}
+                                className="inline-flex items-center gap-1 text-left transition-colors hover:text-gold"
+                              >
+                                <span style={{ color: meta.colour.glow }}>{meta.symbol}</span> {meta.name}
+                              </button>
                             </td>
                             <td className="py-2">{sign.name}</td>
                             <td className="py-2 font-mono">{dms(p.degreeInSign)}</td>
@@ -387,14 +512,14 @@ function CanvasPage() {
 
             <Reveal>
               <div className="panel p-6">
-                <h3 className="display text-lg font-semibold text-bone mb-4">Pancha?ga</h3>
+                <h3 className="display text-lg font-semibold text-bone mb-4">Pañchāṅga</h3>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <Readout label="Tithi" value={`${panchang.tithiName}`} tone="gold" />
                   <Readout label="Vara" value={panchang.varaName} tone="steel" />
                   <Readout label="Yoga" value={panchang.yogaName} tone="violet" />
-                  <Readout label="Kara?a" value={panchang.karanaName} tone="mute" />
-                  <Readout label="Masa (Amanta)" value={panchang.lunarMonth.amantaName} tone="jade" />
-                  <Readout label="Masa (Pur?imanta)" value={panchang.lunarMonth.purnimantaName} tone="rust" />
+                  <Readout label="Karāṇa" value={panchang.karanaName} tone="mute" />
+                  <Readout label="Masa (Amānta)" value={panchang.lunarMonth.amantaName} tone="jade" />
+                  <Readout label="Masa (Pūrṇimānta)" value={panchang.lunarMonth.purnimantaName} tone="rust" />
                   <Readout label="Saka" value={String(panchang.samvat.shaka)} tone="mute" />
                   <Readout label="Vikrama" value={String(panchang.samvat.vikram)} tone="mute" />
                 </div>
@@ -434,10 +559,44 @@ function CanvasPage() {
                   <Readout label="Moon" value={`${RASHIS[chart.moonSign].name} -- Pd ${moon.pada}`} tone="steel" />
                   <Readout label="Sun" value={RASHIS[chart.sunSign].name} tone="gold" />
                   <Readout label="Ruling Planet" value={GRAHAS[chart.rulingPlanet].name} tone="violet" />
-                  <Readout label="Ayana?sa" value={`${chart.ayanamsa.toFixed(4)}deg`} tone="mute" />
+                  <Readout label="Ayanaṁśa" value={`${chart.ayanamsa.toFixed(4)}deg`} tone="mute" />
                 </div>
               </div>
             </Reveal>
+
+            {houseEntry && houseSign && houseLord && (
+              <Reveal>
+                <div className="panel p-6">
+                  <h3 className="display text-lg font-semibold text-bone mb-4">
+                    House {selectedHouse} <span className="text-gold">{houseSign.name}</span>
+                  </h3>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Readout label="Sign" value={`${houseSign.name} (${houseSign.devanagari})`} tone="gold" />
+                    <Readout label="Lord" value={`${houseLord.name} (${houseLord.english})`} tone="violet" />
+                  </div>
+                  <div className="mt-4">
+                    <div className="mono text-[9px] uppercase tracking-[0.28em] text-mute">Planets in House</div>
+                    {houseEntry.planets.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {houseEntry.planets.map((key) => (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setSelectedPlanet(key)}
+                            className="rounded-lg border border-gold/25 bg-void/60 px-3 py-1.5 text-sm text-bone transition-colors hover:border-gold hover:bg-gold/10"
+                          >
+                            <span className="mr-1" style={{ color: GRAHAS[key].colour.glow }}>{GRAHAS[key].symbol}</span>
+                            {GRAHAS[key].name}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-sm text-mute">No planets in this house.</p>
+                    )}
+                  </div>
+                </div>
+              </Reveal>
+            )}
 
             <Reveal>
               <div className="panel p-6">
@@ -453,7 +612,7 @@ function CanvasPage() {
                   </Link>
                   <Link to="/match" className="block rounded-xl border border-gold/30 bg-void/60 p-4 hover:border-gold hover:bg-gold/10 transition-all">
                     <div className="font-semibold text-bone">Matchmaking</div>
-                    <div className="text-sm text-mute mt-1">A??aku?a 36-gu?a compatibility analysis</div>
+                    <div className="text-sm text-mute mt-1">Aṣṭakoṭu 36-gaṇa compatibility analysis</div>
                   </Link>
                   <Link to="/atlas" className="block rounded-xl border border-gold/30 bg-void/60 p-4 hover:border-gold hover:bg-gold/10 transition-all">
                     <div className="font-semibold text-bone">Nakshatra Atlas</div>

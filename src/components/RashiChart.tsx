@@ -1,8 +1,18 @@
+import type { KeyboardEvent } from "react";
 import { GRAHAS, RASHIS, type PlanetKey } from "~/content/vedic-mapping";
-import type { Chart } from "~/lib/astro";
+import type { Chart, Placement } from "~/lib/astro";
 import { cx } from "~/lib/ui";
 
 export type ChartStyle = 'north' | 'south';
+
+export interface RashiChartProps {
+  chart: Chart;
+  style: ChartStyle;
+  onSelectPlanet?: (k: PlanetKey) => void;
+  selectedPlanet?: PlanetKey | null;
+  onSelectHouse?: (house: number) => void;
+  selectedHouse?: number | null;
+}
 
 const NORTH_CELLS: { house: number; pts: [number, number][] }[] = [
   { house: 1, pts: [[200, 0], [100, 100], [300, 100]] },
@@ -26,9 +36,59 @@ const SOUTH_POS: { sign: number; col: number; row: number }[] = [
   { sign: 9, col: 0, row: 2 }, { sign: 10, col: 0, row: 1 },
 ];
 
+const FOCUS_STYLE = `
+.rashi-house:focus,
+.rashi-planet:focus {
+  outline: none;
+}
+.rashi-house:focus-visible .rashi-house-ring {
+  stroke: #e8b566;
+  stroke-opacity: 1;
+  stroke-width: 2.4;
+}
+.rashi-planet:focus-visible text {
+  fill: #e8b566;
+}
+`;
+
 function centroid(pts: [number, number][]): [number, number] {
   const n = pts.length;
   return [pts.reduce((s, p) => s + p[0], 0) / n, pts.reduce((s, p) => s + p[1], 0) / n];
+}
+
+function houseNumberOf(chart: Chart, signIndex: number): number {
+  return ((signIndex - chart.lagna.signIndex + 12) % 12) + 1;
+}
+
+function occupantsOf(chart: Chart, signIndex: number): PlanetKey[] {
+  const house = chart.houses.find((h) => h.signIndex === signIndex);
+  return house ? house.planets : [];
+}
+
+function houseLabel(chart: Chart, house: number, signIndex: number): string {
+  const sign = RASHIS[signIndex];
+  const lord = GRAHAS[sign.lord];
+  const bodies = occupantsOf(chart, signIndex);
+  const list = bodies.length > 0
+    ? bodies.map((k) => `${GRAHAS[k].name} (${GRAHAS[k].english})`).join(', ')
+    : 'no planets';
+  return `House ${house}, ${sign.name} sign, lord ${lord.name} (${lord.english}), planets: ${list}`;
+}
+
+function planetLabel(placement: Placement, house: number): string {
+  const meta = GRAHAS[placement.key];
+  const sign = RASHIS[placement.signIndex];
+  const retro = placement.retrograde ? ', retrograde' : '';
+  return `${meta.name} (${meta.english}) in ${sign.name}, house ${house}${retro}`;
+}
+
+function onKeyActivate(handler: () => void) {
+  return (event: KeyboardEvent<SVGGElement>) => {
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
+      event.preventDefault();
+      handler();
+    }
+  };
 }
 
 export default function RashiChart({
@@ -36,51 +96,71 @@ export default function RashiChart({
   style,
   onSelectPlanet,
   selectedPlanet,
-}: {
-  chart: Chart;
-  style: ChartStyle;
-  onSelectPlanet?: (k: PlanetKey) => void;
-  selectedPlanet?: PlanetKey | null;
-}) {
-  const bySign = (sign: number) => chart.GRAHAS.filter((p) => p.signIndex === sign);
-
+  onSelectHouse,
+  selectedHouse,
+}: RashiChartProps) {
   if (style === 'south') {
     const cell = 100;
     return (
       <svg viewBox="-20 -20 440 440" className="block w-full">
+        <style>{FOCUS_STYLE}</style>
         {SOUTH_POS.map((s) => {
           const x = s.col * cell;
           const y = s.row * cell;
           const isLagna = s.sign === chart.lagna.signIndex;
-          const occ = bySign(s.sign);
-          const house = ((s.sign - chart.lagna.signIndex + 12) % 12) + 1;
+          const house = houseNumberOf(chart, s.sign);
+          const occ = occupantsOf(chart, s.sign);
+          const isSelected = selectedHouse === house;
           return (
             <g key={s.sign}>
-              <rect
-                x={x} y={y} width={cell} height={cell}
-                fill={isLagna ? 'rgba(232,181,102,0.13)' : 'rgba(10,14,23,0.75)'}
-                stroke="#e8b566" strokeOpacity={isLagna ? 0.75 : 0.2} strokeWidth={isLagna ? 1.3 : 0.7}
-              />
-              {isLagna && (
-                <line x1={x + 4} y1={y + 4} x2={x + 30} y2={y + 30} stroke="#e8b566" strokeOpacity="0.8" strokeWidth="1.2" />
-              )}
-              <text x={x + 7} y={y + 20} fill="#8a8f9c" fontSize="10" fontFamily="IBM Plex Mono, monospace">
-                {house}
-              </text>
-              <text x={x + 62} y={y + 20} fill="#e8b566" fontSize="13" textAnchor="middle" fontFamily="Cinzel, serif">
-                {RASHIS[s.sign].devanagari.charAt(0)}
-              </text>
-              <text
-                x={x + 94} y={y + 20} fill="#6b7280" fontSize="8" textAnchor="end"
-                fontFamily="IBM Plex Mono, monospace" letterSpacing="1"
+              <g
+                className={cx('rashi-house', onSelectHouse ? 'cursor-pointer' : '')}
+                role={onSelectHouse ? 'button' : undefined}
+                tabIndex={onSelectHouse ? 0 : undefined}
+                aria-label={onSelectHouse ? houseLabel(chart, house, s.sign) : undefined}
+                aria-pressed={onSelectHouse ? isSelected : undefined}
+                onClick={onSelectHouse ? () => onSelectHouse(house) : undefined}
+                onKeyDown={onSelectHouse ? onKeyActivate(() => onSelectHouse(house)) : undefined}
               >
-                {RASHIS[s.sign].name.slice(0, 3).toUpperCase()}
-              </text>
-              {occ.map((p, i) => {
+                <rect
+                  className="rashi-house-ring"
+                  x={x} y={y} width={cell} height={cell}
+                  fill={isSelected ? 'rgba(232,181,102,0.26)' : isLagna ? 'rgba(232,181,102,0.13)' : 'rgba(10,14,23,0.75)'}
+                  stroke="#e8b566"
+                  strokeOpacity={isSelected ? 1 : isLagna ? 0.75 : 0.2}
+                  strokeWidth={isSelected ? 2 : isLagna ? 1.3 : 0.7}
+                />
+                {isLagna && (
+                  <line x1={x + 4} y1={y + 4} x2={x + 30} y2={y + 30} stroke="#e8b566" strokeOpacity="0.8" strokeWidth="1.2" />
+                )}
+                <text x={x + 7} y={y + 20} fill="#8a8f9c" fontSize="10" fontFamily="IBM Plex Mono, monospace" aria-hidden="true">
+                  {house}
+                </text>
+                <text x={x + 62} y={y + 20} fill="#e8b566" fontSize="13" textAnchor="middle" fontFamily="Cinzel, serif" aria-hidden="true">
+                  {RASHIS[s.sign].devanagari.charAt(0)}
+                </text>
+                <text
+                  x={x + 94} y={y + 20} fill="#6b7280" fontSize="8" textAnchor="end"
+                  fontFamily="IBM Plex Mono, monospace" letterSpacing="1" aria-hidden="true"
+                >
+                  {RASHIS[s.sign].name.slice(0, 3).toUpperCase()}
+                </text>
+              </g>
+              {occ.map((key, i) => {
+                const p = chart.GRAHAS.find((g) => g.key === key);
+                if (!p) return null;
                 const col = i % 3;
                 const row = Math.floor(i / 3);
                 return (
-                  <g key={p.key} className={onSelectPlanet ? 'cursor-pointer' : ''} onClick={() => onSelectPlanet?.(p.key)}>
+                  <g
+                    key={p.key}
+                    className={cx('rashi-planet', onSelectPlanet ? 'cursor-pointer' : '')}
+                    role={onSelectPlanet ? 'button' : undefined}
+                    tabIndex={onSelectPlanet ? 0 : undefined}
+                    aria-label={onSelectPlanet ? planetLabel(p, house) : undefined}
+                    onClick={onSelectPlanet ? () => onSelectPlanet(p.key) : undefined}
+                    onKeyDown={onSelectPlanet ? onKeyActivate(() => onSelectPlanet(p.key)) : undefined}
+                  >
                     <text
                       x={x + 26 + col * 26}
                       y={y + 48 + row * 24}
@@ -116,6 +196,7 @@ export default function RashiChart({
 
   return (
     <svg viewBox="-20 -20 440 440" className="block w-full">
+      <style>{FOCUS_STYLE}</style>
       <rect x={0} y={0} width={400} height={400} fill="rgba(10,14,23,0.6)" stroke="#e8b566" strokeOpacity="0.45" strokeWidth="1.1" />
       <line x1={0} y1={0} x2={400} y2={400} stroke="#e8b566" strokeOpacity="0.2" strokeWidth="0.8" />
       <line x1={400} y1={0} x2={0} y2={400} stroke="#e8b566" strokeOpacity="0.2" strokeWidth="0.8" />
@@ -123,9 +204,10 @@ export default function RashiChart({
 
       {NORTH_CELLS.map((cell) => {
         const sign = (chart.lagna.signIndex + cell.house - 1) % 12;
-        const occ = bySign(sign);
+        const occ = occupantsOf(chart, sign);
         const [cxp, cyp] = centroid(cell.pts);
         const isLagna = cell.house === 1;
+        const isSelected = selectedHouse === cell.house;
         const labelAnchor = centroid(cell.pts);
         const nudge: [number, number] = [
           cell.house === 1 ? 0 : cell.house === 4 ? 14 : cell.house === 7 ? 0 : cell.house === 10 ? -14 : 0,
@@ -133,42 +215,64 @@ export default function RashiChart({
         ];
         return (
           <g key={cell.house}>
-            <polygon
-              points={cell.pts.map((p) => p.join(',')).join(' ')}
-              fill={isLagna ? 'rgba(232,181,102,0.14)' : 'transparent'}
-              className={cx(onSelectPlanet ? 'cursor-pointer' : '')}
-            />
-            <text
-              x={labelAnchor[0] + nudge[0]}
-              y={labelAnchor[1] + nudge[1]}
-              fill={isLagna ? '#e8b566' : '#c9963f'}
-              fontSize="11"
-              fontFamily="Cinzel, serif"
-              textAnchor="middle"
-              dominantBaseline="middle"
+            <g
+              className={cx('rashi-house', onSelectHouse ? 'cursor-pointer' : '')}
+              role={onSelectHouse ? 'button' : undefined}
+              tabIndex={onSelectHouse ? 0 : undefined}
+              aria-label={onSelectHouse ? houseLabel(chart, cell.house, sign) : undefined}
+              aria-pressed={onSelectHouse ? isSelected : undefined}
+              onClick={onSelectHouse ? () => onSelectHouse(cell.house) : undefined}
+              onKeyDown={onSelectHouse ? onKeyActivate(() => onSelectHouse(cell.house)) : undefined}
             >
-              {RASHIS[sign].devanagari.charAt(0)} {cell.house}
-            </text>
-            {occ.map((p, i) => (
-              <g
-                key={p.key}
-                className={onSelectPlanet ? 'cursor-pointer' : ''}
-                onClick={() => onSelectPlanet?.(p.key)}
+              <polygon
+                className="rashi-house-ring"
+                points={cell.pts.map((p) => p.join(',')).join(' ')}
+                fill={isSelected ? 'rgba(232,181,102,0.22)' : isLagna ? 'rgba(232,181,102,0.14)' : 'transparent'}
+                stroke="#e8b566"
+                strokeOpacity={isSelected ? 1 : isLagna ? 0.45 : 0.2}
+                strokeWidth={isSelected ? 2 : 0.7}
+              />
+              <text
+                x={labelAnchor[0] + nudge[0]}
+                y={labelAnchor[1] + nudge[1]}
+                fill={isLagna ? '#e8b566' : '#c9963f'}
+                fontSize="11"
+                fontFamily="Cinzel, serif"
+                textAnchor="middle"
+                dominantBaseline="middle"
+                aria-hidden="true"
               >
-                <text
-                  x={cxp + (i % 2 ? 34 : -12) + (cell.house % 2 === 1 ? 0 : 0)}
-                  y={cyp + 22 + Math.floor(i / 2) * 20}
-                  fill={selectedPlanet === p.key ? '#e8b566' : GRAHAS[p.key].colour.glow}
-                  fontSize="18"
-                  fontFamily="IBM Plex Mono, monospace"
+                {RASHIS[sign].devanagari.charAt(0)} {cell.house}
+              </text>
+            </g>
+            {occ.map((key, i) => {
+              const p = chart.GRAHAS.find((g) => g.key === key);
+              if (!p) return null;
+              return (
+                <g
+                  key={p.key}
+                  className={cx('rashi-planet', onSelectPlanet ? 'cursor-pointer' : '')}
+                  role={onSelectPlanet ? 'button' : undefined}
+                  tabIndex={onSelectPlanet ? 0 : undefined}
+                  aria-label={onSelectPlanet ? planetLabel(p, cell.house) : undefined}
+                  onClick={onSelectPlanet ? () => onSelectPlanet(p.key) : undefined}
+                  onKeyDown={onSelectPlanet ? onKeyActivate(() => onSelectPlanet(p.key)) : undefined}
                 >
-                  {GRAHAS[p.key].symbol}
-                </text>
-                <text x={cxp + (i % 2 ? 50 : 4)} y={cyp + 22 + Math.floor(i / 2) * 20} fill="#8a8f9c" fontSize="8.5" fontFamily="IBM Plex Mono, monospace">
-                  {Math.floor(p.degreeInSign)}{p.retrograde ? 'R' : ''}
-                </text>
-              </g>
-            ))}
+                  <text
+                    x={cxp + (i % 2 ? 34 : -12)}
+                    y={cyp + 22 + Math.floor(i / 2) * 20}
+                    fill={selectedPlanet === p.key ? '#e8b566' : GRAHAS[p.key].colour.glow}
+                    fontSize="18"
+                    fontFamily="IBM Plex Mono, monospace"
+                  >
+                    {GRAHAS[p.key].symbol}
+                  </text>
+                  <text x={cxp + (i % 2 ? 50 : 4)} y={cyp + 22 + Math.floor(i / 2) * 20} fill="#8a8f9c" fontSize="8.5" fontFamily="IBM Plex Mono, monospace">
+                    {Math.floor(p.degreeInSign)}{p.retrograde ? 'R' : ''}
+                  </text>
+                </g>
+              );
+            })}
           </g>
         );
       })}

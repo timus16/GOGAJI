@@ -1,26 +1,94 @@
 import { createFileRoute, Link, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
-import { Reveal, Chapter, Readout, Tag, cx } from '~/lib/ui';
-import { computePanchang, vimshottariDasha, type Chart } from '~/lib/astro';
+import { Reveal, Chapter, Readout, Divider, Tag, cx } from '~/lib/ui';
+import {
+  computePanchang,
+  computeTransits,
+  dms,
+  vimshottariDasha,
+  type Chart,
+  type Placement,
+  type TransitPosition,
+} from '~/lib/astro';
 import { GRAHAS, RASHIS, NAKSHATRAS, PROBLEM_AREA_MANTRAS, type ProblemArea } from '~/content/vedic-mapping';
-import { dms } from '~/lib/astro';
 import { useChart } from '~/components/ChartProvider';
+
+type InterpretState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'done'; text: string; degraded: boolean }
+  | { status: 'error' };
+
+interface MonthKey {
+  year: number;
+  month: number;
+}
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
 
 function formatFixedDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function getTodaysPanchang(chart: Chart): ReturnType<typeof computePanchang> {
-  const now = new Date();
-  return computePanchang(now, chart.offsetMinutes);
+function formatMonthLabel(key: MonthKey): string {
+  return `${MONTH_NAMES[key.month]} ${key.year}`;
+}
+
+function shiftMonth(key: MonthKey, delta: number): MonthKey {
+  const total = key.year * 12 + key.month + delta;
+  return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
+}
+
+function monthInstant(key: MonthKey, offsetMinutes: number): Date {
+  return new Date(Date.UTC(key.year, key.month, 15, 12, 0, 0) - offsetMinutes * 60000);
+}
+
+function formatShifted(date: Date, offsetMinutes: number): string {
+  const shifted = new Date(date.getTime() + offsetMinutes * 60000);
+  const year = shifted.getUTCFullYear();
+  const month = String(shifted.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(shifted.getUTCDate()).padStart(2, '0');
+  const hours = String(shifted.getUTCHours()).padStart(2, '0');
+  const minutes = String(shifted.getUTCMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day} ${hours}:${minutes}`;
+}
+
+function groupBySign<T extends { signIndex: number }>(items: readonly T[]): Map<number, T[]> {
+  const map = new Map<number, T[]>();
+  for (const item of items) {
+    const list = map.get(item.signIndex);
+    if (list) list.push(item);
+    else map.set(item.signIndex, [item]);
+  }
+  return map;
 }
 
 export default function RashifalPage() {
   const search = useSearch({ from: '/rashifal' }) as { chart?: string };
   const [urlChart, setUrlChart] = useState<Chart | null>(null);
   const { chart: storedChart } = useChart();
-  const [today] = useState(new Date());
+  const [month, setMonth] = useState<MonthKey>(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
+  const [selectedSign, setSelectedSign] = useState<number | null>(null);
+  const [monthInterpret, setMonthInterpret] = useState<InterpretState>({ status: 'idle' });
+  const [signInterpret, setSignInterpret] = useState<InterpretState>({ status: 'idle' });
 
   useEffect(() => {
     const raw = search.chart as unknown;
@@ -38,8 +106,59 @@ export default function RashifalPage() {
   }, [search.chart]);
 
   const chart = urlChart ?? storedChart;
-  const panchang = useMemo(() => (chart ? getTodaysPanchang(chart) : null), [chart]);
+  const monthLabel = useMemo(() => formatMonthLabel(month), [month]);
+  const instant = useMemo(() => (chart ? monthInstant(month, chart.offsetMinutes) : null), [chart, month]);
+  const panchang = useMemo(
+    () => (chart && instant ? computePanchang(instant, chart.offsetMinutes) : null),
+    [chart, instant],
+  );
+  const transits = useMemo(() => (instant ? computeTransits(instant) : []), [instant]);
   const dasha = useMemo(() => (chart ? vimshottariDasha(chart, 9) : null), [chart]);
+  const natalBySign = useMemo(() => groupBySign<Placement>(chart?.GRAHAS ?? []), [chart]);
+  const transitBySign = useMemo(() => groupBySign<TransitPosition>(transits), [transits]);
+
+  useEffect(() => {
+    setSignInterpret({ status: 'idle' });
+  }, [selectedSign, month.year, month.month]);
+
+  useEffect(() => {
+    setMonthInterpret({ status: 'idle' });
+  }, [month.year, month.month]);
+
+  function selectSign(index: number): void {
+    setSelectedSign(index);
+  }
+
+  async function runInterpret(target: 'month' | 'sign', rashiName: string): Promise<void> {
+    if (!chart) return;
+    const birth = chart.input;
+    if (!birth || typeof birth.date !== 'string' || typeof birth.time !== 'string' || typeof birth.place !== 'string') {
+      if (target === 'month') setMonthInterpret({ status: 'error' });
+      else setSignInterpret({ status: 'error' });
+      return;
+    }
+    if (target === 'month') setMonthInterpret({ status: 'loading' });
+    else setSignInterpret({ status: 'loading' });
+    try {
+      const response = await fetch('/api/interpret', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          scope: 'rashifal',
+          birth,
+          context: { rashi: rashiName, month: monthLabel },
+        }),
+      });
+      const payload = (await response.json()) as { text?: string; degraded?: boolean; error?: string };
+      if (!response.ok) throw new Error(payload.error ?? 'Request failed');
+      const next: InterpretState = { status: 'done', text: payload.text ?? '', degraded: payload.degraded === true };
+      if (target === 'month') setMonthInterpret(next);
+      else setSignInterpret(next);
+    } catch {
+      if (target === 'month') setMonthInterpret({ status: 'error' });
+      else setSignInterpret({ status: 'error' });
+    }
+  }
 
   if (!chart || !panchang || !dasha) {
     return (
@@ -47,7 +166,7 @@ export default function RashifalPage() {
         <Starfield density={0.5} className="fixed inset-0 -z-10" aria-hidden="true" />
         <div className="mx-auto max-w-3xl px-4 py-16 text-center">
           <h1 className="display text-3xl font-semibold text-bone">Daily Rashifal</h1>
-          <p className="mt-4 text-mute">Create a chart first to view your daily horoscope.</p>
+          <p className="mt-4 text-mute">Create a chart first to view your monthly horoscope.</p>
           <Link to="/chart" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-6 py-3 font-serif text-base tracking-wide text-void">
             Create Chart
           </Link>
@@ -55,12 +174,19 @@ export default function RashifalPage() {
       </>
     );
   }
-
-  const moon = chart.GRAHAS.find((p) => p.key === 'moon')!;
+  const moonPlacement = chart.GRAHAS.find((p) => p.key === 'moon') ?? chart.moon;
   const moonRashi = RASHIS[chart.moonSign];
   const lagnaRashi = RASHIS[chart.lagna.signIndex];
   const currentDasha = dasha.periods[0];
   const balance = dasha.balance;
+  const moonTransit = transits.find((t) => t.key === 'moon');
+  const selected = selectedSign !== null ? RASHIS[selectedSign] : null;
+  const selectedNatal = selectedSign !== null ? natalBySign.get(selectedSign) ?? [] : [];
+  const selectedTransits = selectedSign !== null ? transitBySign.get(selectedSign) ?? [] : [];
+  const selectedHouse = selectedSign !== null ? ((selectedSign - chart.lagna.signIndex + 12) % 12) + 1 : 0;
+  const now = new Date();
+  const currentMonthKey: MonthKey = { year: now.getFullYear(), month: now.getMonth() };
+  const isCurrentMonth = currentMonthKey.year === month.year && currentMonthKey.month === month.month;
 
   const focusAreas: ProblemArea[] = ['career', 'wealth', 'relationships', 'health', 'education', 'spiritual', 'protection', 'family'];
 
@@ -75,7 +201,7 @@ export default function RashifalPage() {
               Daily Rashifal — {chart.input.name}
             </h1>
             <p className="text-mute mt-1">
-              {formatFixedDate(today)} · {panchang.varaName} · {panchang.tithiName} {panchang.paksha} Paksha
+              {monthLabel} · {panchang.varaName} · {panchang.tithiName} {panchang.paksha} Paksha
             </p>
           </div>
           <Link to="/canvas" className="rounded-xl border border-gold/30 bg-void/60 px-4 py-2 font-serif text-sm tracking-wide text-bone hover:border-gold hover:bg-gold/10">
@@ -86,12 +212,49 @@ export default function RashifalPage() {
         <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
           <div className="space-y-8">
             <Reveal>
-              <Chapter index="01" title="Today's Pañchāṅga" sub="The five limbs of time for today" accent="text-gold" />
+              <nav aria-label="Month navigation" className="panel flex flex-wrap items-center justify-between gap-3 p-4">
+                <button
+                  type="button"
+                  onClick={() => setMonth(shiftMonth(month, -1))}
+                  aria-label="Previous month"
+                  className="rounded-xl border border-gold/30 bg-void/60 px-4 py-2 font-serif text-sm tracking-wide text-bone transition-colors hover:border-gold hover:bg-gold/10"
+                >
+                  ‹ Previous
+                </button>
+                <div className="min-w-[9rem] text-center">
+                  <div className="mono text-[9px] uppercase tracking-[0.28em] text-mute">Selected Month</div>
+                  <div className="display text-xl md:text-2xl font-semibold text-gold">{monthLabel}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {!isCurrentMonth && (
+                    <button
+                      type="button"
+                      onClick={() => setMonth(currentMonthKey)}
+                      aria-current="date"
+                      className="rounded-xl border border-mute/25 bg-void/60 px-3 py-2 font-serif text-xs tracking-wide text-mute transition-colors hover:border-gold/50 hover:text-gold"
+                    >
+                      This Month
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setMonth(shiftMonth(month, 1))}
+                    aria-label="Next month"
+                    className="rounded-xl border border-gold/30 bg-void/60 px-4 py-2 font-serif text-sm tracking-wide text-bone transition-colors hover:border-gold hover:bg-gold/10"
+                  >
+                    Next ›
+                  </button>
+                </div>
+              </nav>
+            </Reveal>
+
+            <Reveal>
+              <Chapter index="01" title="Pañchāṅga of the Month" sub={`The five limbs of time for ${monthLabel}, computed at ${formatShifted(instant as Date, chart.offsetMinutes)} in your chart's offset`} accent="text-gold" />
               <div className="panel p-6">
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                   <Readout label="Tithi" value={`${panchang.tithiName} (${panchang.paksha})`} tone="gold" />
                   <Readout label="Vāra" value={panchang.varaName} tone="steel" />
-                  <Readout label="Nakṣatra" value={NAKSHATRAS[moon.nakshatraIndex].name} tone="violet" />
+                  <Readout label="Nakṣatra" value={moonTransit ? NAKSHATRAS[moonTransit.nakshatraIndex].name : '—'} tone="violet" hint="Candra at the month's reference instant" />
                   <Readout label="Yoga" value={panchang.yogaName} tone="jade" />
                   <Readout label="Karaṇa" value={panchang.karanaName} tone="rust" />
                   <Readout label="Māsa (Amānta)" value={panchang.lunarMonth.amantaName} tone="mute" />
@@ -102,7 +265,241 @@ export default function RashifalPage() {
             </Reveal>
 
             <Reveal>
-              <Chapter index="02" title="Current Daśā Period" sub="Vimśottarī daśā balance and running period" accent="text-gold" />
+              <Chapter index="02" title="The Twelve Signs" sub="Your natal placements and the month's transits, sign by sign" accent="text-gold" />
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {RASHIS.map((rashi) => {
+                  const natal = natalBySign.get(rashi.index) ?? [];
+                  const here = transitBySign.get(rashi.index) ?? [];
+                  const isSelected = selectedSign === rashi.index;
+                  return (
+                    <button
+                      type="button"
+                      key={rashi.index}
+                      aria-pressed={isSelected}
+                      aria-controls="rashi-detail"
+                      onClick={() => selectSign(rashi.index)}
+                      className={cx(
+                        'flex min-w-0 flex-col gap-1 rounded-xl border p-3 text-left transition-colors',
+                        'border-gold/15 bg-void/60 hover:border-gold/50 hover:bg-gold/5',
+                        natal.length > 0 && 'border-gold/45 bg-gold/10',
+                        isSelected && 'ring-1 ring-gold/60'
+                      )}
+                    >
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="font-devanagari text-xl text-gold">{rashi.devanagari}</span>
+                        <span className="mono text-[9px] uppercase tracking-[0.16em] text-mute">{rashi.english}</span>
+                      </span>
+                      <span className="display text-sm font-semibold text-bone">{rashi.name}</span>
+                      <span className="mono text-[9px] uppercase tracking-[0.16em] text-violet">
+                        Lord {GRAHAS[rashi.lord].name}
+                      </span>
+                      <span className="mt-1 block text-[10px] leading-tight">
+                        {natal.length > 0 ? (
+                          <span className="text-gold/90">Natal: {natal.map((p) => GRAHAS[p.key].name).join(', ')}</span>
+                        ) : (
+                          <span className="text-mute/70">No natal planets</span>
+                        )}
+                      </span>
+                      <span className="block text-[10px] leading-tight text-steel/90">
+                        Transit: {here.length > 0 ? here.map((t) => GRAHAS[t.key].name).join(', ') : '—'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Reveal>
+            {selected && (
+              <motion.section
+                id="rashi-detail"
+                key={selected.index}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35 }}
+                aria-live="polite"
+                className="panel p-5 md:p-7"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h2 className="display text-xl md:text-2xl font-semibold text-bone">
+                      {selected.name} <span className="text-gold">{selected.devanagari}</span>
+                    </h2>
+                    <p className="text-mute text-sm mt-1">
+                      {selected.english} · House {selectedHouse} from {lagnaRashi.name} lagna · {monthLabel}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Tag tone="gold">{selected.name}</Tag>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSign(null)}
+                      className="rounded-lg border border-mute/20 px-3 py-1 font-serif text-xs text-mute transition-colors hover:border-gold/40 hover:text-gold"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-6 grid grid-cols-2 gap-x-6 md:grid-cols-4">
+                  <Readout label="Lord" value={`${GRAHAS[selected.lord].name} (${GRAHAS[selected.lord].devanagari})`} tone="violet" />
+                  <Readout label="Natal Planets" value={selectedNatal.length > 0 ? selectedNatal.map((p) => GRAHAS[p.key].name).join(', ') : 'None'} tone="gold" />
+                  <Readout label="Transits" value={selectedTransits.length > 0 ? selectedTransits.map((t) => GRAHAS[t.key].name).join(', ') : 'None'} tone="steel" />
+                  <Readout label="Tithi" value={`${panchang.tithiName} (${panchang.paksha})`} tone="mute" />
+                </div>
+
+                <Divider />
+
+                <div>
+                  <h3 className="display text-lg font-semibold text-bone mb-3">Natal Planets in {selected.name}</h3>
+                  {selectedNatal.length > 0 ? (
+                    <ul className="space-y-2">
+                      {selectedNatal.map((planet) => (
+                        <li key={planet.key} className="flex flex-wrap items-center justify-between gap-2 border-b border-gold/10 pb-2 text-sm">
+                          <span className="text-bone">
+                            {GRAHAS[planet.key].name} <span className="mono text-mute">{GRAHAS[planet.key].symbol}</span>
+                            {planet.retrograde && <span className="mono ml-2 text-[10px] text-crimson">Retrograde</span>}
+                          </span>
+                          <span className="text-gold">{dms(planet.degreeInSign)} · Pāda {planet.pada}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-mute">No planets from your chart fall in {selected.name}.</p>
+                  )}
+                </div>
+
+                <Divider />
+
+                <div>
+                  <h3 className="display text-lg font-semibold text-bone mb-3">Transits in {selected.name} — {monthLabel}</h3>
+                  {selectedTransits.length > 0 ? (
+                    <ul className="space-y-2">
+                      {selectedTransits.map((transit) => (
+                        <li key={transit.key} className="flex flex-wrap items-center justify-between gap-2 border-b border-gold/10 pb-2 text-sm">
+                          <span className="text-bone">
+                            {GRAHAS[transit.key].name} <span className="mono text-mute">{GRAHAS[transit.key].symbol}</span>
+                            {transit.retrograde && <span className="mono ml-2 text-[10px] text-crimson">Retrograde</span>}
+                          </span>
+                          <span className="text-steel">{dms(transit.degreeInSign)} · {NAKSHATRAS[transit.nakshatraIndex].name}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-mute">No grahas transit {selected.name} at the month's reference instant.</p>
+                  )}
+                </div>
+
+                <Divider />
+
+                <div>
+                  <h3 className="display text-lg font-semibold text-bone mb-3">Month's Pañchāṅga Context</h3>
+                  <div className="grid grid-cols-2 gap-x-6 md:grid-cols-4">
+                    <Readout label="Tithi" value={`${panchang.tithiName} (${panchang.paksha})`} tone="gold" />
+                    <Readout label="Vāra" value={panchang.varaName} tone="steel" />
+                    <Readout label="Nakṣatra" value={moonTransit ? NAKSHATRAS[moonTransit.nakshatraIndex].name : '—'} tone="violet" />
+                    <Readout label="Yoga" value={panchang.yogaName} tone="jade" />
+                  </div>
+                </div>
+
+                <Divider />
+
+                <div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <h3 className="display text-lg font-semibold text-bone">Interpret {selected.name}</h3>
+                    <button
+                      type="button"
+                      onClick={() => { void runInterpret('sign', selected.name); }}
+                      disabled={signInterpret.status === 'loading'}
+                      className={cx(
+                        'rounded-xl border px-4 py-2 font-serif text-sm tracking-wide transition-colors',
+                        signInterpret.status === 'loading'
+                          ? 'cursor-not-allowed border-mute/20 text-mute/60'
+                          : 'border-gold/40 text-gold hover:border-gold hover:bg-gold/10'
+                      )}
+                    >
+                      {signInterpret.status === 'loading' ? 'Interpreting…' : 'Interpret this sign'}
+                    </button>
+                  </div>
+
+                  {signInterpret.status === 'loading' && (
+                    <div className="mt-4" role="status" aria-live="polite">
+                      <p className="text-sm text-mute">Reading {selected.name} against your chart…</p>
+                      <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-void-elevated">
+                        <div className="h-full w-1/3 animate-pulse rounded-full bg-gold/40" />
+                      </div>
+                    </div>
+                  )}
+
+                  {signInterpret.status === 'done' && (
+                    <div className="mt-4">
+                      {signInterpret.degraded && (
+                        <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+                          The deterministic facts are shown above; the AI narrative is unavailable right now.
+                        </p>
+                      )}
+                      <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-bone/90">{signInterpret.text}</p>
+                    </div>
+                  )}
+
+                  {signInterpret.status === 'error' && (
+                    <p className="mt-4 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+                      The interpretation could not be loaded right now. The deterministic facts above remain available.
+                    </p>
+                  )}
+                </div>
+              </motion.section>
+            )}
+            <Reveal>
+              <Chapter index="03" title="Interpret This Month" sub={`A narrative reading of ${monthLabel} for your chart`} accent="text-gold" />
+              <div className="panel p-6">
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => { void runInterpret('month', moonRashi.name); }}
+                    disabled={monthInterpret.status === 'loading'}
+                    className={cx(
+                      'rounded-xl border px-4 py-2 font-serif text-sm tracking-wide transition-colors',
+                      monthInterpret.status === 'loading'
+                        ? 'cursor-not-allowed border-mute/20 text-mute/60'
+                        : 'border-gold/40 text-gold hover:border-gold hover:bg-gold/10'
+                    )}
+                  >
+                    {monthInterpret.status === 'loading' ? 'Interpreting…' : 'Interpret this month'}
+                  </button>
+                  <span className="mono text-[10px] uppercase tracking-[0.22em] text-mute">
+                    {monthLabel} · {moonRashi.name} rāśi
+                  </span>
+                </div>
+
+                {monthInterpret.status === 'loading' && (
+                  <div className="mt-4" role="status" aria-live="polite">
+                    <p className="text-sm text-mute">Reading {monthLabel} against your chart…</p>
+                    <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-void-elevated">
+                      <div className="h-full w-1/3 animate-pulse rounded-full bg-gold/40" />
+                    </div>
+                  </div>
+                )}
+
+                {monthInterpret.status === 'done' && (
+                  <div className="mt-4">
+                    {monthInterpret.degraded && (
+                      <p className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+                        The deterministic facts are shown above; the AI narrative is unavailable right now.
+                      </p>
+                    )}
+                    <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-bone/90">{monthInterpret.text}</p>
+                  </div>
+                )}
+
+                {monthInterpret.status === 'error' && (
+                  <p className="mt-4 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+                    The interpretation could not be loaded right now. The deterministic facts above remain available.
+                  </p>
+                )}
+              </div>
+            </Reveal>
+
+            <Reveal>
+              <Chapter index="04" title="Current Daśā Period" sub="Vimśottarī daśā balance and running period" accent="text-gold" />
               <div className="panel p-6">
                 <div className="grid gap-4 md:grid-cols-3">
                   <div className={cx('p-4 rounded-lg border', 'bg-gold/10 border-gold/30')}>
@@ -119,8 +516,8 @@ export default function RashifalPage() {
                   </div>
                   <div className={cx('p-4 rounded-lg border', 'bg-void/40 border-gold/10')}>
                     <div className="text-xs text-mute uppercase tracking-widest">Janma Nakṣatra</div>
-                    <div className="font-semibold text-bone mt-1">{NAKSHATRAS[moon.nakshatraIndex].name} <span className="text-gold">({NAKSHATRAS[moon.nakshatraIndex].devanagari})</span></div>
-                    <div className="text-sm text-mute mt-1">Pada {moon.pada} · Syllable {NAKSHATRAS[moon.nakshatraIndex].syllablesRoman[moon.pada - 1]}</div>
+                    <div className="font-semibold text-bone mt-1">{NAKSHATRAS[moonPlacement.nakshatraIndex].name} <span className="text-gold">({NAKSHATRAS[moonPlacement.nakshatraIndex].devanagari})</span></div>
+                    <div className="text-sm text-mute mt-1">Pada {moonPlacement.pada} · Syllable {NAKSHATRAS[moonPlacement.nakshatraIndex].syllablesRoman[moonPlacement.pada - 1]}</div>
                   </div>
                 </div>
                 <div className="mt-6 space-y-2">
@@ -138,108 +535,17 @@ export default function RashifalPage() {
             </Reveal>
 
             <Reveal>
-              <Chapter index="03" title="Planetary Transits Today" sub="Current sidereal positions" accent="text-gold" />
-              <div className="panel p-6">
-                <div className="overflow-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="text-left text-mute border-b border-gold/20">
-                        <th className="pb-2 font-mono">Graha</th>
-                        <th className="pb-2">Rāśi</th>
-                        <th className="pb-2">Degree</th>
-                        <th className="pb-2">Nakṣatra</th>
-                        <th className="pb-2">House</th>
-                        <th className="pb-2">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {chart.GRAHAS.map((p) => {
-                        const meta = GRAHAS[p.key];
-                        const sign = RASHIS[p.signIndex];
-                        const nak = NAKSHATRAS[p.nakshatraIndex];
-                        const house = ((p.signIndex - chart.lagna.signIndex + 12) % 12) + 1;
-                        return (
-                          <tr key={p.key} className="border-b border-gold/10 hover:bg-gold/5 transition-colors">
-                            <td className="py-2 font-mono">
-                              <span style={{ color: meta.colour.glow }}>{meta.symbol}</span> {meta.name}
-                            </td>
-                            <td className="py-2">{sign.name}</td>
-                            <td className="py-2 font-mono">{dms(p.degreeInSign)}</td>
-                            <td className="py-2">{nak.name}</td>
-                            <td className="py-2 text-center font-mono text-gold">{house}</td>
-                            <td className="py-2">
-                              {p.retrograde && <span className="text-crimson mono text-xs">Rx</span>}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal>
-              <Chapter index="04" title="Rashifal by Moon Sign" sub={moonRashi.name} accent="text-steel" />
-              <div className="panel p-6">
-                <div className="mb-6 p-4 bg-steel/10 border border-steel/30 rounded-xl">
-                  <div className="flex items-center gap-4">
-                    <div className="text-4xl font-devanagari text-steel">{moonRashi.devanagari}</div>
-                    <div>
-                      <div className="display text-xl font-semibold text-bone">{moonRashi.name} Rāśi</div>
-                      <div className="text-mute mt-1">Moon in {NAKSHATRAS[moon.nakshatraIndex].name} · Pada {moon.pada}</div>
-                    </div>
-                  </div>
-                </div>
-                <div className="grid gap-4 md:grid-cols-2">
-                  {focusAreas.map((area) => {
-                    const mantra = PROBLEM_AREA_MANTRAS[area];
-                    const graha = GRAHAS[mantra.planet];
-                    return (
-                      <div key={area} className="p-4 bg-void/40 border border-gold/10 rounded-xl">
-                        <div className="flex items-center justify-between mb-2">
-                          <h4 className="display text-sm font-semibold text-bone capitalize">{area}</h4>
-                          <span className="text-xs text-gold">{graha.name}</span>
-                        </div>
-                        <p className="text-sm text-mute mb-3">{getRashifalText(area, moonRashi.name)}</p>
-                        <div className="text-[10px] text-gold/60 font-mono">{mantra.roman}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal>
-              <Chapter index="05" title="Lagna-Based Guidance" sub={lagnaRashi.name} accent="text-gold" />
-              <div className="panel p-6">
-                <div className="mb-6 p-4 bg-gold/10 border border-gold/30 rounded-xl">
-                  <div className="flex items-center gap-4">
-                    <div className="text-4xl font-devanagari text-gold">{lagnaRashi.devanagari}</div>
-                    <div>
-                      <div className="display text-xl font-semibold text-bone">{lagnaRashi.name} Lagna</div>
-                      <div className="text-mute mt-1">Ruling planet: {GRAHAS[lagnaRashi.lord].name} ({GRAHAS[lagnaRashi.lord].devanagari})</div>
-                    </div>
-                  </div>
-                </div>
-                <div className="prose prose-invert max-w-none text-sm text-mute">
-                  <p>{getLagnaGuidance(lagnaRashi.name, chart)}</p>
-                </div>
-              </div>
-            </Reveal>
-
-            <Reveal>
-              <Chapter index="06" title="Remedies & Mantras" sub="For today's planetary influences" accent="text-violet" />
+              <Chapter index="05" title="Remedies & Mantras" sub="Nakshatra-based mantras for your chart" accent="text-violet" />
               <div className="panel p-6 space-y-4">
                 <div className="bg-violet/10 border border-violet/30 p-4 rounded-xl">
-                  <h4 className="display text-sm font-semibold text-violet mb-2">Today's Primary Mantra</h4>
+                  <h4 className="display text-sm font-semibold text-violet mb-2">Primary Mantra</h4>
                   <div className="font-devanagari text-xl text-gold">{PROBLEM_AREA_MANTRAS.career.devanagari}</div>
                   <div className="mono text-sm text-mute mt-1">{PROBLEM_AREA_MANTRAS.career.roman}</div>
                   <div className="text-sm text-mute/60 mt-1">{PROBLEM_AREA_MANTRAS.career.gloss}</div>
                 </div>
                 <div className="grid gap-3 md:grid-cols-2">
-                  {['health', 'wealth', 'relationships', 'spiritual'].map((area) => {
-                    const m = PROBLEM_AREA_MANTRAS[area as ProblemArea];
+                  {focusAreas.map((area) => {
+                    const m = PROBLEM_AREA_MANTRAS[area];
                     const g = GRAHAS[m.planet];
                     return (
                       <div key={area} className="p-3 bg-void/40 border border-gold/10 rounded-lg">
@@ -264,11 +570,13 @@ export default function RashifalPage() {
                   <Readout label="Name" value={chart.input.name} tone="gold" />
                   <Readout label="Birth" value={`${chart.input.date} · ${chart.input.time}`} tone="mute" />
                   <Readout label="Place" value={chart.input.place} tone="mute" />
-                  <Readout label="Lagna" value={`${lagnaRashi.name} ({lagnaRashi.devanagari})`} tone="gold" />
-                  <Readout label="Moon" value={`${moonRashi.name} · Pd {moon.pada} ({moonRashi.devanagari})`} tone="steel" />
+                  <Readout label="Month" value={monthLabel} tone="gold" />
+                  <Readout label="Reference Instant" value={`${formatShifted(instant as Date, chart.offsetMinutes)} (UTC${chart.offsetMinutes >= 0 ? '+' : '-'}${String(Math.floor(Math.abs(chart.offsetMinutes) / 60)).padStart(2, '0')}:${String(Math.abs(chart.offsetMinutes) % 60).padStart(2, '0')})`} tone="mute" />
+                  <Readout label="Lagna" value={`${lagnaRashi.name} (${lagnaRashi.devanagari})`} tone="gold" />
+                  <Readout label="Moon" value={`${moonRashi.name} · Pd ${moonPlacement.pada} (${moonRashi.devanagari})`} tone="steel" />
                   <Readout label="Sun" value={RASHIS[chart.sunSign].name} tone="gold" />
                   <Readout label="Ruling Planet" value={GRAHAS[chart.rulingPlanet].name} tone="violet" />
-                  <Readout label="Janma Nakṣatra" value={`${NAKSHATRAS[moon.nakshatraIndex].name} · Pada {moon.pada}`} tone="jade" />
+                  <Readout label="Janma Nakṣatra" value={`${NAKSHATRAS[moonPlacement.nakshatraIndex].name} · Pada ${moonPlacement.pada}`} tone="jade" />
                   <Readout label="Ayanaṃśa" value={`${chart.ayanamsa.toFixed(4)}°`} tone="mute" />
                 </div>
               </div>
@@ -302,147 +610,6 @@ export default function RashifalPage() {
       </div>
     </>
   );
-}
-
-function getRashifalText(area: ProblemArea, moonSign: string): string {
-  const templates: Record<string, Record<string, string>> = {
-    career: {
-      'Meṣa': 'Strong initiative today. Lead with confidence but avoid impulsive decisions.',
-      'Vṛṣabha': 'Steady progress. Financial matters favor careful planning over risks.',
-      'Mithuna': 'Communication opens doors. Network and share ideas for opportunities.',
-      'Karka': 'Emotional intelligence guides you. Trust instincts in professional matters.',
-      'Siṃha': 'Natural leadership shines. Recognition comes through visible effort.',
-      'Kanyā': 'Detail-oriented work excels. Perfectionism serves you well today.',
-      'Tulā': 'Collaboration brings success. Seek partnerships and balanced decisions.',
-      'Vṛścika': 'Deep focus yields results. Research and strategy favored over action.',
-      'Dhanu': 'Expand horizons. Learning and teaching activities are highlighted.',
-      'Makara': 'Discipline pays off. Long-term planning and structure bring rewards.',
-      'Kumbha': 'Innovation leads. Unconventional approaches solve persistent problems.',
-      'Mīna': 'Intuition guides career moves. Creative and service-oriented work thrives.',
-    },
-    wealth: {
-      'Meṣa': 'Impulse spending risk. Delay major purchases; review budget first.',
-      'Vṛṣabha': 'Excellent for investments. Tangible assets and savings grow steadily.',
-      'Mithuna': 'Multiple income streams possible. Diversify but avoid speculation.',
-      'Karka': 'Protect resources. Family-related expenses may arise unexpectedly.',
-      'Siṃha': 'Generosity returns. Investments in self-development pay dividends.',
-      'Kanyā': 'Meticulous accounting reveals savings. Cut waste, optimize resources.',
-      'Tulā': 'Partnership ventures favorable. Joint finances need clear agreements.',
-      'Vṛścika': 'Research before investing. Hidden opportunities in deep analysis.',
-      'Dhanu': 'Foreign or distant connections bring gains. Expand financial horizons.',
-      'Makara': 'Conservative growth. Long-term vehicles outperform quick trades.',
-      'Kumbha': 'Innovative assets attract. Technology and future-sector investments.',
-      'Mīna': 'Intuitive financial sense. Avoid schemes; trust proven methods.',
-    },
-    relationships: {
-      'Meṣa': 'Direct communication clears air. Patience with loved ones essential.',
-      'Vṛṣabha': 'Sensual connection deepens. Quality time over grand gestures.',
-      'Mithuna': 'Intellectual bond strengthens. Talk through feelings openly.',
-      'Karka': 'Emotional nurturing needed. Create safe space for vulnerability.',
-      'Siṃha': 'Warmth and loyalty shine. Generosity of spirit attracts love.',
-      'Kanyā': 'Service expresses love. Practical support means more than words.',
-      'Tulā': 'Harmony is paramount. Compromise and fairness resolve tensions.',
-      'Vṛścika': 'Depth and trust tested. Intimacy requires emotional honesty.',
-      'Dhanu': 'Shared adventures bond. Freedom within commitment works best.',
-      'Makara': 'Commitment demonstrated. Reliability builds lasting foundation.',
-      'Kumbha': 'Friendship base essential. Mental connection precedes emotional.',
-      'Mīna': 'Spiritual connection deepens. Compassion and forgiveness heal.',
-    },
-    health: {
-      'Meṣa': 'Head/eyes sensitive. Cool down; avoid overheating and stress.',
-      'Vṛṣabha': 'Throat/neck area. Hydrate; gentle stretches for tension.',
-      'Mithuna': 'Shoulders/arms/breathing. Regular movement; avoid mental fatigue.',
-      'Karka': 'Chest/stomach. Nourishing foods; emotional stress affects digestion.',
-      'Siṃha': 'Heart/spine. Cardio moderation; posture awareness; joy as medicine.',
-      'Kanyā': 'Digestive/nervous system. Routine meals; anxiety management.',
-      'Tulā': 'Kidneys/lower back. Hydration; balance work-rest; harmony heals.',
-      'Vṛścika': 'Reproductive/eliminatory. Detox; deep breathing; transformative rest.',
-      'Dhanu': 'Hips/thighs/liver. Movement; moderation in indulgences; optimism.',
-      'Makara': 'Knees/bones/skin. Calcium; structure; disciplined self-care.',
-      'Kumbha': 'Ankles/circulation/nerves. Grounding practices; tech breaks.',
-      'Mīna': 'Feet/lymphatic/immune. Rest; boundaries; water; spiritual practice.',
-    },
-    education: {
-      'Meṣa': 'Quick learning but retention needs review. Active methods work.',
-      'Vṛṣabha': 'Slow, deep mastery. Repetition and practice solidify knowledge.',
-      'Mithuna': 'Natural curiosity. Multiple subjects; connect ideas across fields.',
-      'Karka': 'Memory strong for emotional content. Story-based learning helps.',
-      'Siṃha': 'Creative expression aids learning. Teach to learn; lead study groups.',
-      'Kanyā': 'Analytical excellence. Detailed notes; systematic approach wins.',
-      'Tulā': 'Collaborative learning. Discussions and debates clarify understanding.',
-      'Vṛścika': 'Research depth. Investigative study; penetrate to core principles.',
-      'Dhanu': 'Big picture first. Philosophy and principles; expand horizons.',
-      'Makara': 'Structured curriculum. Milestones and credentials motivate.',
-      'Kumbha': 'Innovative methods. Technology-aided; interdisciplinary synthesis.',
-      'Mīna': 'Intuitive grasp. Artistic/creative approaches; holistic understanding.',
-    },
-    spiritual: {
-      'Meṣa': 'Active meditation. Mantra with movement; fire ceremony.',
-      'Vṛṣabha': 'Grounded practice. Nature connection; sensory devotion.',
-      'Mithuna': 'Jñāna yoga. Study sacred texts; mantra repetition.',
-      'Karka': 'Bhakti path. Heart-opening rituals; devotional singing.',
-      'Siṃha': 'Solar worship. Sūrya namaskār; light meditation.',
-      'Kanyā': 'Karma yoga. Selfless service; ritual precision as offering.',
-      'Tulā': 'Balance practice. Harmony rituals; relationship as sadhana.',
-      'Vṛścika': 'Transformation. Tantra; shadow work; deep meditation.',
-      'Dhanu': 'Dharma study. Pilgrimage; higher knowledge; guru connection.',
-      'Makara': 'Disciplined sādhana. Vows; austerity; mountain meditation.',
-      'Kumbha': 'Community satsang. Group meditation; innovative spirituality.',
-      'Mīna': 'Dissolution. Surrender; dream work; compassion practice.',
-    },
-    protection: {
-      'Meṣa': 'Assertive boundaries. Protective mantra; red thread.',
-      'Vṛṣabha': 'Material security. Earth grounding; stability rituals.',
-      'Mithuna': 'Mental shield. Clarity mantra; communication boundaries.',
-      'Karka': 'Emotional armor. Home protection; ancestral connection.',
-      'Siṃha': 'Radiant shield. Solar mantra; confidence as protection.',
-      'Kanyā': 'Purification. Cleansing rituals; discriminating awareness.',
-      'Tulā': 'Harmony shield. Balance mantra; justice invocation.',
-      'Vṛścika': 'Deep protection. Transformation shield; occult defense.',
-      'Dhanu': 'Dharma armor. Truth mantra; philosophical fortress.',
-      'Makara': 'Structural defense. Discipline; time-tested protections.',
-      'Kumbha': 'Collective shield. Community; innovative safeguards.',
-      'Mīna': 'Spiritual refuge. Surrender; compassion as ultimate protection.',
-    },
-    family: {
-      'Meṣa': 'Lead with patience. Protect young; honor elders.',
-      'Vṛṣabha': 'Nurture stability. Shared meals; material comfort.',
-      'Mithuna': 'Communicate openly. Sibling bonds; generational dialogue.',
-      'Karka': 'Deep emotional bonds. Home as sanctuary; maternal line.',
-      'Siṃha': 'Generous heart. Celebrate lineage; creative legacy.',
-      'Kanyā': 'Practical care. Organize family; health routines.',
-      'Tulā': 'Fairness and peace. Mediate disputes; partnership model.',
-      'Vṛścika': 'Transform patterns. Heal ancestral wounds; loyalty.',
-      'Dhanu': 'Expand family. Teachers as kin; philosophical heritage.',
-      'Makara': 'Honor tradition. Responsibility; structural support.',
-      'Kumbha': 'Chosen family. Community bonds; progressive values.',
-      'Mīna': 'Universal love. Compassion; spiritual ancestry; forgiveness.',
-    },
-  };
-
-  return templates[area]?.[moonSign] || 'Favorable conditions. Trust your intuition and act with awareness.';
-}
-
-function getLagnaGuidance(lagnaSign: string, chart: Chart): string {
-  const moonRashi = RASHIS[chart.moonSign];
-  const lagnaRashi = RASHIS[chart.lagna.signIndex];
-  
-  const guides: Record<string, string> = {
-    'Meṣa': `With ${lagnaSign} rising, your path is one of initiation and courage. Today, the Moon in ${moonRashi.name} colors your emotional landscape. Lead with your natural pioneering spirit, but temper impulse with the wisdom of your current ${chart.moonNakshatra.name} nakṣatra. The ${GRAHAS[chart.rulingPlanet].name} daśa supports new beginnings.`,
-    'Vṛṣabha': `Your ${lagnaSign} lagna gifts you steadfastness and sensual wisdom. The Moon in ${moonRashi.name} today asks you to cultivate what you value. Build slowly, enjoy the process, and trust that persistence yields fruit. Your ruling planet ${GRAHAS[lagnaRashi.lord].name} supports material and spiritual growth.`,
-    'Mithuna': `With ${lagnaSign} rising, curiosity is your compass. The Moon in ${moonRashi.name} stimulates mental activity — channel it into meaningful exchange. Your dual nature finds integration through communication. ${GRAHAS[chart.rulingPlanet].name} daśa favors learning and connection.`,
-    'Karka': `Your ${lagnaSign} lagna makes you the nurturer of the zodiac. Today's Moon in ${moonRashi.name} deepens your intuitive waters. Protect your sensitivity as strength. Home and heart are your power centers. The ${GRAHAS[chart.rulingPlanet].name} period supports emotional mastery.`,
-    'Siṃha': `Radiant ${lagnaSign} rising — you are here to shine. The Moon in ${moonRashi.name} illuminates your creative self-expression. Lead with generosity; your warmth transforms others. Solar ruler ${GRAHAS[lagnaRashi.lord].name} in daśa amplifies your natural authority.`,
-    'Kanyā': `Precise ${lagnaSign} rising — service through discernment. The Moon in ${moonRashi.name} sharpens your analytical mind. Perfectionism serves when directed to healing. Mercury's daśa supports skill refinement and systematic growth.`,
-    'Tulā': `Harmonious ${lagnaSign} rising — balance is your art. The Moon in ${moonRashi.name} seeks equilibrium in relationship. Your diplomatic nature resolves conflicts. Venus daśa enhances aesthetic and relational fulfillment.`,
-    'Vṛścika': `Intense ${lagnaSign} rising — transformation through depth. The Moon in ${moonRashi.name} penetrates surface appearances. Your investigative power reveals truth. Mars/Ketu daśa supports psychological and spiritual alchemy.`,
-    'Dhanu': `Expansive ${lagnaSign} rising — wisdom through experience. The Moon in ${moonRashi.name} fuels philosophical quest. Your optimism inspires. Jupiter daśa opens doors to higher learning and dharmic alignment.`,
-    'Makara': `Structured ${lagnaSign} rising — mastery through time. The Moon in ${moonRashi.name} grounds ambition in practical reality. Your discipline builds legacies. Saturn daśa rewards patience and responsible authority.`,
-    'Kumbha': `Innovative ${lagnaSign} rising — freedom through community. The Moon in ${moonRashi.name} connects individuality to collective. Your visionary nature reforms. Saturn/Rahu daśa supports revolutionary and humanitarian work.`,
-    'Mīna': `Transcendent ${lagnaSign} rising — unity through dissolution. The Moon in ${moonRashi.name} dissolves boundaries. Your compassion embraces all. Jupiter daśa deepens spiritual realization and artistic expression.`,
-  };
-
-  return guides[lagnaSign] || `Your ${lagnaSign} lagna guides your life path. The Moon in ${moonRashi.name} today influences your emotional experience. Trust the wisdom of your chart and the timing of your daśa periods.`;
 }
 
 export const Route = createFileRoute('/rashifal')({
