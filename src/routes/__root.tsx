@@ -7,6 +7,7 @@ import {
 import appCss from '~/styles/app.css?url';
 import { Nav, Footer } from '~/components/Chrome';
 import { ChartProvider } from '~/components/ChartProvider';
+import { ToastContainer } from '~/components/ui/Toast';
 
 const RootRoute = createRootRoute({
   head: () => ({
@@ -50,6 +51,8 @@ const RootRoute = createRootRoute({
           <Footer />
 
           <Scripts />
+
+          <ToastContainer />
         </ChartProvider>
       </body>
     </html>

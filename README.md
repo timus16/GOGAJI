@@ -1,187 +1,160 @@
-﻿# GOGAJI - Nakshatra Canvas
+# GOGAJI - Nakshatra Canvas
 
-A Vedic astrology platform that generates personalized kundli wallpapers using deterministic planetary calculations and AI-enhanced artwork.
+A Vedic astrology platform that turns a birth chart into a wallpaper. The chart maths is deterministic and runs in
+the browser; the AI layer only adds a reading and an artwork on top and never breaks the page.
 
-## Quick Start
+**Production:** https://nakshatra-canvas.timus1666.workers.dev
 
-\\\ash
+## Features
+
+| Route | Page | What it does | Status |
+|---|---|---|---|
+| `/` | Home / Generator | Birth input, on-device chart and wallpaper preview, optional AI reading and artwork | DONE |
+| `/chart` | Create Your Chart | The generator on its own route | DONE |
+| `/canvas` | Chart and Wheel | Rāśi chart, zodiac wheel, clickable houses and planets, 2400 x 2400 PNG export | DONE |
+| `/dasha` | Daśā | Six daśā systems, current periods, upcoming transitions, AI reading | DONE |
+| `/rashifal` | Rashifal | Month navigation, pañchāṅga, transits per rāśi, sign detail, AI reading | DONE |
+| `/sky` | Sky | Date scrubber, transit map with retrograde markers, transit detail, AI reading | DONE |
+| `/atlas` | Nakshatra Atlas | All 27 nakṣatras, planet counts, detail panel, AI reading | DONE |
+| `/match` | Match | Two natal charts, eight koṭas, total score and band, AI reading | DONE |
+| `/profiles` | Profiles | Saved profiles, summaries, deep links, JSON export and import | DONE |
+| `/account` | Account | Sign in, sign up, quota, Premium activation | DONE |
+| `/wallpaper/:token` | Purchased wallpaper | The stored wallpaper for its owner, after payment | DONE |
+
+The AI interpretation service (`POST /api/interpret`) serves six scopes: `reading`, `dasha`, `rashifal`, `sky`,
+`atlas` and `match`.
+
+Still in progress: divisional charts (D1/D9/D10/D12), short PII-free share tokens, a per-profile gallery, and
+server-side PNG sizes. See `docs/FEATURES.md` for the full list and `docs/PHASES.md` for the phase status.
+
+## Quick start
+
+```bash
 # Install dependencies
 bun install
 
-# Start development server (port 3000)
+# Start the development server (port 3000)
 bun run dev
 
-# Build for production
-bun run build
-
-# Run validation tests
+# Chart + wallpaper smoke test
 bun run scripts/probe.ts
+
+# Engine + magic-square validator
 bun run scripts/validate-chart.ts
-\\\
+```
 
-## Architecture Overview
+If Bun is not installed, run the scripts through it with `npx -y --package bun bun run scripts/<name>.ts`.
 
-\\\
-Client (React 19)
-  Generator  Dashboard  Daily Rashifal
-       |         |            |
-       v         v            v
-TanStack Router
-  / -> Generator    /dashboard -> Dashboard    /rashifal -> UI
-       |
-       v
-Server Functions
-  /api/generate  /api/job/:id  /api/preview
-       |
-       v
-Deterministic Engine
-  astro.ts (chart math)  problems.ts (conditions)  vedic-mapping.ts (content)
-       |
-       v
-AI Layer (Optional)
-  Gemini (reading) -> OpenRouter (fallback) -> NVIDIA flux.1-dev (artwork)
-\\\
+## Architecture
 
-### Key Principles
+```
+Browser
+  Generator / Chart / Wheel / Dasa / Rashifal / Sky / Atlas / Match / Profiles / Account
+        |
+        v
+  Chart context  (src/lib/chart-store.ts -> src/components/ChartProvider.tsx)
+        |
+        v
+TanStack Router  (src/routes/*)
+        |
+        +--> Deterministic engine  src/lib/astro.ts
+        |      + src/content/vedic-mapping.ts, nakshatras.ts, problems.ts, life-areas.ts, regional.ts
+        |
+        +--> Server endpoints  src/routes/api/*
+               |  /api/generate  /api/preview  /api/preview/lightweight  /api/interpret
+               |  /api/events  /api/job/:id
+               |  /api/auth/*  /api/payment/*
+               v
+             AI layer (optional)
+               reading : Gemini
+               artwork : NVIDIA flux.1-dev
+               fallback: deterministic SVG (src/lib/wallpaper.ts)
+```
 
-1. **Deterministic First**: The chart engine (\src/lib/astro.ts\) is the ONLY source of planetary mathematics
-2. **Graceful Degradation**: AI layer failures never break the page - deterministic SVG always works
-3. **No Hard-coded Constants**: All chart-derived values come from the engine or content tables
-4. **Two-AI Pipeline**: Reading (Gemini -> OpenRouter) -> Artwork (NVIDIA flux.1-dev)
+### Key principles
 
-## API Endpoints
+1. **Deterministic first** - `src/lib/astro.ts` is the only source of planetary maths. The AI layer interprets
+   computed facts and never computes a position.
+2. **Graceful degradation** - a missing key or a downed provider never fails the page; the deterministic SVG
+   wallpaper always works.
+3. **No hard-coded chart constants** - every chart-derived value comes from the engine or from the content tables.
+4. **Gemini only for readings** - there is no second reading provider in the chain.
 
-### POST /api/generate
+## API
 
-Generate a personalized kundli wallpaper.
+The full reference lives in `docs/API.md`. The endpoints that exist today:
 
-**Request Body:**
-\\\json
-{
-  "name": "string (required)",
-  "date": "string (required, YYYY-MM-DD)",
-  "time": "string (required, HH:MM)",
-  "place": "string (required)",
-  "latitude": "number (optional, default: 28.6139)",
-  "longitude": "number (optional, default: 77.2090)",
-  "timezone": "string (optional, default: Asia/Kolkata)",
-  "presetId": "string (optional, default: temple-gold)",
-  "focusAreas": "string[] (optional, default: [\"all\"])",
-  "regionalSystem": "string (optional, default: vedic)",
-  "subject": "string (optional, default: child)",
-  "keys": {
-    "gemini": "string (optional, BYOK)",
-    "openrouter": "string (optional, BYOK)",
-    "nvidia": "string (optional, BYOK)"
-  },
-  "deviceId": "string (optional)"
-}
-\\\
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/generate` | Chart summary, conditions, reading, artwork (quota + rate limited) |
+| POST | `/api/preview` | Same shape as `/api/generate` without the quota gate |
+| POST | `/api/preview/lightweight` | Deterministic chart and SVG only, no AI |
+| POST | `/api/interpret` | AI reading for one of six scopes |
+| POST | `/api/events` | Server-Sent Events stream of the live sky |
+| GET | `/api/job/:id` | Async job status |
+| POST | `/api/auth/login` `/register` `/logout` `/session` `/quota` `/premium` | Account surface |
+| POST | `/api/payment/create-order` `/verify` `/webhook` | Payments |
+| GET | `/wallpaper/:token` | A purchased wallpaper, for its owner |
 
-**Response:**
-\\\json
-{
-  "chartSummary": {
-    "facts": { "key": "value" },
-    "text": "formatted fact sheet"
-  },
-  "conditions": {
-    "conditions": [{ "id": "string", "title": "string", "houses": [], "planets": [] }],
-    "positives": ["string"]
-  },
-  "reading": {
-    "sections": [{ "title": "string", "content": "string" }],
-    "provider": "gemini|openrouter"
-  } | null,
-  "image": {
-    "dataUrl": "string (base64)",
-    "mime": "image/png",
-    "width": 832,
-    "height": 1216
-  } | undefined,
-  "wallpaperPrompt": "string",
-  "provider": "gemini|openrouter" | undefined,
-  "error": "string" | undefined
-}
-\\\
+Quotas: 5 generations per day anonymous (`FREE_ANON_LIMIT`) and 25 per day signed in (`AUTH_DAILY_LIMIT`), enforced
+on `/api/generate` and `/api/interpret`.
 
-### GET /api/job/:id
+## Environment variables
 
-Check the status of an async wallpaper generation job.
+### Secrets (set with `wrangler secret put`)
 
-**Response:**
-\\\json
-{
-  "jobId": "string",
-  "status": "pending|processing|completed|failed",
-  "result": { /* WallpaperResponse */ } | null,
-  "error": "string" | null,
-  "createdAt": "ISO timestamp",
-  "updatedAt": "ISO timestamp"
-}
-\\\
+| Variable | Description | Required |
+|---|---|---|
+| `GEMINI_API_KEY` | Gemini API key for the readings | Yes for AI readings |
+| `NVIDIA_API_KEY` | NVIDIA API key for the flux.1-dev artwork | Yes for AI artwork |
+| `SESSION_SECRET` | Session signing secret - production fails closed without it | Yes |
+| `PREMIUM_BYPASS_CODE` | Premium activation code | No |
+| `DATABASE_URL` | Neon / PostgreSQL connection string. Without it the app falls back to an in-memory store | No |
+| `BAIDU_API_KEY` | Baidu Qianfan key. Not part of the active chain | No |
+| `RAZORPAY_KEY_ID` | Razorpay key id | No |
+| `RAZORPAY_KEY_SECRET` | Razorpay key secret | No |
+| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook secret. Without it the webhook answers 503 and settles nothing | No |
 
-### GET /api/preview
+### Configuration
 
-Lightweight preview endpoint for testing.
+| Variable | Description | Default |
+|---|---|---|
+| `FREE_ANON_LIMIT` | Anonymous generations per day | `5` |
+| `AUTH_DAILY_LIMIT` | Signed-in generations per day | `25` |
+| `AI_RATE_LIMIT_PER_MIN` | Per-minute rate limit for the in-process server function path | `5` |
+| `PUBLIC_SITE_URL` | Public site URL (`wrangler.jsonc` `vars`) | `https://nakshatra-canvas.pages.dev` |
 
-## Environment Variables
+### Local development (`.env`, never deployed)
 
-### Required (Production)
-
-| Variable | Description | Set Via |
-|----------|-------------|---------|
-| GEMINI_API_KEY | Google Gemini API key | wrangler secret put |
-| NVIDIA_API_KEY | NVIDIA flux.1-dev API key | wrangler secret put |
-| OPENROUTER_API_KEY | OpenRouter fallback API key | wrangler secret put |
-
-### Optional
-
-| Variable | Description | Set Via |
-|----------|-------------|---------|
-| BAIDU_API_KEY | Baidu API key (Chinese market) | wrangler secret put |
-| DATABASE_URL | Neon/PostgreSQL connection | wrangler secret put |
-| SESSION_SECRET | Session encryption key | wrangler secret put |
-| PREMIUM_BYPASS_CODE | Premium feature bypass code | wrangler secret put |
-| SENTRY_DSN | Sentry error tracking | wrangler secret put |
-| PUBLIC_SITE_URL | Public site URL | wrangler.jsonc vars |
-
-### Local Development (.env)
-
-\\\env
+```env
 GEMINI_API_KEY=your-key
 NVIDIA_API_KEY=your-key
-OPENROUTER_API_KEY=your-key
-BAIDU_API_KEY=your-key
-DATABASE_URL=postgresql://...
 SESSION_SECRET=your-secret
 PREMIUM_BYPASS_CODE=your-code
-\\\
+DATABASE_URL=postgresql://...
+```
 
-## Development Workflow
+## Scripts
 
-### 1. Local Development
+These are the scripts defined in `package.json`:
 
-\\\ash
-# Start dev server with hot reload
-bun run dev
+| Script | Command | Purpose |
+|---|---|---|
+| `dev` | `vite dev` | Development server on port 3000 |
+| `build` | `bun run build:cloudflare` | Production build (client + SSR + Worker bundle) |
+| `build:client` | `vite build` | Client-only build |
+| `build:cloudflare` | `bun run scripts/build-cloudflare.ts` | Cloudflare Workers build |
+| `deploy` | `bun run build:cloudflare && wrangler deploy` | Build and deploy to Cloudflare Workers |
+| `start` | `bun run serve.ts` | Production preview server on port 3000 |
+| `format` | `prettier --write .` | Format the tree |
+| `prebuild` | `bun run .kilo/scripts/enforce-skills.ts` | Runs automatically before a build |
 
-# Server runs on http://localhost:3000
-\\\
+### Verification
 
-### 2. Code Quality
-
-\\\ash
-# Format code
-bun run format
-
+```bash
 # Type check
 bunx tsc --noEmit
-\\\
 
-### 3. Testing
-
-\\\ash
 # Chart + wallpaper smoke test
 bun run scripts/probe.ts
 
@@ -190,111 +163,71 @@ bun run scripts/validate-chart.ts
 
 # End-to-end browser tests
 bunx playwright test
-\\\
+```
 
-### 4. Building
+`playwright.config.ts` points `baseURL` at https://nakshatra-canvas.timus1666.workers.dev, so the E2E suite runs
+against the deployed Worker and never needs a local server.
 
-\\\ash
-# Standard build (client + SSR)
-bun run build
+### Deployment
 
-# Cloudflare Workers build
-bun run build:cloudflare
-\\\
+```bash
+# 1. Build the Cloudflare Worker bundle
+npx -y --package bun bun run build:cloudflare
 
-### 5. Deployment
+# 2. Deploy to Cloudflare Workers
+npx wrangler deploy
+```
 
-\\\ash
-# Deploy to Cloudflare Workers
-bun run build:cloudflare && npx wrangler deploy
+See `docs/DEPLOYMENT.md` for the bindings, secrets, verification and rollback procedure.
 
-# Local production preview
-bun run start
-\\\
+## Project structure
 
-## Project Structure
-
-\\\
+```
 src/
-app/                    # App router (dashboard)
-components/
-  dashboard/         # Dashboard components
-  ui/               # Base UI components (Radix-based)
-  shared/           # Shared components
-content/              # Vedic content tables
-  vedic-mapping.ts  # Planets, nakshatras, presets, mantras
-  problems.ts       # Astrological conditions
-  life-areas.ts     # Life area profiles
-  regional.ts       # Regional panchanga data
-hooks/                # React hooks
-lib/
-  astro.ts          # Deterministic chart engine (ONLY math source)
-  wallpaper.ts      # SVG renderer
-  gemini.ts         # Reading provider (Gemini -> OpenRouter)
-  nvidia.ts         # Artwork provider (flux.1-dev)
-  utils.ts          # Utilities
-routes/
-  api/              # API endpoints
-  index.tsx         # Generator page
-  dashboard/        # Dashboard routes
-  rashifal.tsx      # Daily rashifal
-server/               # Server-only modules
-  ai.ts             # AI pipeline handler
-  auth.ts           # Authentication
-  quota.server.ts   # Rate limiting
-  rate-limit.server.ts
-  jobs-do.ts        # Durable Object for jobs
-  queue-consumer.ts # Queue processing
-styles/
-  app.css           # Global styles
-middleware/
-  security.ts       # Security headers
-server.tsx            # TanStack Start server entry
-__root.tsx            # Root layout
-\\\
+  components/          ChartProvider, Generator, GenerateWallpaper, ZodiacWheel, RashiChart,
+                       Starfield, AiReading, AccountPanel, Chrome, ui/ (ClientOnly, Toast)
+  content/             vedic-mapping.ts, nakshatras.ts, problems.ts, life-areas.ts, regional.ts
+  hooks/               React hooks
+  lib/                 astro.ts (the only engine), chart-store.ts, exporter.ts, wallpaper.ts,
+                       gemini.ts, nvidia.ts, env.ts, astrology-pipeline.ts,
+                       regional-calculations.ts, ui.tsx
+  routes/              index, chart, canvas, dasha, rashifal, sky, atlas, match, profiles,
+                       account, wallpaper/$token, api/*
+  server/              ai.ts, interpret.ts, auth*.ts, session-*.ts, quota.server.ts,
+                       rate-limit.server.ts, db.ts, price-table.server.ts, jobs-do.ts
+  styles/app.css       Global stylesheet
+scripts/               build-cloudflare.ts, probe.ts, validate-chart.ts, horizons-compare.ts
+tests/                 Playwright specs
+public/fonts/          The two webfonts embedded in the PNG export
+docs/                  PHASES.md, API.md, FEATURES.md, DEPLOYMENT.md, CLOUDFLARE-DEPLOY.md
+```
 
 ## Presets
 
-Available wallpaper style presets (from vedic-mapping.ts):
-- temple-gold - Traditional gold on dark
-- indigo-midnight - Deep indigo theme
-- minimal-line - Clean minimal lines
-- dense-mandala - Dense mandala pattern
+`temple-gold`, `indigo-midnight`, `minimal-line`, `dense-mandala` (from `src/content/vedic-mapping.ts`).
 
-## Focus Areas
+## Focus areas
 
-Problem areas that map to specific houses/planets:
-- career -> 10th house, Saturn
-- wealth -> 2nd/11th house, Jupiter
-- relationships -> 7th house, Venus
-- health -> 6th/8th house, Mars
-- education -> 5th/9th house, Mercury/Jupiter
-- spiritual -> 9th/12th house, Ketu
-- protection -> 8th house, Rahu
-- family -> 4th house, Moon
+| Focus area | Houses | Planet |
+|---|---|---|
+| career | 10th | Saturn |
+| wealth | 2nd, 11th | Jupiter |
+| relationships | 7th | Venus |
+| health | 6th, 8th | Mars |
+| education | 5th, 9th | Mercury, Jupiter |
+| spiritual | 9th, 12th | Ketu |
+| protection | 8th | Rahu |
+| family | 4th | Moon |
 
-## Scripts
+The selection reaches both the reading prompt and the art mood, so each area produces a visually distinct poster.
 
-| Script | Description |
-|--------|-------------|
-| dev | Start Vite dev server |
-| build | Build client + SSR |
-| build:cloudflare | Build for Cloudflare Workers |
-| start | Production preview server (port 3000) |
-| format | Prettier format |
-| wasm:build | Build WASM astro module |
-| scripts/probe.ts | Smoke test chart + wallpaper |
-| scripts/validate-chart.ts | Validate engine + magic squares |
-
-## Tech Stack
+## Tech stack
 
 - Framework: TanStack Start (React 19, TanStack Router)
 - Styling: Tailwind CSS 4
 - Language: TypeScript
-- Runtime: Bun (dev), Cloudflare Workers (prod)
-- Database: Neon (PostgreSQL) via @neondatabase/serverless
-- AI Providers: Gemini, OpenRouter, NVIDIA flux.1-dev
-- Queue: Cloudflare Queues
-- State: Cloudflare Durable Objects
-- Observability: Sentry
+- Runtime: Bun for development and builds, Cloudflare Workers for production
+- Database: Neon (PostgreSQL) through `@neondatabase/serverless`, with an in-memory fallback
+- AI providers: Gemini for readings, NVIDIA flux.1-dev for artwork
+- State: Cloudflare Durable Objects (`JobsDurableObject`) for job state
 - Testing: Playwright

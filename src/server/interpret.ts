@@ -9,6 +9,7 @@ export interface InterpretContext {
   dashaSystem?: DashaSystem;
   rashi?: string;
   month?: string;
+  date?: string;
   selectedNakshatra?: number;
   secondChart?: BirthInput;
 }
@@ -52,6 +53,12 @@ function rashiName(signIndex: number): string {
   return RASHIS[signIndex]?.name ?? 'unknown';
 }
 
+function parseScopeDate(date: string | undefined): Date | null {
+  if (!date) return null;
+  const parsed = new Date(date);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 function scopeFacts(scope: InterpretationScope, chart: Chart, context: InterpretContext): string {
   const lines: string[] = [];
   if (scope === 'dasha') {
@@ -67,7 +74,10 @@ function scopeFacts(scope: InterpretationScope, chart: Chart, context: Interpret
     lines.push('Rāśi under discussion: ' + (signInfo ? signInfo.name + ' (' + signInfo.lord + ' lord)' : sign || 'not specified') + '.');
     if (context.month) lines.push('Month: ' + context.month + '.');
   } else if (scope === 'sky') {
-    for (const transit of computeTransits(new Date())) {
+    const requested = parseScopeDate(context.date);
+    const instant = requested ?? new Date();
+    if (requested) lines.push('Transit date: ' + requested.toISOString().split('T')[0] + '.');
+    for (const transit of computeTransits(instant)) {
       lines.push('Transit: ' + transit.key + ' at ' + transit.longitude.toFixed(2) + ' degrees' + (transit.retrograde ? ' retrograde' : '') + '.');
     }
   } else if (scope === 'atlas') {

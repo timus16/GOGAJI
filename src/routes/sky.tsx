@@ -159,7 +159,7 @@ export default function SkyPage() {
         body: JSON.stringify({
           scope: 'sky',
           birth: chart.input,
-          context: { month: zoned.label },
+          context: { month: zoned.label, date: zoned.date },
         }),
       });
       const payload = (await response.json()) as { text?: string; degraded?: boolean; error?: string };

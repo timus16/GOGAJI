@@ -1,152 +1,186 @@
-﻿# Cloudflare Workers Deployment Guide
+# Cloudflare Workers Deployment Guide
+
+The app is a TanStack Start application bundled into a single Cloudflare Worker.
+
+- Worker name: `nakshatra-canvas`
+- Worker entry: `./dist/cloudflare-worker/worker.js` (see `wrangler.jsonc`)
+- Production URL: https://nakshatra-canvas.timus1666.workers.dev
 
 ## Prerequisites
 
-- **Cloudflare Account** with Workers Paid plan (required for CPU time > 10ms)
-- **Wrangler CLI** installed (`npm install -g wrangler` or `bun add -g wrangler`)
-- **Node.js 20+** or **Bun 1.0+**
-- **Git** for version control
+- A Cloudflare account with Workers enabled.
+- Wrangler (`wrangler` is a devDependency, so `npx wrangler` works without a global install).
+- Bun 1.0+ or Node.js 20+.
 
-## Environment Variables & Secrets
+## Bindings
 
-### Required Secrets (set via `wrangler secret put`)
+`wrangler.jsonc` declares exactly these bindings:
 
-| Secret | Description | Required |
-|--------|-------------|----------|
-| `GEMINI_API_KEY` | Google Gemini API key for AI readings | Yes |
-| `NVIDIA_API_KEY` | NVIDIA API key for flux.1-dev image generation | Yes |
-| `BAIDU_API_KEY` | Baidu API key (optional, for Chinese market) | No |
-| `DATABASE_URL` | Neon/PostgreSQL connection string for persistence | No |
+| Binding | Kind | Notes |
+|---|---|---|
+| `ASSETS` | Assets | `./dist/client`, `not_found_handling: none`, `run_worker_first: true` |
+| `JOBS_DO` | Durable Object | `JobsDurableObject`, SQLite storage - job state for `/api/job/:id` |
 
-### Non-Secret Configuration (in `wrangler.jsonc` vars)
+There is **no** queue producer, D1 binding or `limits.cpu_ms` in `wrangler.jsonc`. The generated Worker entry
+(`scripts/build-cloudflare.ts`) declares a `WALLPAPER_QUEUE` handler and a `DB` D1 interface in its `Env` type, but
+no such binding is configured, so those paths are inert in the deployed Worker. Persistence runs through Neon
+(`DATABASE_URL`) or the in-memory store.
 
-| Variable | Description | Example |
-|----------|-------------|---------|
-| `PUBLIC_SITE_URL` | Public URL of the deployed site | `https://nakshatra-canvas.workers.dev` |
+Non-secret configuration in `wrangler.jsonc`:
 
-### Local Development (`.env`)
+| Variable | Value in the repo |
+|---|---|
+| `PUBLIC_SITE_URL` | `https://nakshatra-canvas.pages.dev` |
 
-Create a `.env` file for local development (git-ignored):
+## Secrets
 
-```env
-GEMINI_API_KEY=your-key
-NVIDIA_API_KEY=your-key
-BAIDU_API_KEY=your-key
-DATABASE_URL=postgresql://...
-```
+Set with `npx wrangler secret put <NAME>`:
 
-> **Important**: `.env` files are NOT deployed. Secrets must be set via `wrangler secret put`.
+| Secret | Purpose | Required |
+|---|---|---|
+| `GEMINI_API_KEY` | Gemini API key for the AI readings | For AI readings |
+| `NVIDIA_API_KEY` | NVIDIA API key for the flux.1-dev artwork | For AI artwork |
+| `SESSION_SECRET` | Session signing secret - production fails closed without it | Yes |
+| `PREMIUM_BYPASS_CODE` | Premium activation code | No |
+| `DATABASE_URL` | Neon / PostgreSQL connection string. Without it the app falls back to an in-memory store | No |
+| `BAIDU_API_KEY` | Baidu Qianfan key. Not part of the active chain | No |
+| `RAZORPAY_KEY_ID` | Razorpay key id | For payments |
+| `RAZORPAY_KEY_SECRET` | Razorpay key secret | For payments |
+| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook secret. Without it the webhook answers 503 and settles nothing | For payments |
 
-## Build Commands
+`.env` files are **not** deployed. Use them for local development only.
+
+## Build
 
 ```bash
 # Install dependencies
 bun install
 
-# Build for Cloudflare Workers (client + SSR + Worker bundle)
-bun run build:cloudflare
-
-# Local development server (port 3000)
-bun run dev
-
-# Production preview server
-bun run start
+# Build the client, the SSR bundle and the Worker entry
+npx -y --package bun bun run build:cloudflare
 ```
 
-## Deploy Commands
+`bun run build:cloudflare` runs `scripts/build-cloudflare.ts`, which builds with Vite, post-processes
+`dist/server/server.js`, copies the SSR output into `dist/cloudflare-worker/` and compiles the Worker entry with
+esbuild.
+
+Expected output:
+
+| Path | What it is |
+|---|---|
+| `dist/client/` | Static assets, uploaded through the `ASSETS` binding |
+| `dist/server/server.js` | The SSR handler |
+| `dist/cloudflare-worker/server.js` | The SSR handler, copied for the Worker bundle |
+| `dist/cloudflare-worker/worker.js` | The compiled Worker entry - this is what `wrangler.jsonc` points at |
+| `dist/cloudflare-worker/polyfill.ts` | The Worker polyfill import |
+
+## Deploy
 
 ```bash
 # 1. Build the Cloudflare Worker bundle
-bun run build:cloudflare
+npx -y --package bun bun run build:cloudflare
 
 # 2. Deploy to Cloudflare Workers
 npx wrangler deploy
 
-# 3. (Optional) Dry-run to validate without deploying
-npx wrangler deploy --dry-run --outdir dist/cloudflare-worker-dryrun
+# 3. (Optional) Dry run - validate without deploying
+npx wrangler deploy --dry-run
 ```
 
-## Verification Steps
+`package.json` also ships a combined script: `bun run deploy` (`bun run build:cloudflare && wrangler deploy`).
 
-### 1. Verify Build Output
+## Verification
+
+### Before deploying
+
 ```bash
-# Check the worker bundle was created
-ls -la dist/cloudflare-worker/index.js
+# Type check
+bunx tsc --noEmit
 
-# Check client assets
-ls -la dist/client/
+# Chart + wallpaper smoke test
+bun run scripts/probe.ts
+
+# Engine + magic-square validator
+bun run scripts/validate-chart.ts
 ```
 
-### 2. Verify Deployment
+### After deploying
+
 ```bash
-# Check deployment status
+# List the deployments
 npx wrangler deployments list
 
-# View logs
+# Tail the live logs
 npx wrangler tail
-```
 
-### 3. Test Endpoints
-```bash
-# Health check (static asset)
-curl https://your-worker.workers.dev/
+# Liveness check (the site root; there is no /api/health endpoint)
+curl https://nakshatra-canvas.timus1666.workers.dev/
 
-# API generate endpoint
-curl -X POST https://your-worker.workers.dev/api/generate \
+# The interpretation service
+curl -X POST https://nakshatra-canvas.timus1666.workers.dev/api/interpret \
   -H "Content-Type: application/json" \
-  -d '"'"'{"name":"Test","date":"1990-01-01","time":"12:00","place":"New Delhi"}"'"''
+  -d '{"scope":"reading","birth":{"date":"1992-08-14","time":"05:45","place":"New Delhi"}}'
 
-# Job status endpoint
-curl https://your-worker.workers.dev/api/job/<job-id>
+# The account quota endpoint
+curl -X POST https://nakshatra-canvas.timus1666.workers.dev/api/auth/quota \
+  -H "Content-Type: application/json" -d "{}"
 ```
 
-### 4. Verify AI Features Work
-- Check that readings are returned (not just chart data)
-- Verify wallpaper images are generated
-- Check error handling degrades gracefully
+### Browser tests
+
+```bash
+bunx playwright test
+```
+
+`playwright.config.ts` sets `baseURL` to https://nakshatra-canvas.timus1666.workers.dev, so the suite always runs
+against the deployed Worker.
+
+## Rollback
+
+```bash
+# 1. Find the deployment version to roll back to
+npx wrangler deployments list
+
+# 2. Roll back
+npx wrangler rollback <version>
+```
+
+A rollback restores the previous Worker bundle. Secrets and bindings are unchanged by a rollback, so rotate a
+compromised secret with `npx wrangler secret put <NAME>` and deploy again rather than relying on a rollback.
 
 ## Troubleshooting
 
-### CPU Time Exceeded
-- Ensure you're on Workers **Paid** plan
-- Check `wrangler.jsonc` has `limits.cpu_ms: 300000`
+### Build fails
 
-### Secrets Not Working
-- Verify secrets are set: `npx wrangler secret list`
-- Secrets are case-sensitive
+- Run `bun run build:client` to see the Vite errors without the Worker step.
+- Check that `dist/server/server.js` exists after the Vite build; the Worker step fails when it does not.
 
-### Build Fails
-- Run `bun run build` first to see Vite errors
-- Check `dist/server/server.js` exists
+### Secrets do not reach the Worker
 
-### Assets Not Loading
-- Verify `assets.directory` in `wrangler.jsonc` points to `./dist/client`
-- Ensure `assets.run_worker_first: true`
+- Verify with `npx wrangler secret list`.
+- Secret names are case-sensitive.
+- The `prebuild` hook (`bun run .kilo/scripts/enforce-skills.ts`) runs before every build and can fail the build.
 
-## Project Structure for Deployment
+### Assets are missing
 
-```
-dist/
-  client/           # Static assets (uploaded as ASSETS binding)
-  server/           # SSR handler (bundled into worker)
-  cloudflare-worker/
-      index.js      # Single-file Worker entry (deployed)
-worker.ts             # Worker entry point
-wrangler.jsonc        # Workers configuration
-scripts/
-  build-cloudflare.ts  # Build script
-```
+- Confirm `assets.directory` still points at `./dist/client` and `assets.run_worker_first` is `true`.
+- Confirm `dist/client/` was produced by the build before deploying.
 
-## Queue & Durable Objects
+### Sessions fail in production
 
-The deployment includes:
-- **Queue**: `wallpaper-generation` for async job processing
-- **Durable Object**: `JobsDurableObject` for job state management
+- `SESSION_SECRET` must be set. Production refuses to fall back to a random secret, so a missing value fails the
+  session layer instead of signing sessions nobody can verify.
 
-These are configured in `wrangler.jsonc` and deployed automatically.
+### Payments fail
+
+- `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` must both be set, otherwise `/api/payment/create-order` and
+  `/api/payment/verify` answer HTTP 503.
+- `RAZORPAY_WEBHOOK_SECRET` must be set for `/api/payment/webhook` to accept an event; without it the webhook
+  answers HTTP 503 and settles nothing.
 
 ## Monitoring
 
-- **Observability**: Enabled in `wrangler.jsonc`
-- **Sentry**: Configured via `SENTRY_DSN` secret
-- **Logs**: `npx wrangler tail` for real-time logs
+- **Observability** is enabled in `wrangler.jsonc`.
+- **Logs**: `npx wrangler tail` for the live Worker logs.
+- There is no Sentry init module in the repo today; `SENTRY_DSN` is only declared in the generated Worker `Env`
+  type.

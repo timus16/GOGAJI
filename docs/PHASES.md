@@ -12,25 +12,30 @@ Plan sources (read-only):
 - `.kilo/worktrees/picturesque-dahlia/IMPLEMENTATION_PLAN.md` - recovered phases 1-6 (GSAP / 21st.dev / mobile UX)
 - `.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md` - recovered phases 1-4 (research, design, implementation, deploy)
 
+**How to read this document.** The *Goal*, *Why now*, *Scope* and *Acceptance criteria* of each phase are the
+original plan and are kept for traceability. The **Status** and **Notes** lines are the verified current state of
+the shipped product. A planned file that never landed in the tree is called out explicitly instead of being
+listed as if it existed.
+
 ## Status Board
 
 | Phase | Goal | Owner discipline | Status | Blocked by |
 |---|---|---|---|---|
-| P0 Baseline and Deploy Integrity | Tree compiles, CI paths fixed, Worker forwards bindings and secrets | Build/Platform | IN PROGRESS | - |
-| P1 Chart Context Foundation | One chart handoff from URL -> store -> feature routes | Core/App | IN PROGRESS | PII-free share tokens, cross-tab hardening |
-| P2 Feature Shell and Shared States | Shared panel/empty/loading/error UI, mobile nav, breadcrumbs | Frontend | IN PROGRESS | - |
-| P3 Chart and Wheel | Divisional charts, bhava overlay, share as image | Frontend + Engine | TODO | P1, P2 |
-| P4 Dasa | Rich daśā systems in the engine only | Engine/Astrologer | IN PROGRESS | P0 |
-| P5 Rashital | Transits and pañchāṅga driven by the engine | Engine + Frontend | TODO | P1, P2, P4 |
-| P6 Sky | Sky view from current chart | Frontend | TODO | P1, P2, P3 |
-| P7 Nakshatra Atlas | Real 27-nakshatra dataset with deity/symbol/lord/padas | Content + Frontend | TODO | P1, P2 |
-| P8 Match | Ashtakoota 8-fold compatibility breakdown | Engine + Frontend | TODO | P1, P2 |
-| P9 Profiles | Saved profiles, deep links, export/import | Frontend | TODO | P1, P2 |
-| P10 Shared AI Interpretation Service | One Gemini-only interpretation API with deterministic fallback | Backend/AI | TODO | P1 |
-| P11 Wallpaper Flagship Pipeline | BYOK -> AI art + deterministic SVG, gallery, PNG export | Backend/AI + Frontend | IN PROGRESS | P0, P10 |
-| P12 Account, Quota, Payments | Secure session, enforced quota, payment integrity | Backend/Security | IN PROGRESS | P0 |
-| P13 Production QA, Perf, A11y | 0 tsc errors, green probe/validator, Playwright against deployed URL | QA | TODO | P0, P2 |
-| P14 Docs and Release | Docs match reality, commit + push, key rotation | Release | TODO | P13 |
+| P0 Baseline and Deploy Integrity | Tree compiles, CI paths fixed, Worker forwards bindings and secrets | Build/Platform | DONE | - |
+| P1 Chart Context Foundation | One chart handoff from URL -> store -> feature routes | Core/App | DONE | - (share tokens are a follow-up, not a blocker) |
+| P2 Feature Shell and Shared States | Shared panel/empty/loading/error UI, mobile nav, breadcrumbs | Frontend | PARTIAL | - |
+| P3 Chart and Wheel | Divisional charts, bhava overlay, share as image | Frontend + Engine | DONE (implemented scope) | Divisional charts need new varga maths in `src/lib/astro.ts` |
+| P4 Dasa | Rich daśā systems in the engine only | Engine/Astrologer | DONE | - |
+| P5 Rashital | Transits and pañchāṅga driven by the engine | Engine + Frontend | DONE | - |
+| P6 Sky | Sky view from current chart | Frontend | DONE | - |
+| P7 Nakshatra Atlas | Real 27-nakshatra dataset with deity/symbol/lord/padas | Content + Frontend | DONE | - |
+| P8 Match | Ashtakoota 8-fold compatibility breakdown | Engine + Frontend | DONE | - |
+| P9 Profiles | Saved profiles, deep links, export/import | Frontend | DONE | - |
+| P10 Shared AI Interpretation Service | One Gemini-only interpretation API with deterministic fallback | Backend/AI | DONE | - |
+| P11 Wallpaper Flagship Pipeline | BYOK -> AI art + deterministic SVG, gallery, PNG export | Backend/AI + Frontend | DONE (core) | Gallery/history and server-side PNG sizes are open |
+| P12 Account, Quota, Payments | Secure session, enforced quota, payment integrity | Backend/Security | DONE (with caveats) | PBKDF2 -> scrypt, durable rate limiter, credits ledger |
+| P13 Production QA, Perf, A11y | 0 tsc errors, green probe/validator, Playwright against deployed URL | QA | PARTIAL / DONE | Measured bundles exceed the recorded budgets; CI still runs build + deploy only |
+| P14 Docs and Release | Docs match reality, commit + push, key rotation | Release | IN PROGRESS | Owner must rotate the provider keys and set the webhook secret |
 
 ## Phase 0 - Baseline and Deploy Integrity
 
@@ -72,17 +77,19 @@ every binding and secret so key-gated paths silently degrade (P0-6). Nothing els
 
 **Dependencies.** None - this phase gates everything.
 
-**Status.** IN PROGRESS.
+**Status.** DONE - `bunx tsc --noEmit` reports 0 errors, the Cloudflare build is chunked and completes, and the
+Worker is deployed and production-verified (see P13 for the production E2E evidence).
 
-**Notes.** Source: gap audit P0-1, P0-5, P0-6, P1-13, P1-14, P3.4, P3.5
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:106-126`, `:152-164`, `:228-233`, `:249-254`); remediation
-Phase 1 and Phase 4 of the audit (`:321-323`, `:333-335`). Evidence: `src/server/session-worker.ts:6-15`,
-`src/server/ai.ts:174-176`, `src/routes/account.tsx:5`, `src/lib/astrology-pipeline.ts:195-196`,
-`src/components/ZodiacWheel.tsx:79-110`, `src/routes/canvas.tsx:232`, `worker.ts:7-9`,
-`wrangler.jsonc:16-29`, `.github/workflows/deploy.yml:25-45`, `src/server.tsx:19-45`, `src/lib/astro.ts:600-638`.
-`FEATURE_DEVELOPMENT_GUIDE.md` verification commands (`bun run lint`, `bun run typecheck`, `bun run test`,
-`bun run test:e2e`, `bun run build:cloudflare`) are the gate set
-(`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:98-110`).
+**Notes.** Evidence: `src/server/session-worker.ts`, `src/server/ai.ts`, `src/routes/account.tsx`,
+`src/lib/astrology-pipeline.ts`, `src/components/ZodiacWheel.tsx`, `src/routes/canvas.tsx`, `worker.ts`,
+`wrangler.jsonc`, `.github/workflows/deploy.yml`, `src/server.tsx`, `src/lib/astro.ts`, `scripts/probe.ts`,
+`scripts/validate-chart.ts`. The unreachable `src/routes/api/preview/-route.ts` is gone; the live preview routes
+are `src/routes/api/preview.ts` and `src/routes/api/preview/lightweight.ts`. The verification gate set that
+actually exists is `bunx tsc --noEmit`,
+`bun run scripts/probe.ts`, `bun run scripts/validate-chart.ts` and `bun run build:cloudflare`; the recovered
+guide's `bun run lint`, `bun run typecheck`, `bun run test` and `bun run test:e2e` are **not** defined in
+`package.json` and are not used. Residual: `.github/workflows/deploy.yml` still runs install -> build -> deploy
+only; it does not run the type-check, probe or validator gates before deploying.
 
 ## Phase 1 - Chart Context Foundation
 
@@ -118,14 +125,20 @@ dasha/sky/rashifal/match/atlas omitting `search.chart` while canvas required it,
 
 **Dependencies.** P0 (shared UI primitives for the empty state come from P2; the store itself needs none).
 
-**Status.** IN PROGRESS - the URL -> store -> empty state path is DONE; remaining work is PII-free share tokens and
-cross-tab hardening.
+**Status.** DONE - the store (`src/lib/chart-store.ts`, versioned key `gogaji.activeChart.v1`), the React provider
+(`src/components/ChartProvider.tsx`), the provider mount (`src/routes/__root.tsx`), the writer
+(`src/components/Generator.tsx`) and every feature route resolving URL -> store -> empty state are in place. The
+legacy `?chart=` path was fixed: TanStack Router parses that parameter into an object, so each route now accepts
+the parameter as a string **or** an object before reviving it into a chart. Remaining follow-up: short PII-free
+share tokens instead of raw chart JSON in the URL.
 
-**Notes.** Recovered from the gap audit P1-11 and P1-4
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:186-188`, `:222-223`) and remediation Phase 5
-(`:337-339`). Evidence: `src/routes/canvas.tsx:198-215`, `src/routes/dasha.tsx:63`, `src/routes/sky.tsx:70`,
-`src/routes/rashifal.tsx:82,286`, `src/routes/match.tsx:146`, `src/routes/atlas.tsx:39`,
-`src/routes/profiles.tsx:216-224`, `src/routes/api/events.ts:150-155`.
+**Notes.** Evidence: `src/lib/chart-store.ts` (versioned key, `saveActiveChart` / `loadActiveChart` /
+`clearActiveChart`), `src/components/ChartProvider.tsx` (context plus a `storage` event listener for cross-tab
+updates), `src/routes/__root.tsx` (provider mount), `src/components/Generator.tsx` (`setStoredChart` after the
+chart is computed), and the string-or-object `?chart=` resolver in `src/routes/canvas.tsx`,
+`src/routes/dasha.tsx`, `src/routes/sky.tsx`, `src/routes/rashifal.tsx`, `src/routes/match.tsx`,
+`src/routes/atlas.tsx` and `src/routes/profiles.tsx`. `src/routes/api/events.ts` takes the birth input in the
+POST body, so no birth PII travels in a query string or an SSE URL.
 
 ## Phase 2 - Feature Shell and Shared States
 
@@ -164,16 +177,21 @@ gestures, haptics and the mobile bottom sheet in the same wave, and the shared s
 
 **Dependencies.** P1 (empty state needs a chart-empty contract); P0 for type-check parity.
 
-**Status.** IN PROGRESS - the animation/gesture/haptics foundation is reported deployed (recovered Phase 2); the
-shared-state primitives, mobile nav and breadcrumbs are not yet in the tree.
+**Status.** PARTIAL - every feature route has its own loading, error and degraded state rendered as a calm amber
+banner, but there is still no shared `<EmptyState>` / `<LoadingState>` / `<ErrorState>` component set and the
+mobile viewport renders the existing desktop navigation instead of a dedicated mobile nav.
 
-**Notes.** Source: `PHASE_PLAN.md` Phase 2, Phase 2b, Phase 3
-(`.kilo/worktrees/picturesque-dahlia/PHASE_PLAN.md:37-104`); `IMPLEMENTATION_PLAN.md` Phase 1-4
-(`.kilo/worktrees/picturesque-dahlia/IMPLEMENTATION_PLAN.md:35-63`); `FEATURE_DEVELOPMENT_GUIDE.md` Phase 1-3
-(`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:8-110`); gap audit P2.1
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:240`). Evidence: `src/components/ui/Toast.tsx:77`,
-`src/lib/animations/index.ts`, `src/lib/gestures/index.ts`, `src/lib/haptics/index.ts`,
-`src/components/ui/BottomSheet.tsx`, `src/app/global.css`, `src/components/GeneratorForm.tsx`.
+**Notes.** Evidence: `src/components/ui/` contains only `ClientOnly.tsx` and `Toast.tsx` - the planned
+`Panel.tsx`, `EmptyState.tsx`, `Loading.tsx`, `ErrorState.tsx`, `Banner.tsx`, `BottomSheet.tsx` and
+`Breadcrumbs.tsx` are **not** in the tree, and neither are the planned `button.tsx`, `checkbox.tsx`, `switch.tsx`
+and `input.tsx` micro-interaction wrappers. The per-feature states live in the routes themselves: the degraded
+and error banners in `src/routes/atlas.tsx`, `src/routes/sky.tsx`, `src/routes/rashifal.tsx`,
+`src/routes/dasha.tsx` and the import-error banner in `src/routes/profiles.tsx`. `src/components/Chrome.tsx`
+renders one nav for every viewport; below the `md` breakpoint the links are hidden rather than replaced by a
+mobile bar, and there are no breadcrumbs on any route. The planned `src/lib/animations/`,
+`src/lib/gestures/`, `src/lib/haptics/`, `src/components/GeneratorForm.tsx`,
+`src/components/DateTimePicker.tsx` and `src/components/PlaceAutocomplete.tsx` are **not** in the tree; the
+global stylesheet is `src/styles/app.css`.
 ## Phase 3 - Chart and Wheel
 
 **Goal.** A correct rashi chart and zodiac wheel: divisional charts (D1/D9/D10/D12), bhava overlay, and share as
@@ -205,13 +223,20 @@ the Devanagari mantra (gap audit P1-12, P0-1).
 
 **Dependencies.** P1, P2.
 
-**Status.** TODO.
+**Status.** DONE for the implemented scope - clickable houses (sign, lord, occupants), dasha-aware planet detail,
+cross-links to the Atlas and Match pages, a 2400x2400 PNG export with embedded fonts and keyboard-accessible SVG
+glyphs are shipped. OPEN: divisional charts (D1/D9/D10/D12) require new varga maths in `src/lib/astro.ts`, the
+single source of truth, and are not implemented; the drishti table is still private to
+`src/components/ZodiacWheel.tsx` and should move into the engine.
 
-**Notes.** Source: gap audit P0-1 and P1-12
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:119-121`, `:225-226`); `FEATURE_DEVELOPMENT_GUIDE.md` Phase 2
-design/ADR gate (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:55-80`). Evidence:
-`src/components/ZodiacWheel.tsx:79-110`, `src/components/RashiChart.tsx:45-46`, `src/routes/canvas.tsx:71,232`,
-`src/lib/exporter.ts:10-12`.
+**Notes.** Evidence: `src/routes/canvas.tsx` (houses rendered as real `<button>` elements with `aria-pressed` and
+`aria-label`, the selected-house panel, `svgToPngBlob(markup, 2400, 2400)` with `fontDataUris()`),
+`src/components/RashiChart.tsx` (north and south charts whose house and planet glyphs carry `role="button"`,
+`tabIndex`, `aria-label` and a key handler), `src/components/ZodiacWheel.tsx` (placement-driven wheel with a
+private `DRISHTI` table; its nakṣatra sectors are click-only and not individually focusable),
+`src/lib/exporter.ts` (font paths `public/fonts/noto-sans-devanagari-400.woff2` and
+`public/fonts/cinzel-latin.woff2`, embedded data-URI `@font-face`), `public/fonts/`. Not in the tree: any
+D1/D9/D10/D12 selector or varga maths - `src/lib/astro.ts` exposes the rāśi chart only.
 
 ## Phase 4 - Dasa
 
@@ -250,14 +275,17 @@ in `src/routes/api/events.ts` (gap audit P1-7, P1-10).
 
 **Dependencies.** P0, P1, P2.
 
-**Status.** IN PROGRESS - engine entry points exist; correctness defects from the audit remain open.
+**Status.** DONE - `calculateDasha` dispatches six systems (vimshottari, sputa, yogini, kalachakra, char,
+ashtottari), the page shows the current mahādaśā, the current antardaśā and the upcoming transitions, and the AI
+interpretation is served by `POST /api/interpret` with scope `dasha`.
 
-**Notes.** Source: gap audit P1-7, P1-10 and the domain register
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:203-207`, `:219-220`, `:282-296`); remediation Phase 3
-(`:329-331`); `PHASE_PLAN.md` Phase 4 Wave 4.1-4.2
-(`.kilo/worktrees/picturesque-dahlia/PHASE_PLAN.md:108-127`). Evidence: `src/lib/astro.ts:843`,
-`src/lib/astro.ts:780`, `src/lib/astro.ts:640-646`, `src/lib/astro.ts:657-677`, `src/lib/astro.ts:692-711`,
-`src/lib/astro.ts:713-735`, `src/routes/api/events.ts:60-132`, `scripts/validate-chart.ts:115-118`.
+**Notes.** Evidence: `src/lib/astro.ts` (`calculateVimshottariDasha`, `calculateDasha` and the per-system
+calculators), `src/routes/dasha.tsx` (system selector, current mahādaśā / antardaśā, upcoming transitions, the
+`/api/interpret` call with scope `dasha`), `src/server/interpret.ts` (the `dasha` scope block),
+`scripts/validate-chart.ts` (the script takes no flags - there is no `--regional` mode; the regional cases run as
+part of the normal pass and are printed, not asserted). Residual: `src/routes/api/events.ts` still carries its own daśā arithmetic
+(`getDashaInfo`) and kāla timings (`getKaalTimings`) instead of calling the engine, so the "no out-of-engine
+daśā arithmetic" criterion is not yet met on that route.
 
 ## Phase 5 - Rashital
 
@@ -291,13 +319,16 @@ hardcoded sign-lord tables (gap audit P1-6).
 
 **Dependencies.** P1, P2, P4 (daśā commentary feeds the reading).
 
-**Status.** TODO.
+**Status.** DONE - the page offers month navigation, computes the pañchāṅga and the transits per rāśi from the
+engine, renders twelve sign cards and a sign detail panel, and the AI interpretation is served by
+`POST /api/interpret` with scope `rashifal`.
 
-**Notes.** Source: gap audit P1-5, P1-6 and remediation Phase 5
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:190-201`, `:337-339`). Evidence: `src/lib/astro.ts:457`,
-`src/lib/astro.ts:569`, `src/lib/astrology-pipeline.ts:307-308`, `src/lib/astrology-pipeline.ts:332-333`,
-`src/lib/astrology-pipeline.ts:358-359`, `src/lib/astrology-pipeline.ts:389-394`,
-`src/lib/astrology-pipeline.ts:435-441`, `src/components/Generator.tsx:373`, `src/routes/api/generate.ts:22-24`.
+**Notes.** Evidence: `src/routes/rashifal.tsx` (month navigation, `computePanchang`, `computeTransits`, twelve
+sign cards, the sign detail panel, the `/api/interpret` call with scope `rashifal`), `src/lib/astro.ts`
+(`computeTransits`, `computePanchang`), `src/server/interpret.ts` (the `rashifal` scope block),
+`src/lib/astrology-pipeline.ts` (internal report). `src/routes/api/generate.ts` and `src/routes/api/preview.ts`
+reject invalid or half-supplied coordinates with HTTP 400 (`AstroInputError`); when both coordinates are absent
+the response carries `approximateLocation: true` and the fallback location label instead of failing.
 
 ## Phase 6 - Sky
 
@@ -325,11 +356,15 @@ content and the shared shell states before it is a shippable page.
 
 **Dependencies.** P1, P2, P3.
 
-**Status.** TODO.
+**Status.** DONE - the page has a date scrubber, a transit map with retrograde markers, a transit detail panel and
+the AI interpretation served by `POST /api/interpret` with scope `sky`.
 
-**Notes.** Source: gap audit P1-11 and remediation Phase 5
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:222-223`, `:337-339`). Evidence: `src/routes/sky.tsx:70`,
-`src/components/Starfield.tsx`, `src/content/vedic-mapping.ts`.
+**Notes.** Evidence: `src/routes/sky.tsx` (the date scrubber, `computeTransits`, retrograde markers, the transit
+detail panel, the `/api/interpret` call with scope `sky`), `src/lib/astro.ts` (`computeTransits`),
+`src/server/interpret.ts` (the `sky` scope block), `src/components/Starfield.tsx`. The shared
+`src/components/ui/EmptyState.tsx` and `src/components/ui/Loading.tsx` are **not** in the tree; the route renders
+its own empty and error states. Residual: the `sky` scope block in `src/server/interpret.ts` is built from
+`computeTransits(new Date())`, not from the instant the user scrubbed to.
 
 ## Phase 7 - Nakshatra Atlas
 
@@ -356,12 +391,14 @@ render a meaningful entry.
 
 **Dependencies.** P1, P2.
 
-**Status.** TODO.
+**Status.** DONE - `src/content/nakshatras.ts` derives the 27 nakṣatras from `src/content/vedic-mapping.ts` with
+code-derived pada lords, the atlas lists tiles with planet counts, each nakṣatra opens a detail panel, and the AI
+interpretation is served by `POST /api/interpret` with scope `atlas`.
 
-**Notes.** Source: gap audit P1-11
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:222-223`); `PHASE_PLAN.md` Wave 4.2 regional-name work
-(`.kilo/worktrees/picturesque-dahlia/PHASE_PLAN.md:120-127`). Evidence: `src/routes/atlas.tsx:39`,
-`src/lib/astro.ts:640-646`, `src/content/vedic-mapping.ts`.
+**Notes.** Evidence: `src/content/nakshatras.ts` (`NAKSHATRA_DETAILS` built from `NAKSHATRAS`, the pada lords
+computed from `PLANET_ORDER`), `src/content/vedic-mapping.ts` (the 27-entry source table),
+`src/routes/atlas.tsx` (tiles carrying the chart's planet counts, the detail panel, the `/api/interpret` call with
+scope `atlas`), `src/server/interpret.ts` (the `atlas` scope block).
 
 ## Phase 8 - Match
 
@@ -388,12 +425,15 @@ match result cannot be audited by the user.
 
 **Dependencies.** P1, P2, P4.
 
-**Status.** TODO.
+**Status.** DONE - the page shows a dual natal summary, the eight koṭas (Varṇa, Vāṣya, Tāra, Yoni, Graha Maitrī,
+Gaṇa, Bhakūṭa, Nāḍī) on the existing `calculateAshtakoota` maths, a total score with a band, and the AI
+interpretation served by `POST /api/interpret` with scope `match`.
 
-**Notes.** Source: gap audit P1-11 and the "only source of planetary maths" rule
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:222-223`, `:282`); `FEATURE_DEVELOPMENT_GUIDE.md` astrology
-engine rules (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:133-137`). Evidence:
-`src/routes/match.tsx:146`, `src/lib/astro.ts` (`calculateAshtakoota`).
+**Notes.** Evidence: `src/routes/match.tsx` (`calculateAshtakoota`, the `KOOTAS` table, the band thresholds, the
+second-chart form, the `/api/interpret` call with scope `match`), `src/server/interpret.ts` (the `match` scope
+block). Residual: the koṭa maths still lives in the route rather than in `src/lib/astro.ts`, so it is not yet
+behind the single-source-of-truth rule the phase planned; the planned `src/components/ui/Panel.tsx` is **not** in
+the tree.
 ## Phase 9 - Profiles
 
 **Goal.** Saved profiles with per-profile deep links, export and import.
@@ -420,12 +460,16 @@ engine rules (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:1
 
 **Dependencies.** P1, P2, P12 (a signed-in user owns stored profiles).
 
-**Status.** TODO.
+**Status.** DONE - saved profiles carry engine-computed summaries, each profile deep link publishes to the chart
+context so no chart JSON travels in the URL, and JSON export/import validates every row and never silently
+overwrites an existing profile.
 
-**Notes.** Source: gap audit P2.2 and P1-4
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:186-188`, `:241`); `FEATURE_DEVELOPMENT_GUIDE.md` server-boundary
-validation rule (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:151-155`). Evidence:
-`src/routes/profiles.tsx:216-224`, `src/server/db.ts:67-86`.
+**Notes.** Evidence: `src/routes/profiles.tsx` (profiles held in `localStorage` under `gogaji.profiles`, the
+engine-computed summary per profile, `openFeature` publishing to the chart store and then navigating, the export
+payload, the import validator that skips duplicates and invalid rows and caps the list at 50),
+`src/lib/chart-store.ts` and `src/components/ChartProvider.tsx` (the published chart), `src/lib/exporter.ts`
+(`downloadBlob`). The planned `src/routes/api/profiles.ts` (server-side CRUD) is **not** in the tree - profiles
+are browser-local.
 
 ## Phase 10 - Shared AI Interpretation Service
 
@@ -459,17 +503,22 @@ wins (gap audit P0-3). A shared service is also the only way to apply one rate l
 
 **Dependencies.** P1 (chart facts), P12 (quota check).
 
-**Status.** TODO.
+**Status.** DONE - `src/server/interpret.ts` plus `POST /api/interpret` serve the scopes reading, dasha, rashifal,
+sky, atlas and match; the provider is Gemini only; the prompt is the canonical `buildReadingPrompt` plus a
+separated scope block; `degraded: true` means a provider failure only and the deterministic engine-fact fallback
+is returned instead; a per-request BYOK key overrides the environment key; and the route sits behind both the
+rate limiter and the per-user / anonymous quota gate.
 
-**Notes.** Source: gap audit P0-3 and the BYOK contract
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:133-140`); `FEATURE_DEVELOPMENT_GUIDE.md` AI-layer and security
-rules (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:133-137`, `:151-155`); `ai-wallpaper-composite`
-BYOK contract. Evidence: `src/lib/env.ts:46-56`, `src/lib/gemini.ts`, `src/server/ai.ts:309-315`,
-`src/server/ai.ts:143-306`.
+**Notes.** Evidence: `src/server/interpret.ts` (the scope registry, `scopeFacts`, the separated
+`--- SCOPE FOCUS ---` block, the 60s timeout and the deterministic fallback),
+`src/routes/api/interpret.ts` (body validation, the 400 codes, the rate-limit and quota gates, the
+`{ text, degraded, model }` response), `src/lib/gemini.ts` (`buildReadingPrompt`, `ReadingProvider = "gemini"` -
+no other reading provider is called), `src/lib/env.ts` (`getKey`: override > Workers binding > `process.env`),
+`src/server/rate-limit.server.ts` (the generation scope), `src/server/quota.server.ts` (`enforceQuota`).
 
 ## Phase 11 - Wallpaper Flagship Pipeline
 
-**Goal.** The flagship path end to end: BYOK -> Gemini/OpenRouter -> NVIDIA -> deterministic SVG fallback, the
+**Goal.** The flagship path end to end: BYOK -> Gemini -> NVIDIA -> deterministic SVG fallback, the
 problem-area content tables, the `/wallpaper/$token` gallery and PNG export.
 
 **Why now.** The deterministic SVG path already always renders (the only coherent part of the system per the audit),
@@ -505,18 +554,25 @@ Worker never receives secrets, so a "premium" request silently degrades.
 
 **Dependencies.** P0, P2, P10, P12.
 
-**Status.** IN PROGRESS - deterministic core and content tables are implemented; BYOK and quota enforcement are broken.
+**Status.** DONE for the core - `/api/generate` gates quota and rate limit before any provider call, the
+deterministic SVG art always renders, the Gemini reading degrades gracefully, BYOK is honoured for Premium
+accounts, the selected focus areas reach both the prompt and the art mood, and the regional pañchāṅga anchors the
+chart. OPEN: a per-profile gallery/history and server-side PNG sizes beyond the client 2400x2400 export.
 
-**Notes.** Source: gap audit P0-3, P0-4, P1-2, P1-12, P1-6 and remediation Phases 2 and 5
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:133-150`, `:175-177`, `:225-226`, `:325-327`);
-`PHASE_PLAN.md` Phase 1 (gallery) and Phase 2b/3 (skeleton flip, micro-interactions)
-(`.kilo/worktrees/picturesque-dahlia/PHASE_PLAN.md:21-33`, `:62-81`); `IMPLEMENTATION_PLAN.md` Phase 2, Phase 3, Phase 5
-(`.kilo/worktrees/picturesque-dahlia/IMPLEMENTATION_PLAN.md:42-55`, `:66-70`); `FEATURE_DEVELOPMENT_GUIDE.md` UI/UX and
-credit rules (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:139-149`). Evidence:
-`src/lib/wallpaper.ts:464-482`, `src/lib/wallpaper.ts:856-864`, `src/lib/nvidia.ts:360-373`,
-`src/content/life-areas.ts`, `src/content/problems.ts:633-658`, `src/routes/api/generate.ts:31`,
-`src/server/ai.ts:161-167`, `src/lib/env.ts:46-56`, `src/routes/api/debug/db.ts:4-45`,
-`src/lib/exporter.ts:10-12`.
+**Notes.** Evidence: `src/routes/api/generate.ts` (the rate-limit and quota gates, `parseWallpaperRequest`),
+`src/server/ai.ts` (the Premium-only BYOK check, the parallel reading and image budgets, the deterministic SVG
+fallback), `src/lib/wallpaper.ts` (the SVG composition and the focus-area motifs), `src/lib/nvidia.ts` (the image
+call and the focus-area mood), `src/content/problems.ts` and `src/content/life-areas.ts` (the content tables),
+`src/components/Generator.tsx` (the focus-area checklist and the regional-system selector),
+`src/lib/astrology-pipeline.ts` (`generateInternalReport` anchored on `computeRegionalPanchanga`),
+`src/lib/exporter.ts` and `src/routes/canvas.tsx` (the client 2400x2400 export). The focus-area checklist and the
+preset picker are rendered inline in `src/components/Generator.tsx` rather than in the planned
+`src/components/FocusAreaSelector.tsx`, `src/components/PresetSelector.tsx` and `src/components/GeneratorForm.tsx`.
+The planned
+`src/routes/api/wallpapers.ts`, `src/routes/api/wallpapers/$id.ts`, `src/components/WallpaperGrid.tsx`,
+`src/components/WallpaperDetail.tsx`, `src/components/CreditWallet.tsx` and `src/components/ui/Banner.tsx` are
+**not** in the tree; `src/routes/wallpaper/$token.tsx` serves one purchased wallpaper by token. The debug and
+test-body routes (`src/routes/api/debug/db.ts`, `src/routes/api/test-body/route.ts`) are gone.
 
 ## Phase 12 - Account, Quota, Payments
 
@@ -555,16 +611,30 @@ stored row while `timingSafeEqual` throws on malformed signatures (P1-3).
 
 **Dependencies.** P0 (env/bindings), P1 (quota identity).
 
-**Status.** IN PROGRESS - endpoints exist but the security and integrity gaps above are open.
+**Status.** DONE with caveats - quota is now enforced (`FREE_ANON_LIMIT` 5/day anonymous, `AUTH_DAILY_LIMIT`
+25/day signed-in) on `/api/generate` and `/api/interpret`; the auth endpoints return enumeration-safe generic
+errors with equalised timing (a dummy KDF run when the account is unknown); the premium code is compared in
+constant time; the auth rate-limit scope reads `cf-connecting-ip` first; the session cookie is cleared with
+`Secure`; the price lives in a server-side price table; payment is server-verified and matched to the order owner
+session; the webhook fails closed when no secret is configured; and crediting is idempotent through a unique
+payment-events row. OPEN: PBKDF2 -> scrypt migration, the in-memory rate limiter is per instance behind a load
+balancer, `RAZORPAY_WEBHOOK_SECRET` must be set before webhooks can succeed, and the credits ledger is still
+unused.
 
-**Notes.** Source: gap audit P0-2, P0-4, P1-3, security register S1/S3/S5/S6 and remediation Phase 2
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:128-131`, `:142-150`, `:179-184`, `:258-274`, `:325-327`);
-`FEATURE_DEVELOPMENT_GUIDE.md` credit-system and security rules
-(`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:139-155`); `PHASE_PLAN.md` Phase 5.3 premium polish
-(`.kilo/worktrees/picturesque-dahlia/PHASE_PLAN.md:151-159`). Evidence: `src/server/auth-core.server.ts:154-155,190-191`,
-`src/routes/api/auth/login.ts:12-17`, `src/server/quota.server.ts:110`, `src/server/ai.ts:161-167`,
-`src/routes/api/payment/create-order.ts:110-137`, `src/routes/api/payment/verify.ts:32-35,118-119`,
-`src/routes/api/payment/webhook.ts:46-49`, `src/server/db.ts:686`.
+**Notes.** Evidence: `src/server/quota.server.ts` (`FREE_ANON_LIMIT_DEFAULT = 5`, `AUTH_DAILY_LIMIT_DEFAULT = 25`,
+`enforceQuota`), `src/routes/api/generate.ts` and `src/routes/api/interpret.ts` (the enforced gate, HTTP 429),
+`src/server/auth-core.server.ts` (`GENERIC_AUTH_ERROR`, the dummy KDF on every unknown-account path, the
+constant-time `safeEqual` premium check), `src/server/auth.ts` (PBKDF2-HMAC-SHA-256, 100 000 iterations, the
+versioned hash format), `src/server/rate-limit.server.ts` (`cf-connecting-ip` first, the auth scope keyed by IP
+and by a hashed account identifier), `src/server/session-worker.ts` (`Secure` on the clearing cookie),
+`src/server/price-table.server.ts` (`WALLPAPER_PRICE`, 9900 paise = INR 99),
+`src/routes/api/payment/create-order.ts` (the pending wallpaper row is written before the order),
+`src/routes/api/payment/verify.ts` (constant-time signature check, amount and currency check, the order-owner
+session match, the renewed `Set-Cookie`), `src/routes/api/payment/webhook.ts` (fail-closed when
+`RAZORPAY_WEBHOOK_SECRET` is absent), `src/server/db.ts` (the unique `payment_events.provider_ref` that makes
+crediting idempotent, 5 credits granted at signup). The planned `src/components/CreditWallet.tsx` is **not** in the
+tree. Residual: `deductGenerationCredit` is exported but never called, so the credit balance is granted and never
+spent.
 
 ## Phase 13 - Production QA, Perf, A11y
 
@@ -601,16 +671,21 @@ not type-check, and the validator prints a verdict but never exits non-zero, so 
 
 **Dependencies.** P0, P2.
 
-**Status.** TODO - budgets and deployed URL are recorded above; the suite cannot pass while P0 is open.
+**Status.** PARTIAL / DONE - the production Playwright suite runs against
+`https://nakshatra-canvas.timus1666.workers.dev` (route sweep, chart-context hydration, the legacy share link,
+the 12-house interaction, the north and south charts, the eight koṭas and AI interpretation on five scopes) and
+all of it passes with 0 console, page, network and HTTP errors; `bunx tsc --noEmit` reports 0 errors and the probe
+and the validator are green. The repo's Playwright baseURL now points at production, never at localhost. Residual:
+the measured bundles exceed the recorded budgets (entry chunk ~251 kB / gzip ~76 kB against a 230.20 kB /
+74.40 kB target; CSS ~85 kB / gzip ~15 kB against 80.83 kB / 14.98 kB), the CI workflow still runs build and
+deploy only, and the planned `tests/dashboard.spec.ts`, `tests/mobile.spec.ts` and `tests/premium.spec.ts` are
+**not** in the tree.
 
-**Notes.** Source: gap audit P0-1, P1-9, P2.5-P2.8, verification status and remediation Phase 6
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:104-126`, `:214-216`, `:244-247`, `:300-313`, `:341-343`);
-`PHASE_PLAN.md` Phase 5.1-5.3
-(`.kilo/worktrees/picturesque-dahlia/PHASE_PLAN.md:135-159`); `IMPLEMENTATION_PLAN.md` Phase 6
-(`.kilo/worktrees/picturesque-dahlia/IMPLEMENTATION_PLAN.md:72-76`); `FEATURE_DEVELOPMENT_GUIDE.md` Phase 4
-post-deploy verification (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:114-129`). Evidence:
-`playwright.config.ts:1`, `scripts/validate-chart.ts:57-60`, `scripts/probe.ts`, `src/lib/sentry.ts`,
-`src/lib/sentry.worker.ts`.
+**Notes.** Evidence: `playwright.config.ts` (`baseURL: "https://nakshatra-canvas.timus1666.workers.dev"`, no
+`webServer`), `tests/generator.spec.ts`, `tests/comprehensive-qa.spec.ts`, `tests/qa-comprehensive.spec.ts`,
+`tests/saas-e2e.spec.ts`, `tests/accessibility.spec.ts`, `tests/place-label-fix.spec.ts`, `scripts/probe.ts`,
+`scripts/validate-chart.ts`. Not in the tree: `src/lib/sentry.ts` and `src/lib/sentry.worker.ts` - Sentry is a
+declared dependency but has no init module in the repo.
 
 ## Phase 14 - Docs and Release
 
@@ -619,7 +694,8 @@ post-deploy verification (`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMEN
 **Why now.** The audit found doc drift across `README.md`, `ARCHITECTURE.md`, `SITE.md`, `docs/API.md` and
 `docs/DEPLOYMENT.md` (routes that do not exist, unenforced limits, an unconfigured queue/D1, an unrouted
 `/dashboard`), a large untracked tree with base64 artifacts, and provider keys pasted in plaintext in chat that must
-be rotated before release.
+be rotated before release. These are the audit findings that motivated the phase; the documentation has since been
+rewritten against the shipped code.
 
 **Scope.**
 
@@ -649,14 +725,15 @@ be rotated before release.
 
 **Dependencies.** P13 (release only ships what QA signed off).
 
-**Status.** TODO.
+**Status.** IN PROGRESS - this pass rewrites `README.md`, `docs/API.md`, `docs/FEATURES.md`,
+`docs/DEPLOYMENT.md` and `docs/PHASES.md` against the shipped code; the security batch is still uncommitted in
+the working tree, and the owner still has to rotate `GEMINI_API_KEY` and `NVIDIA_API_KEY` (both were pasted in
+plaintext in chat) and set `RAZORPAY_WEBHOOK_SECRET`.
 
-**Notes.** Source: gap audit P3.1, P3.4, P2.6, P2.7, remediation Phase 6 and Phase 7
-(`.kilo/plans/1795651443941-implementation-gap-audit.md:237-247`, `:249-254`, `:341-347`);
-`FEATURE_DEVELOPMENT_GUIDE.md` Phase 4 deployment checklist and enforcement
-(`.kilo/worktrees/picturesque-dahlia/FEATURE_DEVELOPMENT_GUIDE.md:114-129`, `:191-195`). Evidence: `README.md`,
-`docs/API.md`, `docs/DEPLOYMENT.md`, `.github/workflows/deploy.yml:25-45`,
-`src/server/db.ts:4-12`, `src/routes/api/auth/quota.ts:4-20`.
+**Notes.** Evidence: `README.md`, `docs/API.md`, `docs/FEATURES.md`, `docs/DEPLOYMENT.md`, `docs/PHASES.md`,
+`.github/workflows/deploy.yml`, `src/server/db.ts`, `src/routes/api/auth/quota.ts`. Residual: the planned health
+endpoint is **not** in the tree - there is no `/api/health`; secret scanning and a dependency audit are **not**
+wired into CI; and committing and pushing the security batch is still the open release step.
 
 ## Critical Path
 
@@ -681,7 +758,14 @@ P0 is not a wave: it runs continuously from the start and is a precondition for 
 - Regional anchors are not yet enforced in `scripts/validate-chart.ts`: 1992-08-14 -> Śrāvaṇa, 2024-04-09 -> Chaitra,
   and Śukla paksha pūrṇimānta name == amānta name are printed but never asserted, so a month-naming regression passes
   CI silently.
+- The rate limiter is an in-memory map, so the effective limit is per Worker instance and multiplies behind a load
+  balancer; the generation scope allows 30 requests per 10 minutes per IP and the auth scope 10 per 15 minutes per
+  IP and per account, so burst traffic and Playwright runs against the deployed Worker can trip it and the QA suite
+  must pace requests.
+- Password hashing is still PBKDF2-HMAC-SHA-256 (100 000 iterations, versioned `pbkdf2-sha256$v1$` hashes); the
+  migration to scrypt has not been done.
 - Provider keys pasted in plaintext in chat must be rotated (`GEMINI_API_KEY`, `NVIDIA_API_KEY`) before any release;
   committed secrets are also an active risk while the tree holds a large untracked set with base64 artifacts.
-- The IP rate limit is 30 requests per 10 minutes; burst traffic and Playwright runs against the deployed Worker can
-  trip it, so the QA suite must pace requests.
+- The measured production bundles exceed the recorded budgets (entry chunk ~251 kB / gzip ~76 kB against a
+  230.20 kB / 74.40 kB target, CSS ~85 kB / gzip ~15 kB against 80.83 kB / 14.98 kB) and the deploy workflow runs
+  none of the type-check, probe or validator gates, so a regression can reach production unblocked.

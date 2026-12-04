@@ -1,0 +1,137 @@
+# Features
+
+What the shipped product does today, page by page. The vocabulary is the same as `docs/PHASES.md`:
+**DONE**, **PARTIAL**, **TODO**.
+
+Production: https://nakshatra-canvas.timus1666.workers.dev
+
+## The pages
+
+| Route | Page | What it does | Status |
+|---|---|---|---|
+| `/` | Home / Generator | Landing page with the birth-input form, the wallpaper preview and the optional AI step | DONE |
+| `/chart` | Create Your Chart | The same generator on its own route, used as the entry point from every "Create Chart" link | DONE |
+| `/canvas` | Chart and Wheel | Rāśi chart, zodiac wheel, house and planet detail, PNG export | DONE (see *Still in progress*) |
+| `/dasha` | Daśā | Six daśā systems, current periods, upcoming transitions, AI reading | DONE |
+| `/rashifal` | Rashifal | Month navigation, pañchāṅga, transits per rāśi, sign detail, AI reading | DONE |
+| `/sky` | Sky | Date scrubber, live transit map, retrograde markers, transit detail, AI reading | DONE |
+| `/atlas` | Nakshatra Atlas | All 27 nakṣatras, planet counts, detail panel, AI reading | DONE |
+| `/match` | Match | Two natal charts, eight koṭas, total score and band, AI reading | DONE |
+| `/profiles` | Profiles | Saved profiles, summaries, deep links, JSON export and import | DONE |
+| `/account` | Account | Sign in, sign up, quota, Premium activation | DONE |
+| `/wallpaper/:token` | Purchased wallpaper | The stored wallpaper for its owner, after payment | DONE |
+
+## Home / Generator (`/`, `/chart`)
+
+- The birth form takes name, date, time and place (with a place lookup and timezone).
+- The chart is computed **in the browser** by the deterministic engine (`src/lib/astro.ts`) and the chart-accurate
+  SVG wallpaper is drawn immediately - no network call, no AI, no waiting.
+- The computed chart is published to the chart context (`src/lib/chart-store.ts`, key `gogaji.activeChart.v1`), so
+  every other page reads the same chart without re-entering the birth data.
+- A deterministic internal astrology report is produced for the selected focus areas and the selected regional
+  system.
+- Style presets: `temple-gold`, `indigo-midnight`, `minimal-line`, `dense-mandala`.
+- Focus areas (multi-select): career, wealth, relationships, health, education, spiritual, protection, family.
+  The selection reaches both the reading prompt and the art mood, so each area produces a visually distinct poster.
+- Regional systems: `vedic`, `tamil`, `bengali`, `malayalam`, `north-indian`, `south-indian`.
+- The optional AI step adds the Gemini reading and the NVIDIA artwork. It is strictly additive: if the provider
+  fails, the deterministic wallpaper stays on screen and the reason is shown in a calm amber banner.
+- BYOK keys can be entered in the form. They are stored in the browser only and are sent with the request.
+
+## Chart and Wheel (`/canvas`)
+
+- Two views: the zodiac wheel and the north / south rāśi chart.
+- Every house is clickable and shows its sign, its lord and its occupants.
+- Every planet opens a detail panel that includes its current mahādaśā, its nakṣatra and its pada, and the Lord's
+  bija mantra.
+- The wheel draws the drishti (aspect) lines from a table that currently lives inside the wheel component.
+- In the north / south charts the house and planet glyphs are keyboard reachable (`role="button"`, `tabIndex`,
+  an `aria-label` and a key handler).
+- **PNG export**: the chart is rasterised to a 2400 x 2400 PNG in the browser, with the Devanagari and display
+  fonts embedded as data URIs, so the exported file never shows tofu glyphs.
+- Cross-links to the Nakshatra Atlas and the Match page. The planet panel's "Open in Nakshatra Atlas" link carries
+  a `?nak=` parameter, but the atlas does not read that parameter yet, so the nakṣatra is not preselected.
+
+## Daśā (`/dasha`)
+
+- Six systems, all computed by `calculateDasha` in the engine: Vimśottarī, Sputa, Yoginī, Kālacakra, Chara and
+  Aṣṭottarī.
+- The page shows the current mahādaśā, the current antardaśā and the upcoming transitions.
+- An AI reading for the current periods, served by `POST /api/interpret` with the `dasha` scope.
+
+## Rashifal (`/rashifal`)
+
+- Month navigation over the year.
+- The pañchāṅga and the transits are computed by the engine for the selected month.
+- Twelve sign cards, each with the natal and transit placements for that rāśi, and a sign detail panel.
+- An AI reading for the month and for the selected rāśi, served by `POST /api/interpret` with the `rashifal` scope.
+
+## Sky (`/sky`)
+
+- A date scrubber over the timeline.
+- A transit map with retrograde markers.
+- A detail panel for the selected planet: longitude, sign, degree, nakṣatra, pada and retrograde state.
+- An AI reading for the current transits, served by `POST /api/interpret` with the `sky` scope.
+
+## Nakshatra Atlas (`/atlas`)
+
+- All 27 nakṣatras, derived in code from `src/content/vedic-mapping.ts` with the pada lords computed from the
+  planet order - no hand-typed table to drift.
+- Each tile shows how many of the chart's planets fall in that nakṣatra.
+- A detail panel per nakṣatra: deity, symbol, ruling planet, gaṇa, naming syllables and the four padas.
+- An AI reading for the selected nakṣatra, served by `POST /api/interpret` with the `atlas` scope.
+
+## Match (`/match`)
+
+- A natal summary for each side (lagna, Sun, Moon rāśi, Moon nakṣatra, current mahādaśā).
+- The eight koṭas: Varṇa, Vāṣya, Tāra, Yoni, Graha Maitrī, Gaṇa, Bhakūṭa and Nāḍī, each with its score and the
+  reason behind it.
+- A total score out of 36 and a band: Excellent (28-36), Good (21-27), Average (18-20), Challenging (below 18).
+- An AI reading for the pair, served by `POST /api/interpret` with the `match` scope.
+
+## Profiles (`/profiles`)
+
+- Profiles are saved in the browser and each one carries an engine-computed summary (lagna, Moon and nakṣatra,
+  Sun).
+- Opening a profile publishes it to the chart context and then navigates to the feature, so no chart JSON is put
+  in the URL.
+- Export writes a JSON file; import validates every row, skips duplicates and invalid entries, never overwrites an
+  existing profile and reports what was imported.
+
+## Account (`/account`)
+
+- Sign in and sign up with an email and a password. The session is an HttpOnly cookie; the token is never in a
+  response body.
+- The quota is shown for the current day: how many generations are used out of the allowance.
+- Premium can be activated with the activation code. Premium unlocks BYOK.
+- Sign in, sign up and Premium activation report their result through the toast API, but the toast container is not
+  mounted anywhere in the app tree, so that feedback never reaches the screen.
+
+## AI interpretation scopes
+
+`POST /api/interpret` serves six scopes. Every scope reasons only from the facts the deterministic engine
+produced.
+
+| Scope | Page | What the reading covers |
+|---|---|---|
+| `reading` | Generator | The whole chart and the querent in general |
+| `dasha` | `/dasha` | The current mahādaśā, the antardaśā and the upcoming transitions |
+| `rashifal` | `/rashifal` | The selected rāśi and the selected month |
+| `sky` | `/sky` | The current transits |
+| `atlas` | `/atlas` | The selected nakṣatra, its lord, deity and gaṇa |
+| `match` | `/match` | The relationship between the two charts and their Moon signs |
+
+Gemini is the only reading provider. When the provider fails, the response is marked `degraded: true` and the
+deterministic fact sheet is returned instead, so the page always renders something.
+
+## Still in progress
+
+| Item | State | What it needs |
+|---|---|---|
+| Divisional charts (D1 / D9 / D10 / D12) | TODO | New varga maths in `src/lib/astro.ts`, the single source of truth. The rāśi chart is what ships today. |
+| Short share tokens | TODO | The chart still travels through the legacy `?chart=` parameter. A short, PII-free, signed token would replace the raw chart JSON in the URL. |
+| Per-profile gallery and history | TODO | There is no wallpaper list per profile. A purchased wallpaper is reachable only through its own token at `/wallpaper/:token`. |
+| Server-side PNG sizes | TODO | The only PNG export is the 2400 x 2400 client-side export from `/canvas`. |
+| Shared shell states | PARTIAL | Each route renders its own loading, error and degraded state. There is no shared `<EmptyState>` / `<LoadingState>` / `<ErrorState>` set yet. |
+| Mobile navigation | PARTIAL | Small viewports hide the desktop nav instead of getting a dedicated one. |
+| Toast notifications | PARTIAL | `src/components/ui/Toast.tsx` defines `ToastContainer`, but it is never mounted, so the account page's toast messages are queued and never displayed. |

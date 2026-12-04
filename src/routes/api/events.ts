@@ -1,15 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
+  calculateDasha,
   computeChart,
   computePanchang,
-  vimshottariDasha,
   computeTransits,
   type Chart,
   type BirthInput,
+  type DashaPeriod,
   type Panchang,
   type TransitPosition as AstroTransitPosition,
 } from "~/lib/astro";
-import { type PlanetKey } from "~/content/vedic-mapping";
+import { GRAHAS, type PlanetKey } from "~/content/vedic-mapping";
 
 const DEFAULT_INTERVAL = 30000;
 
@@ -56,41 +57,42 @@ function mapTransits(astroTransits: AstroTransitPosition[]): TransitPosition[] {
   }));
 }
 
-function getDashaInfo(chart: Chart): DashaInfo {
-  const dasha = vimshottariDasha(chart, 9);
-  const currentMahadasha = dasha.periods[0];
-  const balance = dasha.balance;
+const DASHA_PLANET_KEYS: Record<string, PlanetKey> = Object.fromEntries(
+  (Object.keys(GRAHAS) as PlanetKey[]).map((key) => [GRAHAS[key].english, key] as const),
+);
 
-  const antardashaOrder = [
-    "ketu", "venus", "sun", "moon", "mars", "rahu", "jupiter", "saturn", "mercury",
-  ] as PlanetKey[];
-  const startIdx = antardashaOrder.indexOf(currentMahadasha.lord as PlanetKey);
-  const ordered = [...antardashaOrder.slice(startIdx), ...antardashaOrder.slice(0, startIdx)];
+function planetKeyOf(planet: string): PlanetKey {
+  return DASHA_PLANET_KEYS[planet] ?? "sun";
+}
 
-  const mdStart = currentMahadasha.start.getTime();
-  const mdEnd = currentMahadasha.end.getTime();
-  const mdDuration = mdEnd - mdStart;
-  const now = Date.now();
-  const elapsed = now - mdStart;
-  const adIndex = Math.min(Math.floor((elapsed / mdDuration) * 9), 8);
-  const adPlanet = ordered[adIndex];
-  const adDuration = mdDuration / 9;
-  const adStart = new Date(mdStart + adIndex * adDuration);
-  const adEnd = new Date(mdStart + (adIndex + 1) * adDuration);
+function yearsLeftOf(period: DashaPeriod, at: Date): number {
+  const start = Date.parse(period.startDate);
+  const end = Date.parse(period.endDate);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
+  const remaining = end - at.getTime();
+  if (remaining <= 0) return 0;
+  return period.durationYears * (remaining / (end - start));
+}
+
+function getDashaInfo(chart: Chart, at: Date): DashaInfo {
+  const dasha = calculateDasha(chart, "vimshottari");
+  const mahadasha = dasha.currentMahadasha;
+  const antardasha = dasha.currentAntardasha;
+  const yearsLeft = yearsLeftOf(mahadasha, at);
 
   return {
     currentMahadasha: {
-      planet: currentMahadasha.lord as PlanetKey,
-      start: currentMahadasha.start,
-      end: currentMahadasha.end,
-      yearsLeft: balance.yearsLeft,
+      planet: planetKeyOf(mahadasha.planet),
+      start: new Date(mahadasha.startDate),
+      end: new Date(mahadasha.endDate),
+      yearsLeft,
     },
     currentAntardasha: {
-      planet: adPlanet,
-      start: adStart,
-      end: adEnd,
+      planet: planetKeyOf(antardasha.planet),
+      start: new Date(antardasha.startDate),
+      end: new Date(antardasha.endDate),
     },
-    balance: { planet: balance.lord as PlanetKey, yearsLeft: balance.yearsLeft },
+    balance: { planet: planetKeyOf(mahadasha.planet), yearsLeft },
   };
 }
 
@@ -133,7 +135,7 @@ function getKaalTimings(forDate: Date): KaalTiming[] {
 function buildEvent(chart: Chart, at: Date): SSEEvent {
   const astroTransits = computeTransits(at);
   const transits = mapTransits(astroTransits);
-  const dasha = getDashaInfo(chart);
+  const dasha = getDashaInfo(chart, at);
   const panchang = computePanchang(at, chart.offsetMinutes);
   const kaalTimings = getKaalTimings(at);
 

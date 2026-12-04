@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useSearch } from '@tanstack/react-router';
+import { createFileRoute, Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
@@ -32,12 +32,27 @@ function placementsOf(chart: Chart | null): Placement[] {
   return Array.isArray(chart.GRAHAS) ? chart.GRAHAS : [];
 }
 
+const NAK_MIN = 1;
+const NAK_MAX = 27;
+
+function parseNakIndex(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value >= NAK_MIN && value <= NAK_MAX ? value : undefined;
+  }
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!/^\d{1,2}$/.test(trimmed)) return undefined;
+  const parsed = Number.parseInt(trimmed, 10);
+  return parsed >= NAK_MIN && parsed <= NAK_MAX ? parsed : undefined;
+}
+
 export default function AtlasPage() {
   const search = useSearch({ from: '/atlas' });
+  const navigate = useNavigate({ from: '/atlas' });
   const [urlChart, setUrlChart] = useState<Chart | null>(null);
   const { chart: storedChart } = useChart();
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [interpret, setInterpret] = useState<InterpretState>({ status: 'idle' });
+  const selectedIndex = search.nak ?? null;
 
   useEffect(() => {
     const raw = search.chart as unknown;
@@ -53,6 +68,10 @@ export default function AtlasPage() {
       return;
     }
   }, [search.chart]);
+
+  useEffect(() => {
+    setInterpret({ status: 'idle' });
+  }, [search.nak]);
 
   const chart = urlChart ?? storedChart;
   const placements = useMemo(() => placementsOf(chart), [chart]);
@@ -76,8 +95,13 @@ export default function AtlasPage() {
   const janmaIndex = chart ? (chart.moon?.nakshatraIndex ?? -1) + 1 : -1;
 
   function selectNak(index: number): void {
-    setSelectedIndex(index);
     setInterpret({ status: 'idle' });
+    void navigate({ to: '/atlas', search: (prev) => ({ ...prev, nak: index }), replace: true });
+  }
+
+  function clearNak(): void {
+    setInterpret({ status: 'idle' });
+    void navigate({ to: '/atlas', search: (prev) => ({ ...prev, nak: undefined }), replace: true });
   }
 
   async function runInterpret(): Promise<void> {
@@ -195,7 +219,7 @@ export default function AtlasPage() {
                 <Tag tone="gold">{selected.index}</Tag>
                 <button
                   type="button"
-                  onClick={() => { setSelectedIndex(null); setInterpret({ status: 'idle' }); }}
+                  onClick={() => { clearNak(); }}
                   className="rounded-lg border border-mute/20 px-3 py-1 font-serif text-xs text-mute transition-colors hover:border-gold/40 hover:text-gold"
                 >
                   Close
@@ -340,6 +364,9 @@ export default function AtlasPage() {
 }
 
 export const Route = createFileRoute('/atlas')({
-  validateSearch: (search) => search as { chart?: string },
+  validateSearch: (search: Record<string, unknown>): { chart?: string; nak?: number } => ({
+    chart: search.chart as string | undefined,
+    nak: parseNakIndex(search.nak),
+  }),
   component: AtlasPage,
 });
