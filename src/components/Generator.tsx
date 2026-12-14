@@ -763,7 +763,7 @@ export default function Generator({ initialName = "", subject = "self", autoGene
               <div className="flex justify-between"><dt className="text-neutral-500">Ruling planet</dt><dd>{g.name} ({g.devanagari})</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Yantra</dt><dd>{g.yantra ? `${g.yantra.order}·${g.yantra.order}` : "geometric"}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Birth instant</dt><dd>{chart.utc.toISOString().replace(".000Z", " UTC")} ({formatOffset(chart.offsetMinutes)})</dd></div>
-              <div className="flex justify-between"><dt className="text-neutral-500">Lahiri ayana?sa</dt><dd>{chart.ayanamsa.toFixed(4)}·</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Lahiri ayanāṃś</dt><dd>{chart.ayanamsa.toFixed(4)}·</dd></div>
             </dl>
           )}
           {/* Internal Astrology Report */}

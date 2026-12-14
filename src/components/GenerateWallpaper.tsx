@@ -3,6 +3,9 @@ import { motion } from 'framer-motion';
 import { dms, formatOffset, rashiOf, type BirthInput, type Chart } from '~/lib/astro';
 import { PRESETS, GRAHAS, NAKSHATRAS, presetById } from '~/content/vedic-mapping';
 import { LIFE_AREAS, type LifeArea } from '~/content/problems';
+import { buildYantraWallpaperSvg } from "~/lib/yantra-art";
+import { selectYantra } from "~/lib/yantra-selection";
+import { DISPLAY_PRICES } from "~/lib/pricing";
 import { buildWallpaperSvg, wallpaperFilename, type WallpaperOptions } from '~/lib/wallpaper';
 import {
   DESKTOP, PHONE, downloadBlob, embeddedFontFaceCss, fontDataUris,
@@ -15,6 +18,8 @@ import { captureSubmit } from '~/lib/crm';
 import { REGIONAL_SYSTEMS, type RegionalSystem } from '~/lib/regional-calculations';
 import { generateInternalReport, type InternalAstrologyReport } from '~/lib/astrology-pipeline';
 import { Reveal, cx } from '~/lib/ui';
+import { RazorpayCheckout } from "~/components/RazorpayCheckout";
+import { useMotionPreference } from '~/components/MotionPreference';
 
 type WallpaperRequestData = BirthInput & {
   presetId?: string;
@@ -76,6 +81,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
   const [note, setNote] = useState<string | null>(null);
   const [useAI, setUseAI] = useState(false);
   const [aiReading, setAiReading] = useState<Reading | null>(null);
+  const [product, setProduct] = useState<"standard" | "yantra">("standard");
   const [aiWallpaper, setAiWallpaper] = useState<{ dataUrl: string; mime: string; width: number; height: number } | null>(null);
   const [aiBusy, setAiBusy] = useState<'reading' | 'wallpaper' | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -89,6 +95,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
   const [showReport, setShowReport] = useState(false);
   const [byokOpen, setByokOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement | null>(null);
+  const { paused } = useMotionPreference();
 
   useEffect(() => { setAiKeys(readSavedKeys()); }, []);
 
@@ -202,6 +209,37 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
   }, [chart, preset, aiBgUrl]);
   const svg = drawing.svg;
 
+  const premiumSvg = useMemo(() => {
+    if (product !== "yantra") return "";
+    if (!chart) return "";
+    try {
+      return buildYantraWallpaperSvg({
+        chart,
+        focusAreas,
+        width: PHONE.width,
+        height: PHONE.height,
+        size: { width: PHONE.width, height: PHONE.height },
+        motion: true,
+        fontFaceCss: previewFontFaceCss,
+      });
+    } catch {
+      return "";
+    }
+  }, [chart, focusAreas, product]);
+
+  const yantraSelection = useMemo(() => {
+    try {
+      return selectYantra(chart, focusAreas);
+    } catch {
+      return null;
+    }
+  }, [chart, focusAreas]);
+
+  const yantraTitle = yantraSelection?.yantra.title ?? "Yantra";
+  const showingPremium = product === "yantra" && premiumSvg !== "";
+  const previewSvg = showingPremium ? premiumSvg : svg;
+  const previewError = showingPremium ? null : drawing.error;
+
   const download = async (which: 'phone' | 'desktop') => {
     const size = which === 'phone' ? PHONE : DESKTOP;
     setBusy(which); setError(null);
@@ -241,9 +279,9 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
   return (
     <motion.div
       className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      initial={{ opacity: 0 }}
+      initial={paused ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+      exit={paused ? undefined : { opacity: 0 }}
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -251,10 +289,10 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
     >
       <motion.div
         className="panel w-full max-w-4xl max-h-[95vh] overflow-auto"
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
+        initial={paused ? false : { opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+        exit={paused ? undefined : { opacity: 0, scale: 0.95, y: 20 }}
+        transition={paused ? { duration: 0 } : { type: 'spring', stiffness: 300, damping: 25 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6">
@@ -296,7 +334,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                   <select
                     value={regionalSystem}
                     onChange={(e) => setRegionalSystem(e.target.value as RegionalSystem)}
-                    className="w-full rounded-xl border border-gold/20 bg-void/60 px-4 py-2 text-bone outline-none focus:border-gold"
+                    className="w-full rounded-xl border border-gold/20 bg-void/60 px-4 py-2 text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-gold"
                   >
                     {REGIONAL_SYSTEMS.map((r) => (
                       <option key={r.id} value={r.id}>{r.name}</option>
@@ -366,7 +404,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                               aria-label={`${f.label} API key`}
                               value={aiKeys[f.id] ?? ''} onChange={(e) => updateKey(f.id, e.target.value)}
                               placeholder={`${f.label} API key`}
-                              className="w-full rounded-lg border border-gold/20 bg-void/60 px-2 py-1.5 text-xs text-bone outline-none focus:border-gold/60" />
+                              className="w-full rounded-lg border border-gold/20 bg-void/60 px-2 py-1.5 text-xs text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-gold/60" />
                             {(aiKeys[f.id] ?? '') !== '' && (
                               <button type="button" onClick={() => clearKey(f.id)} aria-label={`Clear ${f.label} key`}
                                 className="shrink-0 rounded-lg border border-gold/20 bg-void/60 px-2 py-1.5 text-xs text-mute hover:border-gold/60 hover:text-gold">·</button>
@@ -494,18 +532,80 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                   </div>
                   <p className="mb-3 text-xs text-mute">{presetById(preset).blurb}</p>
                   <div className="aspect-square rounded-xl overflow-hidden border border-gold/20 bg-void">
-                    {drawing.error ? (
-                      <div className="flex h-full items-center justify-center p-4 text-center text-crimson text-sm">{drawing.error}</div>
+                    {previewError ? (
+                      <div className="flex h-full items-center justify-center p-4 text-center text-crimson text-sm">{previewError}</div>
                     ) : (
-                      <div className="w-full h-full" dangerouslySetInnerHTML={{ __html: svg }} />
+                      <div className="w-full h-full" dangerouslySetInnerHTML={{ __html: previewSvg }} />
                     )}
                   </div>
-                  {drawing.error && <p className="mt-2 text-xs text-crimson">{drawing.error}</p>}
+                  {previewError && <p className="mt-2 text-xs text-crimson">{previewError}</p>}
+                  {product === "yantra" && !premiumSvg && (
+                    <p className="mt-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
+                      The premium yantra preview could not be drawn. Showing the standard preview instead.
+                    </p>
+                  )}
+                  {product === "yantra" && yantraSelection && (
+                    <p className="mt-2 text-xs leading-relaxed text-mute">
+                      {yantraSelection.rationale} {yantraSelection.yantra.sourceNote}
+                    </p>
+                  )}
                 </div>
               </Reveal>
 
               <Reveal>
                 <div className="panel p-6 space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Wallpaper product">
+                    <button
+                      type="button"
+                      aria-pressed={product === "standard"}
+                      onClick={() => setProduct("standard")}
+                      className={cx(
+                        "rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70",
+                        product === "standard" ? "border-gold bg-gold/15 text-bone" : "border-gold/20 bg-void/60 text-bone hover:border-gold/50",
+                      )}
+                    >
+                      <span className="block font-serif text-base tracking-wide text-gold">Standard wallpaper</span>
+                      <span className="mt-1 block text-xs text-mute">The standard nakshatra kundli artwork</span>
+                      <span className="mt-3 block font-semibold text-gold">{DISPLAY_PRICES.standard}</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={product === "yantra"}
+                      onClick={() => setProduct("yantra")}
+                      className={cx(
+                        "rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/70",
+                        product === "yantra" ? "border-gold bg-gold/15 text-bone" : "border-gold/20 bg-void/60 text-bone hover:border-gold/50",
+                      )}
+                    >
+                      <span className="block font-serif text-base tracking-wide text-gold">Premium yantra wallpaper</span>
+                      <span className="mt-1 block text-xs text-mute">Drawn from your own chart: yantra, deity medallion and mantra. A symbolic diagram only, with no reading or remedy claims.</span>
+                      <span className="mt-3 block font-semibold text-gold">{DISPLAY_PRICES.yantra}</span>
+                    </button>
+                  </div>
+                  <RazorpayCheckout
+                    purchase={{
+                      chartSummary: input.name ? `${input.name}'s kundli` : "Vedic kundli",
+                      conditions: aiReading?.condition ?? "",
+                      sku: product,
+                      reading: aiReading?.reading ?? "",
+                      wallpaperPrompt: product === "yantra"
+                        ? `${input.name || "Child"} ${yantraTitle} nakshatra kundli wallpaper`
+                        : `${input.name || "Child"} ${preset} nakshatra mandala kundli wallpaper`,
+                      image: product === "yantra"
+                        ? premiumSvg
+                          ? {
+                              dataUrl: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(premiumSvg),
+                              mime: "image/svg+xml",
+                              width: PHONE.width,
+                              height: PHONE.height,
+                            }
+                          : undefined
+                        : aiWallpaper ?? undefined,
+                      presetId: preset,
+                      focusAreas,
+                    }}
+                    name={input.name}
+                  />
                   <button
                     onClick={() => download('phone')}
                     disabled={busy !== null}

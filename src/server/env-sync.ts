@@ -14,6 +14,9 @@ const SYNCED_KEYS = [
   "BAIDU_API_KEY",
   "PREMIUM_BYPASS_CODE",
   "SESSION_SECRET",
+  "RAZORPAY_KEY_ID",
+  "RAZORPAY_KEY_SECRET",
+  "RAZORPAY_WEBHOOK_SECRET",
 ] as const;
 
 let currentEnv: WorkerEnv = {};

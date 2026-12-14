@@ -1,10 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
 import crypto from "crypto";
 import { settleWallpaperPayment } from "~/server/db";
-import { WALLPAPER_PRICE } from "~/server/price-table.server";
+import {
+  isKnownSku,
+  wallpaperPriceForSku,
+  type WallpaperSku,
+} from "~/server/price-table.server";
+import { getKey } from "~/lib/env";
+import { syncedEnv } from "~/server/env-sync";
+import { checkRateLimit } from "~/server/rate-limit.server";
 
-const RAZORPAY_WEBHOOK_SECRET =
-  process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || process.env.RAZORPAY_KEY_SECRET?.trim();
+function webhookSecret(): string | undefined {
+  const env = syncedEnv();
+  return (
+    getKey("RAZORPAY_WEBHOOK_SECRET", undefined, env) ??
+    getKey("RAZORPAY_KEY_SECRET", undefined, env)
+  );
+}
 
 interface WebhookPaymentEntity {
   id: string;
@@ -77,10 +89,16 @@ function readNote(notes: Record<string, unknown> | undefined, key: string): stri
   return typeof value === "string" ? value.trim() : "";
 }
 
-function matchesPrice(amount: number | string, currency: string): boolean {
+function readSku(notes: Record<string, unknown> | undefined): WallpaperSku {
+  const value = readNote(notes, "sku");
+  return isKnownSku(value) ? value : "standard";
+}
+
+function matchesPrice(amount: number | string, currency: string, sku: WallpaperSku): boolean {
+  const price = wallpaperPriceForSku(sku);
   return (
-    Number(amount) === WALLPAPER_PRICE.amount &&
-    String(currency).toUpperCase() === WALLPAPER_PRICE.currency
+    Number(amount) === price.amount &&
+    String(currency).toUpperCase() === price.currency
   );
 }
 
@@ -89,7 +107,22 @@ export const Route = createFileRoute("/api/payment/webhook")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          if (!RAZORPAY_WEBHOOK_SECRET) {
+          const limited = checkRateLimit(request, {
+            limit: 60,
+            windowMs: 60_000,
+            scope: "payment:webhook",
+            allowMissingIp: true,
+            message: "Too many payment webhook requests. Please try again later.",
+          });
+          if (limited) {
+            return new Response(
+              JSON.stringify({ error: limited, code: "RATE_LIMITED" }),
+              { status: 429, headers: { "Content-Type": "application/json" } }
+            );
+          }
+
+          const secret = webhookSecret();
+          if (!secret) {
             console.warn("[payment] webhook rejected: no webhook secret configured");
             return new Response("Payment webhook unavailable", { status: 503 });
           }
@@ -97,7 +130,7 @@ export const Route = createFileRoute("/api/payment/webhook")({
           const signature = request.headers.get("x-razorpay-signature");
           const rawBody = await request.text();
 
-          if (!signature || !verifyWebhookSignature(rawBody, signature, RAZORPAY_WEBHOOK_SECRET)) {
+          if (!signature || !verifyWebhookSignature(rawBody, signature, secret)) {
             console.warn("[payment] webhook rejected: invalid signature");
             return new Response("Invalid signature", { status: 400 });
           }
@@ -113,8 +146,10 @@ export const Route = createFileRoute("/api/payment/webhook")({
               return new Response("OK", { status: 200 });
             }
 
+            const sku = readSku(payment.notes);
+
             if (event.event === "payment.captured") {
-              if (payment.status !== "captured" || !matchesPrice(payment.amount, payment.currency)) {
+              if (payment.status !== "captured" || !matchesPrice(payment.amount, payment.currency, sku)) {
                 console.warn("[payment] captured payment did not match the expected state");
                 return new Response("OK", { status: 200 });
               }
@@ -136,6 +171,7 @@ export const Route = createFileRoute("/api/payment/webhook")({
               razorpayOrderId: payment.order_id,
               wallpaperId: wallpaperToken,
               userId,
+              sku,
               status: event.event === "payment.failed" ? "failed" : "paid",
               failureReason: payment.error_description,
             });

@@ -38,7 +38,7 @@ function Home() {
       </div>
       <footer className="mx-auto max-w-6xl px-5 pb-14 text-center text-[0.7rem] leading-relaxed text-neutral-500">
         Wallpapers are an honest derivation of the birth chart: nakshatra, pada, lagna, planetary positions and
-        the classical planetary yantra. Vedic content is compiled from standard jyoti?a references and is
+        the classical planetary yantra. Vedic content is compiled from standard jyotiषa references and is
         marked provisional in <code className="text-neutral-400">src/content/vedic-mapping.ts</code>.
       </footer>
     </main>

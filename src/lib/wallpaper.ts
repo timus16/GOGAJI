@@ -95,6 +95,8 @@ export interface WallpaperOptions {
   sample?: boolean;
   /** Optional regional calculation system (e.g., "tamil", "bengali", "malayalam", "north-indian", "south-indian", "vedic") */
   regionalSystem?: string;
+  size?: { width: number; height: number };
+  motion?: boolean;
 }
 
 /* ------------------------------------------------------------------ motifs */
@@ -896,10 +898,20 @@ const cornerMotifs = preset.cornerMotifs
       .map(([cx, cy]) => `<g transform="translate(${cx} ${cy}) scale(${(w * 0.052).toFixed(1)})" color="${rule}" stroke="${rule}">${motifShape("lotus", (sw * 1.4) / (w * 0.052))}</g>`)
       .join("") : "";
 
+  const motionCss = o.motion ? ` @keyframes nc-motion-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } } @keyframes nc-motion-pulse { 0%,100% { opacity: 0.85; } 50% { opacity: 1; } } @keyframes nc-motion-drift { 0% { transform: translateY(0); } 100% { transform: translateY(-6px); } } .nc-motion-spin { animation: nc-motion-spin 240s linear infinite; transform-origin: center; transform-box: fill-box; } .nc-motion-pulse { animation: nc-motion-pulse 6s ease-in-out infinite; } .nc-motion-drift { animation: nc-motion-drift 18s ease-in-out infinite alternate; } @media (prefers-reduced-motion: reduce) { .nc-motion-spin, .nc-motion-pulse, .nc-motion-drift { animation: none !important; } }` : "";
+  const outW = o.size ? o.size.width : w;
+  const outH = o.size ? o.size.height : h;
+  const viewBox = o.size ? (() => {
+    const a = outW / outH;
+    const vw = a * h >= w ? h * a : w;
+    const vh = a * h >= w ? h : w / a;
+    const n = (x: number) => String(Number(x.toFixed(3)));
+    return `${n((w - vw) / 2)} ${n((h - vh) / 2)} ${n(vw)} ${n(vh)}`;
+  })() : `0 0 ${w} ${h}`;
   const xlinkNs = hasArt ? ` xmlns:xlink="http://www.w3.org/1999/xlink"` : "";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg"${xlinkNs} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="${o.className ?? ""}">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg"${xlinkNs} width="${outW}" height="${outH}" viewBox="${viewBox}" class="${o.className ?? ""}">
   <defs>
-    <style>${o.fontFaceCss ?? ""}</style>
+    <style>${o.fontFaceCss ?? ""}${motionCss}</style>
     <linearGradient id="bg" gradientTransform="rotate(${preset.bg.angle - 90} 0.5 0.5)">
       <stop offset="0%" stop-color="${preset.bg.from}"/>
       <stop offset="45%" stop-color="${preset.bg.via}"/>
@@ -943,14 +955,14 @@ const cornerMotifs = preset.cornerMotifs
   </defs>
   ${art}${artScrim}${hasArt ? "" : `<rect width="${w}" height="${h}" fill="url(#bg)"/>`}
   <rect width="${w}" height="${h}" fill="url(#aurora)"/>
-  <rect width="${w}" height="${h}" fill="url(#glow)"/>
-  ${stars}
+  <rect width="${w}" height="${h}" fill="url(#glow)"${o.motion ? ` class="nc-motion-pulse"` : ""}/>
+  ${o.motion ? `<g class="nc-motion-drift">${stars}</g>` : stars}
   ${texture}
   ${card}
   ${frame}
   ${filig}
   ${cornerMotifs}
-  ${rings}
+  ${o.motion ? `<g class="nc-motion-spin">${rings}</g>` : rings}
   ${preset.bhupura ? bhupura(mx, my, R * 1.02, sw, soft) : ""}
   ${petalBand}
   ${petalBand1b}

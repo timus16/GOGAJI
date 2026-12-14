@@ -1,6 +1,7 @@
 ﻿import { Link, useLocation } from '@tanstack/react-router';
 import { cx } from '~/lib/ui';
 import { ClientOnly } from '~/components/ui/ClientOnly';
+import { MotionToggle } from '~/components/MotionPreference';
 
 export function LogoMark({ className = '', size = 36 }: { className?: string; size?: number }) {
   return (
@@ -28,6 +29,7 @@ const NAV_LINKS = [
   { to: '/', label: 'Canvas' },
   { to: '/chart', label: 'Chart' },
   { to: '/canvas', label: 'Wheel' },
+  { to: "/child-wallpaper", label: "Child Wallpaper" },
   { to: '/dasha', label: 'Daśā' },
   { to: '/rashifal', label: 'Rashifal' },
   { to: '/sky', label: 'Sky' },
@@ -52,11 +54,12 @@ export function Nav() {
               key={link.to}
               to={link.to}
               className={cx(
-                'mono px-3 py-1.5 text-[10px] uppercase tracking-widest rounded-lg transition-all',
+                'mono nc-nav-link px-3 py-1.5 text-[10px] uppercase tracking-widest rounded-lg transition-colors',
                 location.pathname === link.to
                   ? 'bg-gold/15 text-gold'
                   : 'text-mute hover:text-bone hover:bg-gold/5'
               )}
+              aria-current={location.pathname === link.to ? 'page' : undefined}
             >
               {link.label}
             </Link>
@@ -66,7 +69,7 @@ export function Nav() {
         <div className="flex items-center gap-2 shrink-0">
           <Link
             to="/chart"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-1.5 font-serif text-sm tracking-wide text-void shadow-lg hover:from-gold-light hover:to-gold transition-all"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-1.5 font-serif text-sm tracking-wide text-void shadow-lg hover:from-gold-light hover:to-gold transition-colors"
           >
             Create Chart
           </Link>
@@ -77,6 +80,7 @@ export function Nav() {
 }
 
 export function Footer() {
+  const location = useLocation();
   return (
     <footer className="relative z-10 border-t border-gold/10 bg-void/50 backdrop-blur" role="contentinfo">
       <div className="mx-auto max-w-6xl px-4 md:px-8 py-8">
@@ -97,7 +101,8 @@ export function Footer() {
                 <li key={link.to}>
                   <Link
                     to={link.to}
-                    className="mono text-[10px] uppercase tracking-widest text-mute hover:text-gold transition-colors"
+                    className="mono nc-nav-link text-[10px] uppercase tracking-widest text-mute hover:text-gold transition-colors"
+                    aria-current={location.pathname === link.to ? 'page' : undefined}
                   >
                     {link.label}
                   </Link>
@@ -141,11 +146,14 @@ export function Footer() {
               </svg>
             </a>
           </div>
-          <p className="mono text-[10px] uppercase tracking-widest text-mute/60">
-            <ClientOnly fallback={<>\u00a9 2026 Nakshatra Canvas</>}>
-              {() => <>\u00a9 {new Date().getFullYear()} Nakshatra Canvas</>}
-            </ClientOnly>
-          </p>
+          <div className="flex items-center gap-3">
+            <p className="mono text-[10px] uppercase tracking-widest text-mute/60">
+              <ClientOnly fallback={<>© 2026 Nakshatra Canvas</>}>
+                {() => <>© {new Date().getFullYear()} Nakshatra Canvas</>}
+              </ClientOnly>
+            </p>
+            <MotionToggle />
+          </div>
         </div>
       </div>
     </footer>

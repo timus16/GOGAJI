@@ -242,7 +242,7 @@ function CanvasPage() {
         <div className="mx-auto max-w-3xl px-4 py-16 text-center">
           <h1 className="display text-3xl font-semibold text-bone">No chart data</h1>
           <p className="mt-4 text-mute">Create a chart first to view the canvas.</p>
-          <Link to="/chart" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-6 py-3 font-serif text-base tracking-wide text-void">
+          <Link to="/chart" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-6 py-3 font-serif text-base tracking-wide text-void nc-press">
             Create Chart
           </Link>
         </div>
@@ -296,7 +296,7 @@ function CanvasPage() {
     <>
       <Starfield density={0.5} className="fixed inset-0 -z-10" aria-hidden="true" />
 
-      <div className="mx-auto max-w-7xl px-4 md:px-8 pb-16">
+      <div className="mx-auto max-w-7xl px-4 md:px-8 pb-16 nc-reveal" data-in="">
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="display text-2xl md:text-3xl font-semibold text-bone">
@@ -311,7 +311,7 @@ function CanvasPage() {
               type="button"
               onClick={downloadChartPng}
               disabled={exportState === 'working'}
-              className="rounded-xl border border-gold/30 bg-void/60 px-4 py-2 font-serif text-sm tracking-wide text-bone hover:border-gold hover:bg-gold/10 disabled:opacity-60"
+              className="rounded-xl border border-gold/30 bg-void/60 px-4 py-2 font-serif text-sm tracking-wide text-bone hover:border-gold hover:bg-gold/10 disabled:opacity-60 nc-press"
             >
               {exportState === 'working' ? 'Rendering' : 'Download PNG'}
             </button>
@@ -320,7 +320,7 @@ function CanvasPage() {
             <button
               type="button"
               onClick={() => setShowGenerate(true)}
-              className="rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2 font-serif text-sm tracking-wide text-void hover:from-gold-light hover:to-gold shadow-lg"
+              className="rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2 font-serif text-sm tracking-wide text-void hover:from-gold-light hover:to-gold shadow-lg nc-press"
             >
               Generate Wallpaper
             </button>

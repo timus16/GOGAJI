@@ -359,7 +359,7 @@ export default function ZodiacWheel({
           {RASHIS[chart.lagna.signIndex].name}
         </text>
         <text x={C} y={C - 8} textAnchor="middle" fill="#8a8f9c" fontSize={compact ? 11 : 13} fontFamily="IBM Plex Mono, monospace">
-          {Math.floor(chart.lagna.degreeInSign)}{'\u00B0'}{String(Math.floor((chart.lagna.degreeInSign % 1) * 60)).padStart(2, '0')}{'\u2032'} \u00b7 {NAKSHATRAS[chart.lagna.nakshatraIndex].name}
+          {Math.floor(chart.lagna.degreeInSign)}{'\u00B0'}{String(Math.floor((chart.lagna.degreeInSign % 1) * 60)).padStart(2, '0')}{'\u2032'} · {NAKSHATRAS[chart.lagna.nakshatraIndex].name}
         </text>
         <line x1={C - 60} y1={C + 8} x2={C + 60} y2={C + 8} stroke="#e8b566" strokeOpacity="0.35" strokeWidth="0.7" />
 
@@ -370,7 +370,7 @@ export default function ZodiacWheel({
           {NAKSHATRAS[moon.nakshatraIndex].name}
         </text>
         <text x={C} y={C + 80} textAnchor="middle" fill="#e8b566" fontSize={compact ? 11 : 13} fontFamily="IBM Plex Mono, monospace">
-          PADA {moon.pada} \u00b7 {NAKSHATRAS[moon.nakshatraIndex].lord.toUpperCase()}
+          PADA {moon.pada} · {NAKSHATRAS[moon.nakshatraIndex].lord.toUpperCase()}
         </text>
       </svg>
 

@@ -6,7 +6,7 @@
  * planetary yantra is a genuine magic square, and that the transcriber of this
  * file did not fumble an array.
  */
-import { computeChartSync, dms, formatOffset, rashiOf, type BirthInput, calculateDasha, type DashaSystem } from "../src/lib/astro";
+import { computeChartSync, computePanchang, dms, formatOffset, rashiOf, type BirthInput, calculateDasha, type DashaSystem, type Panchang } from "../src/lib/astro";
 import { GRAHAS, NAKSHATRAS } from "../src/content/vedic-mapping";
 import { REGIONAL_SYSTEMS, type RegionalSystem, computeRegionalChart } from "../src/lib/regional-calculations";
 
@@ -121,3 +121,80 @@ for (const { input, systems } of REGIONAL_CASES) {
 
 console.log("=".repeat(78));
 console.log("REGIONAL VALIDATION COMPLETE");
+
+console.log("\n\n");
+console.log("=".repeat(78));
+console.log("PANCHANGA ANCHOR VALIDATION (traditional values)");
+console.log("=".repeat(78));
+
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+const TRADITIONAL_MONTHS = ["Chaitra", "Vaiśākha", "Jyeṣṭha", "Āṣāḍha", "Śrāvaṇa", "Bhādrapada", "Āśvina", "Kārttika", "Mārgaśīrṣa", "Pauṣa", "Māgha", "Phālguna"];
+
+let anchorsOk = true;
+const anchor = (id: string, actual: string, ok: boolean, expected: string) => {
+  anchorsOk = anchorsOk && ok;
+  console.log("ANCHOR " + id + ": " + actual + " expected[" + expected + "] -> " + (ok ? "PASS" : "FAIL"));
+};
+
+const chartA = computeChartSync(CASES[0]);
+const panA = computePanchang(chartA.utc, chartA.offsetMinutes);
+const chartB = computeChartSync({ name: "Anchor B (Gudi Padwa)", date: "2024-04-09", time: "12:00", place: "New Delhi, India", latitude: 28.6139, longitude: 77.2090, timezone: "Asia/Kolkata" });
+const panB = computePanchang(chartB.utc, chartB.offsetMinutes);
+
+const monthIndexDifference = (p: Panchang) =>
+  (p.lunarMonth.purnimantaIndex - p.lunarMonth.amantaIndex + 12) % 12;
+
+const summary = (p: Panchang) => {
+  const difference = monthIndexDifference(p);
+  return "amanta=" + p.lunarMonth.amantaName + "[" + p.lunarMonth.amantaIndex + "] purnimanta=" + p.lunarMonth.purnimantaName + "[" + p.lunarMonth.purnimantaIndex + "] paksha=" + p.paksha + " monthIndexDifference=" + (difference === 0 ? "0" : "+" + difference);
+};
+
+const aOk = fold(panA.lunarMonth.amantaName).includes("sravana")
+  && fold(panA.lunarMonth.purnimantaName) === fold("Bhādrapada")
+  && fold(panA.paksha) === fold("Kṛṣṇa")
+  && fold(chartA.moonNakshatra.name) === fold("Dhaniṣṭhā");
+anchor("A 1992-08-14", summary(panA) + " nakshatra=" + chartA.moonNakshatra.name + " p" + chartA.moonPada, aOk, "amanta contains Sravana, purnimanta = Bhādrapada, paksha = Kṛṣṇa, nakshatra = Dhaniṣṭhā");
+
+const bOk = fold(panB.lunarMonth.amantaName).includes("chaitra")
+  && fold(panB.lunarMonth.purnimantaName) === fold("Chaitra")
+  && fold(panB.paksha) === fold("Śukla");
+anchor("B 2024-04-09", summary(panB) + " nakshatra=" + chartB.moonNakshatra.name + " p" + chartB.moonPada, bOk, "amanta contains Chaitra, purnimanta = Chaitra, paksha = Śukla");
+
+const relation = (p: Panchang) => {
+  const difference = monthIndexDifference(p);
+  const isKrishna = fold(p.paksha) === fold("Kṛṣṇa");
+  const isShukla = fold(p.paksha) === fold("Śukla");
+  const expectedDifference = isKrishna ? 1 : isShukla ? 0 : -1;
+  const expectedName = isKrishna
+    ? TRADITIONAL_MONTHS[(p.lunarMonth.amantaIndex + 1) % 12]
+    : p.lunarMonth.amantaName;
+  const ok = (isKrishna || isShukla)
+    && difference === expectedDifference
+    && fold(p.lunarMonth.purnimantaName) === fold(expectedName);
+  const rule = isKrishna
+    ? "Krishna paksha: purnimanta name = next amanta month"
+    : isShukla
+      ? "Shukla paksha: purnimanta name = amanta name"
+      : "unknown paksha";
+  return {
+    ok,
+    expected: rule + "; expected purnimanta=" + expectedName + ", expected month index difference=" + (expectedDifference < 0 ? "n/a" : "+" + expectedDifference),
+  };
+};
+
+const relA = relation(panA);
+anchor("C 1992-08-14", summary(panA), relA.ok, relA.expected);
+const relB = relation(panB);
+anchor("C 2024-04-09", summary(panB), relB.ok, relB.expected);
+
+const chartC = computeChartSync({ name: "Anchor C (second Krishna month)", date: "1992-09-15", time: "12:00", place: "New Delhi, India", latitude: 28.6139, longitude: 77.2090, timezone: "Asia/Kolkata" });
+const panC = computePanchang(chartC.utc, chartC.offsetMinutes);
+const relC = relation(panC);
+anchor("C 1992-09-15", summary(panC), relC.ok, relC.expected);
+
+const dOk = fold(chartA.moonNakshatra.name) === fold("Dhaniṣṭhā") && chartA.moonPada === 4;
+anchor("D 1992-08-14", "nakshatra=" + chartA.moonNakshatra.name + " p" + chartA.moonPada + " utc=" + chartA.utc.toISOString(), dOk, "reference nakshatra = Dhaniṣṭhā pada 4");
+
+console.log(anchorsOk ? "ALL PANCHANGA ANCHORS VERIFIED" : "*** ANCHOR DEFECT ***");
+if (!anchorsOk) process.exitCode = 1;

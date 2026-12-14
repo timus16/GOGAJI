@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { useMotionPreference } from '~/components/MotionPreference';
 
 /* ---------- className utility ---------- */
 export function cx(...parts: (string | false | null | undefined)[]): string {
@@ -18,13 +20,27 @@ export function Reveal({
   y?: number;
   className?: string;
 }) {
+  const { paused } = useMotionPreference();
+  const [prefersReduced, setPrefersReduced] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setPrefersReduced(query.matches);
+    const onChange = (event: MediaQueryListEvent) => setPrefersReduced(event.matches);
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  const still = paused || prefersReduced;
+
   return (
     <motion.div
       className={className}
-      initial={{ opacity: 0, y }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-70px' }}
-      transition={{ duration: 0.85, delay, ease: [0.16, 1, 0.3, 1] }}
+      initial={still ? false : { opacity: 0, y }}
+      whileInView={still ? undefined : { opacity: 1, y: 0 }}
+      viewport={still ? undefined : { once: true, margin: '-70px' }}
+      transition={still ? undefined : { duration: 0.85, delay, ease: [0.16, 1, 0.3, 1] }}
     >
       {children}
     </motion.div>

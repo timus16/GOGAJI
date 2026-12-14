@@ -206,7 +206,7 @@ export default function HeroNicheA() {
 
             <p className="hero-subtitle text-base sm:text-lg text-parchment-dim leading-relaxed max-w-xl">
               A personalized Vedic wallpaper that honors your child's birth star,
-              planetary yantra, and naming syllable \u2014 designed to hang in their
+              planetary yantra, and naming syllable — designed to hang in their
               room as a daily reminder of their unique path.
             </p>
 
@@ -326,7 +326,7 @@ export default function HeroNicheA() {
               )}
               
               <p className="text-xs text-parchment-dim text-center">
-                The chart and artwork are drawn from exact birth details. Free \u00b7 Takes 2 minutes \u00b7 All fields required
+                The chart and artwork are drawn from exact birth details. Free · Takes 2 minutes · All fields required
               </p>
             </form>
           </div>
@@ -338,7 +338,7 @@ export default function HeroNicheA() {
               <div className="flex items-center gap-2 text-sm">
                 <div className="w-2 h-2 rounded-full bg-saffron animate-pulse" />
                 <span className="font-semibold text-parchment">Live Preview</span>
-                <span className="text-parchment-dim">\u00b7</span>
+                <span className="text-parchment-dim">·</span>
                 <span className="text-saffron font-medium">Real-time</span>
               </div>
             </div>
@@ -388,12 +388,12 @@ export default function HeroNicheA() {
                         <div className="text-5xl font-serif font-bold mb-1 text-gradient-saffron">
                           {chartData?.nakshatra || "Rohini"}
                         </div>
-                        <div className="text-xl text-parchment-dim">{chartData?.nakshatraDevanagari || "रोहिणी"} \u00b7 {chartData?.rulingPlanet || "Moon"}</div>
+                        <div className="text-xl text-parchment-dim">{chartData?.nakshatraDevanagari || "रोहिणी"} · {chartData?.rulingPlanet || "Moon"}</div>
                       </div>
                       <div className="text-center space-y-2">
                         <div className="text-xs uppercase tracking-widest text-saffron">Naming Syllable</div>
                         <div className="text-4xl font-serif text-gradient-vermilion">
-                          {chartData?.namingSyllableDevanagari || "वा"} \u00b7 {chartData?.namingSyllable || "Va"}
+                          {chartData?.namingSyllableDevanagari || "वा"} · {chartData?.namingSyllable || "Va"}
                         </div>
                       </div>
                       <div className="text-center text-xs text-parchment-dim">
@@ -413,7 +413,7 @@ export default function HeroNicheA() {
                       </div>
                       <div>
                         <p className="font-heading text-lg text-parchment">Generating your preview...</p>
-                        <p className="text-sm text-parchment-dim mt-1">Computing birth chart \u00b7 Drawing mandala</p>
+                        <p className="text-sm text-parchment-dim mt-1">Computing birth chart · Drawing mandala</p>
                       </div>
                     </div>
                   </div>

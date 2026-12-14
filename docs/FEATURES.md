@@ -12,6 +12,7 @@ Production: https://nakshatra-canvas.timus1666.workers.dev
 | `/` | Home / Generator | Landing page with the birth-input form, the wallpaper preview and the optional AI step | DONE |
 | `/chart` | Create Your Chart | The same generator on its own route, used as the entry point from every "Create Chart" link | DONE |
 | `/canvas` | Chart and Wheel | Rāśi chart, zodiac wheel, house and planet detail, PNG export | DONE (see *Still in progress*) |
+| `/child-wallpaper` | Child Wallpaper | A child-specific kundli studio with deterministic SVG, focus-area motifs and PNG/SVG downloads | DONE |
 | `/dasha` | Daśā | Six daśā systems, current periods, upcoming transitions, AI reading | DONE |
 | `/rashifal` | Rashifal | Month navigation, pañchāṅga, transits per rāśi, sign detail, AI reading | DONE |
 | `/sky` | Sky | Date scrubber, live transit map, retrograde markers, transit detail, AI reading | DONE |
@@ -38,6 +39,39 @@ Production: https://nakshatra-canvas.timus1666.workers.dev
   fails, the deterministic wallpaper stays on screen and the reason is shown in a calm amber banner.
 - BYOK keys can be entered in the form. They are stored in the browser only and are sent with the request.
 
+## Child Wallpaper studio (`/child-wallpaper`)
+
+- A browser-only studio for a child's own kundli wallpaper. It computes the chart with the deterministic engine and
+  draws the `temple-gold` SVG immediately; it does not require an account or an AI provider.
+- The form accepts the child's name, birth date, time, place and optional coordinates, and shows lagna, Moon
+  nakshatra and pada, Sun rāśi and every planetary placement.
+- Formats are Phone, Android, Desktop and Square. The page exports PNG, SVG and a phone lock-screen PNG with the
+  fonts embedded.
+- The optional focus areas are education, health, family, spiritual and protection. Each selected area adds its
+  mantra and focus motif. A local Play / Pause motion control is included.
+
+## Premium wallpaper tiers
+
+- **Standard - Rs 99.** The chart-accurate deterministic wallpaper with the selected preset and focus areas.
+- **Premium Yantra - Rs 199.** The selected focus area selects a yantra from the content tables. The Moon nakshatra's
+  lord is located in that yantra and its cell is highlighted; a deterministic deity medallion is drawn as iconography
+  only, with the associated mantra in Devanagari and Roman script.
+- Both prices come from `src/server/price-table.server.ts` and are authoritative on the server. The browser cannot
+  choose or change the amount.
+- The product is described as a **symbolic diagram, no reading or remedy claims**. It does not turn the yantra into a
+  prediction or prescribe a remedy.
+
+Guest checkout is supported: an anonymous purchase request receives a signed guest session, while the wallpaper stays
+`pending_payment` until Razorpay verification settles it to `paid`.
+
+## Motion and accessibility
+
+- The root app provides one motion preference. When no saved choice exists, `prefers-reduced-motion: reduce` defaults
+  to paused; a footer Play / Pause control stores the manual choice in `localStorage` and updates the document's motion
+  state.
+- Reduced-motion CSS and the paused state disable decorative loops, pulses, drifts and reveal transitions. Static PNG
+  exports are always rendered without motion.
+
 ## Chart and Wheel (`/canvas`)
 
 - Two views: the zodiac wheel and the north / south rāśi chart.
@@ -50,7 +84,7 @@ Production: https://nakshatra-canvas.timus1666.workers.dev
 - **PNG export**: the chart is rasterised to a 2400 x 2400 PNG in the browser, with the Devanagari and display
   fonts embedded as data URIs, so the exported file never shows tofu glyphs.
 - Cross-links to the Nakshatra Atlas and the Match page. The planet panel's "Open in Nakshatra Atlas" link carries
-  a `?nak=` parameter, but the atlas does not read that parameter yet, so the nakṣatra is not preselected.
+  a `?nak=` parameter, and the atlas reads it to preselect the nakṣatra.
 
 ## Daśā (`/dasha`)
 
@@ -104,8 +138,8 @@ Production: https://nakshatra-canvas.timus1666.workers.dev
   response body.
 - The quota is shown for the current day: how many generations are used out of the allowance.
 - Premium can be activated with the activation code. Premium unlocks BYOK.
-- Sign in, sign up and Premium activation report their result through the toast API, but the toast container is not
-  mounted anywhere in the app tree, so that feedback never reaches the screen.
+- Sign in, sign up and Premium activation report their result through the toast API. `ToastContainer` is mounted
+  in the root route, so that feedback reaches the screen.
 
 ## AI interpretation scopes
 

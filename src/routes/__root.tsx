@@ -5,8 +5,10 @@ import {
   HeadContent,
 } from '@tanstack/react-router';
 import appCss from '~/styles/app.css?url';
+import '~/styles/motion.css';
 import { Nav, Footer } from '~/components/Chrome';
 import { ChartProvider } from '~/components/ChartProvider';
+import { MotionProvider } from '~/components/MotionPreference';
 import { ToastContainer } from '~/components/ui/Toast';
 
 const RootRoute = createRootRoute({
@@ -38,22 +40,24 @@ const RootRoute = createRootRoute({
         <HeadContent />
       </head>
       <body className="grain vignette min-h-screen bg-void text-bone font-body antialiased">
-        <ChartProvider>
-          <div className="letterbox letterbox-top" aria-hidden="true" />
-          <div className="letterbox letterbox-bottom" aria-hidden="true" />
+        <MotionProvider>
+          <ChartProvider>
+            <div className="letterbox letterbox-top" aria-hidden="true" />
+            <div className="letterbox letterbox-bottom" aria-hidden="true" />
 
-          <Nav />
+            <Nav />
 
-          <main id="main-content" className="relative z-10 pt-16 pb-24 md:pt-20 md:pb-32">
-            <Outlet />
-          </main>
+            <main id="main-content" className="relative z-10 pt-16 pb-24 md:pt-20 md:pb-32">
+              <Outlet />
+            </main>
 
-          <Footer />
+            <Footer />
 
-          <Scripts />
+            <Scripts />
 
-          <ToastContainer />
-        </ChartProvider>
+            <ToastContainer />
+          </ChartProvider>
+        </MotionProvider>
       </body>
     </html>
   ),

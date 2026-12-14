@@ -4,10 +4,27 @@ import crypto from "crypto";
 import { currentUserId, setSessionCookie } from "~/server/session-helpers";
 import { signSession } from "~/server/auth";
 import { settleWallpaperPayment } from "~/server/db";
-import { WALLPAPER_PRICE } from "~/server/price-table.server";
+import {
+  formatWallpaperPrice,
+  isKnownSku,
+  wallpaperPriceForSku,
+  type WallpaperSku,
+} from "~/server/price-table.server";
+import { getKey } from "~/lib/env";
+import { syncedEnv } from "~/server/env-sync";
+import { checkRateLimit } from "~/server/rate-limit.server";
 
-const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID?.trim();
-const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET?.trim();
+function razorpayCredentials(): { keyId: string; keySecret: string } | null {
+  const env = syncedEnv();
+  const keyId = getKey("RAZORPAY_KEY_ID", undefined, env);
+  const keySecret = getKey("RAZORPAY_KEY_SECRET", undefined, env);
+  if (!keyId || !keySecret) return null;
+  return { keyId, keySecret };
+}
+
+function getRazorpayInstance(keyId: string, keySecret: string): Razorpay {
+  return new Razorpay({ key_id: keyId, key_secret: keySecret });
+}
 
 interface VerifyRequest {
   razorpay_order_id: string;
@@ -30,14 +47,6 @@ interface FetchedPayment {
   amount: number | string;
   currency: string;
   status: string;
-}
-
-function getRazorpayInstance(): Razorpay | null {
-  if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) return null;
-  return new Razorpay({
-    key_id: RAZORPAY_KEY_ID,
-    key_secret: RAZORPAY_KEY_SECRET,
-  });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -82,10 +91,11 @@ function jsonResponse(payload: Record<string, unknown>, status: number): Respons
   });
 }
 
-function matchesPrice(amount: number | string, currency: string): boolean {
+function matchesPrice(amount: number | string, currency: string, sku: WallpaperSku): boolean {
+  const price = wallpaperPriceForSku(sku);
   return (
-    Number(amount) === WALLPAPER_PRICE.amount &&
-    String(currency).toUpperCase() === WALLPAPER_PRICE.currency
+    Number(amount) === price.amount &&
+    String(currency).toUpperCase() === price.currency
   );
 }
 
@@ -95,24 +105,38 @@ function readNote(notes: Record<string, unknown> | undefined, key: string): stri
   return typeof value === "string" ? value.trim() : "";
 }
 
+function readSku(notes: Record<string, unknown> | undefined): WallpaperSku {
+  const value = readNote(notes, "sku");
+  return isKnownSku(value) ? value : "standard";
+}
+
 export const Route = createFileRoute("/api/payment/verify")({
   server: {
     handlers: {
       POST: async ({ request }) => {
         try {
-          if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+          const limited = checkRateLimit(request, {
+            limit: 30,
+            windowMs: 10 * 60_000,
+            scope: "payment:verify",
+            allowMissingIp: true,
+            message: "Too many payment verification requests. Please try again later.",
+          });
+          if (limited) {
+            return jsonResponse(
+              { success: false, error: limited, code: "RATE_LIMITED" },
+              429
+            );
+          }
+
+          const credentials = razorpayCredentials();
+          if (!credentials) {
             return jsonResponse(
               { success: false, error: "Payment verification unavailable" },
               503
             );
           }
-          const razorpay = getRazorpayInstance();
-          if (!razorpay) {
-            return jsonResponse(
-              { success: false, error: "Payment verification unavailable" },
-              503
-            );
-          }
+          const razorpay = getRazorpayInstance(credentials.keyId, credentials.keySecret);
 
           let raw: unknown;
           try {
@@ -136,7 +160,7 @@ export const Route = createFileRoute("/api/payment/verify")({
             body.razorpay_order_id,
             body.razorpay_payment_id,
             body.razorpay_signature,
-            RAZORPAY_KEY_SECRET
+            credentials.keySecret
           );
 
           if (!isValid) {
@@ -174,7 +198,9 @@ export const Route = createFileRoute("/api/payment/verify")({
             return jsonResponse({ success: false, error: "Payment not completed" }, 400);
           }
 
-          if (!matchesPrice(order.amount, order.currency)) {
+          const sku = readSku(order.notes);
+
+          if (!matchesPrice(order.amount, order.currency, sku)) {
             return jsonResponse({ success: false, error: "Payment amount mismatch" }, 400);
           }
 
@@ -185,7 +211,7 @@ export const Route = createFileRoute("/api/payment/verify")({
             );
           }
 
-          if (!matchesPrice(payment.amount, payment.currency)) {
+          if (!matchesPrice(payment.amount, payment.currency, sku)) {
             return jsonResponse({ success: false, error: "Payment amount mismatch" }, 400);
           }
 
@@ -209,7 +235,7 @@ export const Route = createFileRoute("/api/payment/verify")({
           }
 
           const orderUserId = readNote(order.notes, "user_id");
-          if (orderUserId && orderUserId !== userId) {
+          if (!orderUserId || orderUserId !== userId) {
             return jsonResponse(
               { success: false, error: "Payment does not belong to this account" },
               400
@@ -222,6 +248,7 @@ export const Route = createFileRoute("/api/payment/verify")({
             razorpayOrderId: body.razorpay_order_id,
             wallpaperId: body.wallpaperToken,
             userId,
+            sku,
             status: "paid",
           });
 
@@ -247,7 +274,12 @@ export const Route = createFileRoute("/api/payment/verify")({
           }
 
           return new Response(
-            JSON.stringify({ success: true, wallpaperUrl: `/wallpaper/${body.wallpaperToken}` }),
+            JSON.stringify({
+              success: true,
+              wallpaperUrl: `/wallpaper/${body.wallpaperToken}`,
+              sku,
+              price: formatWallpaperPrice(sku),
+            }),
             { headers }
           );
         } catch {

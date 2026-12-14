@@ -34,8 +34,9 @@ listed as if it existed.
 | P10 Shared AI Interpretation Service | One Gemini-only interpretation API with deterministic fallback | Backend/AI | DONE | - |
 | P11 Wallpaper Flagship Pipeline | BYOK -> AI art + deterministic SVG, gallery, PNG export | Backend/AI + Frontend | DONE (implemented scope) | Per-profile gallery/history and server-side PNG sizes are open |
 | P12 Account, Quota, Payments | Secure session, enforced quota, payment integrity | Backend/Security | DONE (with caveats) | PBKDF2 -> scrypt, durable rate limiter, credits ledger |
-| P13 Production QA, Perf, A11y | 0 tsc errors, green probe/validator, Playwright against deployed URL | QA | DONE | - (the bundle budget and the CI gates are tracked in Known Risks) |
+| P13 Production QA, Perf, A11y | 0 tsc errors, green probe/validator, Playwright against deployed URL | QA | DONE | - (the bundle budget and the CI gates are tracked in Known Remaining Gaps and Risks) |
 | P14 Docs and Release | Docs match reality, commit + push, key rotation | Release | DONE (owner actions open) | Owner must rotate `GEMINI_API_KEY` + `NVIDIA_API_KEY` and set `RAZORPAY_WEBHOOK_SECRET` |
+| Release d18e4964 | Child studio, premium yantra, motion controls and hardened guest purchases | Product / Docs | SHIPPED | Known gaps below |
 
 ## Phase 0 - Baseline and Deploy Integrity
 
@@ -177,21 +178,17 @@ gestures, haptics and the mobile bottom sheet in the same wave, and the shared s
 
 **Dependencies.** P1 (empty state needs a chart-empty contract); P0 for type-check parity.
 
-**Status.** PARTIAL - every feature route has its own loading, error and degraded state rendered as a calm amber
-banner, but there is still no shared `<EmptyState>` / `<LoadingState>` / `<ErrorState>` component set and the
-mobile viewport renders the existing desktop navigation instead of a dedicated mobile nav.
+**Status.** PARTIAL - `ToastContainer` is mounted in `src/routes/__root.tsx`, and `MotionProvider` now supplies
+one shared motion preference with a manual footer control. Every feature route still has its own loading, error and
+degraded state, and small viewports still hide the desktop navigation instead of receiving a dedicated mobile nav.
 
-**Notes.** Evidence: `src/components/ui/` contains only `ClientOnly.tsx` and `Toast.tsx` - the planned
-`Panel.tsx`, `EmptyState.tsx`, `Loading.tsx`, `ErrorState.tsx`, `Banner.tsx`, `BottomSheet.tsx` and
-`Breadcrumbs.tsx` are **not** in the tree, and neither are the planned `button.tsx`, `checkbox.tsx`, `switch.tsx`
-and `input.tsx` micro-interaction wrappers. The per-feature states live in the routes themselves: the degraded
-and error banners in `src/routes/atlas.tsx`, `src/routes/sky.tsx`, `src/routes/rashifal.tsx`,
-`src/routes/dasha.tsx` and the import-error banner in `src/routes/profiles.tsx`. `src/components/Chrome.tsx`
-renders one nav for every viewport; below the `md` breakpoint the links are hidden rather than replaced by a
-mobile bar, and there are no breadcrumbs on any route. The planned `src/lib/animations/`,
-`src/lib/gestures/`, `src/lib/haptics/`, `src/components/GeneratorForm.tsx`,
-`src/components/DateTimePicker.tsx` and `src/components/PlaceAutocomplete.tsx` are **not** in the tree; the
-global stylesheet is `src/styles/app.css`.
+**Notes.** Evidence: `src/components/ui/Toast.tsx` and `src/routes/__root.tsx` (the toast container is mounted),
+`src/components/MotionPreference.tsx` (reduced-motion default, saved manual choice and Play / Pause control),
+`src/components/Chrome.tsx` (the footer motion toggle), and `src/styles/motion.css` (the paused-motion rules). The
+planned `src/components/ui/Panel.tsx`, `EmptyState.tsx`, `Loading.tsx`, `ErrorState.tsx`, `Banner.tsx`,
+`BottomSheet.tsx`, `Breadcrumbs.tsx`, `src/lib/animations/`, `src/lib/gestures/` and `src/lib/haptics/` are **not**
+in the tree; per-feature states remain local to the routes.
+
 ## Phase 3 - Chart and Wheel
 
 **Goal.** A correct rashi chart and zodiac wheel: divisional charts (D1/D9/D10/D12), bhava overlay, and share as
@@ -557,7 +554,9 @@ Worker never receives secrets, so a "premium" request silently degrades.
 **Status.** DONE for the implemented scope - `/api/generate` gates quota and rate limit before any provider call, the
 deterministic SVG art always renders, the Gemini reading degrades gracefully, BYOK is honoured for Premium
 accounts, the selected focus areas reach both the prompt and the art mood, and the regional pañchāṅga anchors the
-chart. OPEN: a per-profile gallery/history and server-side PNG sizes beyond the client 2400x2400 export.
+chart. Release d18e4964 adds the browser-only Child Wallpaper studio, the two-tier Premium Yantra product and the
+shared reduced-motion / manual-pause controls. OPEN: a per-profile gallery/history and server-side PNG sizes beyond
+the client 2400x2400 export.
 
 **Notes.** Evidence: `src/routes/api/generate.ts` (the rate-limit and quota gates, `parseWallpaperRequest`),
 `src/server/ai.ts` (the Premium-only BYOK check, the parallel reading and image budgets, the deterministic SVG
@@ -565,8 +564,10 @@ fallback), `src/lib/wallpaper.ts` (the SVG composition and the focus-area motifs
 call and the focus-area mood), `src/content/problems.ts` and `src/content/life-areas.ts` (the content tables),
 `src/components/Generator.tsx` (the focus-area checklist and the regional-system selector),
 `src/lib/astrology-pipeline.ts` (`generateInternalReport` anchored on `computeRegionalPanchanga`),
-`src/lib/exporter.ts` and `src/routes/canvas.tsx` (the client 2400x2400 export). The focus-area checklist and the
-preset picker are rendered inline in `src/components/Generator.tsx` rather than in the planned
+`src/lib/exporter.ts` and `src/routes/canvas.tsx` (the client 2400x2400 export). Release evidence also includes
+`src/components/ChildWallpaper.tsx`, `src/routes/child-wallpaper.tsx`, `src/lib/yantra-selection.ts`,
+`src/lib/yantra-art.ts`, `src/content/yantras.ts`, `src/components/MotionPreference.tsx` and
+`src/styles/motion.css`. The focus-area checklist and the preset picker are rendered inline in `src/components/Generator.tsx` rather than in the planned
 `src/components/FocusAreaSelector.tsx`, `src/components/PresetSelector.tsx` and `src/components/GeneratorForm.tsx`.
 The planned
 `src/routes/api/wallpapers.ts`, `src/routes/api/wallpapers/$id.ts`, `src/components/WallpaperGrid.tsx`,
@@ -614,12 +615,13 @@ stored row while `timingSafeEqual` throws on malformed signatures (P1-3).
 **Status.** DONE with caveats - quota is now enforced (`FREE_ANON_LIMIT` 5/day anonymous, `AUTH_DAILY_LIMIT`
 25/day signed-in) on `/api/generate` and `/api/interpret`; the auth endpoints return enumeration-safe generic
 errors with equalised timing (a dummy KDF run when the account is unknown); the premium code is compared in
-constant time; the auth rate-limit scope reads `cf-connecting-ip` first; the session cookie is cleared with
-`Secure`; the price lives in a server-side price table; payment is server-verified and matched to the order owner
-session; the webhook fails closed when no secret is configured; and crediting is idempotent through a unique
-payment-events row. OPEN: PBKDF2 -> scrypt migration, the in-memory rate limiter is per instance behind a load
-balancer, `RAZORPAY_WEBHOOK_SECRET` must be set before webhooks can succeed, and the credits ledger is still
-unused.
+constant time; the session cookie is cleared with `Secure`; prices live in a server-side SKU table; payment is
+server-verified and matched to the order owner session; and crediting is idempotent through a unique payment-events
+row. An anonymous create-order request intentionally receives a guest account and signed session, but its wallpaper
+stays `pending_payment` until a real Razorpay payment passes the signature, provider-state, amount, owner and
+settlement checks. OPEN: PBKDF2 -> scrypt migration, the in-memory rate limiter is per instance behind a load
+balancer, the dedicated `RAZORPAY_WEBHOOK_SECRET` is not provisioned (the route currently falls back to
+`RAZORPAY_KEY_SECRET`), and the credits ledger is still unused.
 
 **Notes.** Evidence: `src/server/quota.server.ts` (`FREE_ANON_LIMIT_DEFAULT = 5`, `AUTH_DAILY_LIMIT_DEFAULT = 25`,
 `enforceQuota`), `src/routes/api/generate.ts` and `src/routes/api/interpret.ts` (the enforced gate, HTTP 429),
@@ -627,11 +629,11 @@ unused.
 constant-time `safeEqual` premium check), `src/server/auth.ts` (PBKDF2-HMAC-SHA-256, 100 000 iterations, the
 versioned hash format), `src/server/rate-limit.server.ts` (`cf-connecting-ip` first, the auth scope keyed by IP
 and by a hashed account identifier), `src/server/session-worker.ts` (`Secure` on the clearing cookie),
-`src/server/price-table.server.ts` (`WALLPAPER_PRICE`, 9900 paise = INR 99),
+`src/server/price-table.server.ts` (`standard` = 9900 paise = INR 99; `yantra` = 19900 paise = INR 199),
 `src/routes/api/payment/create-order.ts` (the pending wallpaper row is written before the order),
 `src/routes/api/payment/verify.ts` (constant-time signature check, amount and currency check, the order-owner
-session match, the renewed `Set-Cookie`), `src/routes/api/payment/webhook.ts` (fail-closed when
-`RAZORPAY_WEBHOOK_SECRET` is absent), `src/server/db.ts` (the unique `payment_events.provider_ref` that makes
+session match, the renewed `Set-Cookie`), `src/routes/api/payment/webhook.ts` (fail-closed when neither `RAZORPAY_WEBHOOK_SECRET`
+nor `RAZORPAY_KEY_SECRET` is available), `src/server/db.ts` (the unique `payment_events.provider_ref` that makes
 crediting idempotent, 5 credits granted at signup). The planned `src/components/CreditWallet.tsx` is **not** in the
 tree. Residual: `deductGenerationCredit` is exported but never called, so the credit balance is granted and never
 spent.
@@ -731,19 +733,18 @@ rewritten against the shipped code.
 
 **Dependencies.** P13 (release only ships what QA signed off).
 
-**Status.** DONE, except for two owner actions - `README.md`, `docs/API.md`, `docs/FEATURES.md`,
-`docs/DEPLOYMENT.md` and `docs/PHASES.md` match the shipped code, the release is committed, pushed, deployed and
-production-verified, and no application change is pending. The owner still has to rotate `GEMINI_API_KEY` and
-`NVIDIA_API_KEY` (both were pasted in plaintext in chat) and set `RAZORPAY_WEBHOOK_SECRET` before webhooks can
-succeed.
+**Status.** DONE, except for owner actions - the documentation now matches release d18e4964, and the release is
+deployed and production-verified. The owner still has to rotate `GEMINI_API_KEY` and `NVIDIA_API_KEY` (both were
+pasted in plaintext in chat) and provision a dedicated `RAZORPAY_WEBHOOK_SECRET`; until then the webhook route uses
+the key secret as its fallback.
 
 **Notes.** Evidence: `README.md`, `docs/API.md`, `docs/FEATURES.md`, `docs/DEPLOYMENT.md`, `docs/PHASES.md`,
-`.github/workflows/deploy.yml`, `src/server/db.ts`, `src/routes/api/auth/quota.ts`. Last pushed commits: `3164724`
-(the security batch - quota enforcement, hardened auth and payments) and `2bbfbfe` (the UI fixes plus these
-docs); no application change is pending. Deployed Worker version: `ffc9f284`. Final build sizes: entry 289.42 kB (gzip
-88.68 kB), CSS 85.86 kB (gzip 15.58 kB), `server.js` 181,351 B, `worker.js` 3.66 MB, with no client chunk over the
-500 kB warning threshold. Residual: the planned health endpoint is **not** in the tree - there is no
-`/api/health`; and secret scanning and a dependency audit are **not** wired into CI.
+`.github/workflows/deploy.yml`, `src/server/db.ts`, `src/routes/api/auth/quota.ts`. Current deployed Worker version:
+`d18e4964-c21c-4837-a6cd-15f89812787a` at
+https://nakshatra-canvas.timus1666.workers.dev. The release adds the Child Wallpaper studio, Premium Yantra and
+motion controls, and hardens the guest purchase path with SKU-aware pricing, request bounds and payment rate limits.
+Residual: the planned health endpoint is **not** in the tree - there is no `/api/health`; and secret scanning and a
+dependency audit are **not** wired into CI.
 
 ## Critical Path
 
@@ -759,27 +760,26 @@ P1 gates every other feature phase: no feature route can be verified until a cha
 the URL. Within each wave the phases are parallel; across waves the dependency is strictly A -> B -> C -> D -> E.
 P0 is not a wave: it runs continuously from the start and is a precondition for verifying any phase.
 
-## Known Risks
+## Known Remaining Gaps and Risks
 
-- Task agents hitting step limits and HTTP 429 during long audit or implementation runs; mitigate by batching reads
-  and keeping each phase scoped to the file list in its Scope section.
-- The NVIDIA API key currently has no image-generation entitlement, so the AI art path degrades to the deterministic
-  SVG wallpaper; the pipeline must stay usable in that state and entitlement must be confirmed before promising AI art.
-- Regional anchors are not yet enforced in `scripts/validate-chart.ts`: 1992-08-14 -> Śrāvaṇa, 2024-04-09 -> Chaitra,
-  and Śukla paksha pūrṇimānta name == amānta name are printed but never asserted, so a month-naming regression passes
-  CI silently.
-- The rate limiter is an in-memory map, so the effective limit is per Worker instance and multiplies behind a load
-  balancer; the generation scope allows 30 requests per 10 minutes per IP and the auth scope 10 per 15 minutes per
-  IP and per account, so burst traffic and Playwright runs against the deployed Worker can trip it and the QA suite
-  must pace requests.
-- Password hashing is still PBKDF2-HMAC-SHA-256 (100 000 iterations, versioned `pbkdf2-sha256$v1$` hashes); the
-  migration to scrypt has not been done.
+- Varga charts (D1 / D9 / D10 / D12) are still absent. They require new divisional maths in `src/lib/astro.ts`, the
+  single source of truth.
+- The drishti table is still private to `src/components/ZodiacWheel.tsx`; it has not moved into the engine or a shared
+  content table.
+- Short, PII-free share tokens are still open. The legacy `?chart=` path still carries chart JSON.
+- There is no per-profile wallpaper gallery or purchase history; a paid wallpaper is reachable only through its own
+  token at `/wallpaper/:token`.
+- Regional validation now asserts the pinned 1992-08-14, 2024-04-09 and 1992-09-15 cases, but additional regional
+  anchors and broader amānta / pūrṇimānta coverage are not yet enforced.
+- Password hashing is still PBKDF2-HMAC-SHA-256 (100,000 iterations); the migration to scrypt has not been done.
+- The rate limiter is an in-memory map. The 10/10-minute create-order, 30/10-minute verify, 60/minute webhook and
+  60/minute wallpaper-token limits are therefore per Worker instance rather than global per IP.
 - The credits ledger is granted but never spent: 5 credits are written to the user row at signup, but
-  `deductGenerationCredit` in `src/server/quota.server.ts` is never called on any request path.
-- Provider keys pasted in plaintext in chat must still be rotated (`GEMINI_API_KEY`, `NVIDIA_API_KEY`); no secret is
-  committed and the tree carries only the documentation pass, but the pasted values stay live until the owner
-  rotates them.
-- The measured production bundles exceed the recorded budgets and the 250 kB comfort budget for the entry chunk
-  (entry 289.42 kB / gzip 88.68 kB against a 230.20 kB / 74.40 kB target, CSS 85.86 kB / gzip 15.58 kB against
-  80.83 kB / 14.98 kB) and the deploy workflow runs none of the type-check, probe or validator gates, so a
-  regression can reach production unblocked.
+  `deductGenerationCredit` is not called on a request path.
+- The client entry chunk is slightly above the recorded comfort budget. The deploy workflow still runs build and deploy
+  without the type-check, probe and validator gates.
+- A dedicated `RAZORPAY_WEBHOOK_SECRET` is still unset. The route currently falls back to `RAZORPAY_KEY_SECRET`.
+- `GEMINI_API_KEY` and `NVIDIA_API_KEY` were pasted in plaintext in chat and must be rotated. No key is committed to
+  the repository, but the pasted values remain live until revocation.
+- The unused D1 database `nakshatra-canvas-db` still has an old schema and no Worker binding. It should be removed or
+  deliberately migrated after its data is checked.

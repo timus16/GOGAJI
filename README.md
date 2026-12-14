@@ -3,8 +3,8 @@
 A Vedic astrology platform that turns a birth chart into a wallpaper. The chart maths is deterministic and runs in
 the browser; the AI layer only adds a reading and an artwork on top and never breaks the page.
 
-**Production:** https://nakshatra-canvas.timus1666.workers.dev - the final build is deployed and production-verified
-on 2026-12-04 (Worker `ffc9f284`, commit `2bbfbfe`).
+**Production:** https://nakshatra-canvas.timus1666.workers.dev - the current build is deployed and production-verified
+(Worker `d18e4964-c21c-4837-a6cd-15f89812787a`).
 
 ## Features
 
@@ -13,6 +13,7 @@ on 2026-12-04 (Worker `ffc9f284`, commit `2bbfbfe`).
 | `/` | Home / Generator | Birth input, on-device chart and wallpaper preview, optional AI reading and artwork | DONE |
 | `/chart` | Create Your Chart | The generator on its own route | DONE |
 | `/canvas` | Chart and Wheel | Rāśi chart, zodiac wheel, clickable houses and planets, 2400 x 2400 PNG export | DONE |
+| `/child-wallpaper` | Child Wallpaper | A child-specific kundli studio with deterministic SVG, focus motifs and PNG/SVG downloads | DONE |
 | `/dasha` | Daśā | Six daśā systems, current periods, upcoming transitions, AI reading | DONE |
 | `/rashifal` | Rashifal | Month navigation, pañchāṅga, transits per rāśi, sign detail, AI reading | DONE |
 | `/sky` | Sky | Date scrubber, transit map with retrograde markers, transit detail, AI reading | DONE |
@@ -25,8 +26,23 @@ on 2026-12-04 (Worker `ffc9f284`, commit `2bbfbfe`).
 The AI interpretation service (`POST /api/interpret`) serves six scopes: `reading`, `dasha`, `rashifal`, `sky`,
 `atlas` and `match`.
 
-Still in progress: divisional charts (D1/D9/D10/D12), short PII-free share tokens, a per-profile gallery, and
-server-side PNG sizes. See `docs/FEATURES.md` for the full list and `docs/PHASES.md` for the phase status.
+Still in progress: divisional charts (D1/D9/D10/D12), short PII-free share tokens, a per-profile gallery,
+server-side PNG sizes and additional regional anchors. See `docs/FEATURES.md` for the full list and
+`docs/PHASES.md` for the phase status.
+
+## Premium tiers
+
+- Standard wallpaper: **Rs 99**.
+- Premium Yantra wallpaper: **Rs 199**, with a focus-area yantra, the nakshatra-lord cell highlighted, a deity
+  medallion used as iconography only and its mantra.
+
+Prices are authoritative in `src/server/price-table.server.ts`; the browser cannot set an amount. The Yantra is a
+symbolic diagram with no reading or remedy claims.
+
+## Motion & accessibility
+
+Reduced-motion preferences are honoured by default, and the footer Play / Pause control stores a manual choice in the
+browser. The paused state disables decorative motion; static PNG exports never animate.
 
 ## Quick start
 
@@ -40,7 +56,7 @@ bun run dev
 # Chart + wallpaper smoke test
 bun run scripts/probe.ts
 
-# Engine + magic-square validator
+# Engine, magic-square, regional and pañchāṅga-anchor validator
 bun run scripts/validate-chart.ts
 ```
 
@@ -50,7 +66,7 @@ If Bun is not installed, run the scripts through it with `npx -y --package bun b
 
 ```
 Browser
-  Generator / Chart / Wheel / Dasa / Rashifal / Sky / Atlas / Match / Profiles / Account
+  Generator / Chart / Wheel / Child Wallpaper / Dasa / Rashifal / Sky / Atlas / Match / Profiles / Account
         |
         v
   Chart context  (src/lib/chart-store.ts -> src/components/ChartProvider.tsx)
@@ -114,7 +130,7 @@ on `/api/generate` and `/api/interpret`.
 | `BAIDU_API_KEY` | Baidu Qianfan key. Not part of the active chain | No |
 | `RAZORPAY_KEY_ID` | Razorpay key id | No |
 | `RAZORPAY_KEY_SECRET` | Razorpay key secret | No |
-| `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook secret. Without it the webhook answers 503 and settles nothing | No |
+| `RAZORPAY_WEBHOOK_SECRET` | Dedicated Razorpay webhook secret. The route falls back to `RAZORPAY_KEY_SECRET` when it is unset | No |
 
 ### Configuration
 
@@ -159,7 +175,7 @@ bunx tsc --noEmit
 # Chart + wallpaper smoke test
 bun run scripts/probe.ts
 
-# Engine + magic-square validator
+# Engine, magic-square, regional and pañchāṅga-anchor validator
 bun run scripts/validate-chart.ts
 
 # End-to-end browser tests against production
@@ -189,18 +205,20 @@ See `docs/DEPLOYMENT.md` for the bindings, secrets, verification and rollback pr
 
 ```
 src/
-  components/          ChartProvider, Generator, GenerateWallpaper, ZodiacWheel, RashiChart,
-                       Starfield, AiReading, AccountPanel, Chrome, ui/ (ClientOnly, Toast)
-  content/             vedic-mapping.ts, nakshatras.ts, problems.ts, life-areas.ts, regional.ts
+  components/          ChartProvider, Generator, GenerateWallpaper, ChildWallpaper, MotionPreference,
+                       ZodiacWheel, RashiChart, Starfield, AiReading, AccountPanel, Chrome,
+                       ui/ (ClientOnly, Toast)
+  content/             vedic-mapping.ts, nakshatras.ts, problems.ts, life-areas.ts, regional.ts,
+                       yantras.ts
   hooks/               React hooks
   lib/                 astro.ts (the only engine), chart-store.ts, exporter.ts, wallpaper.ts,
                        gemini.ts, nvidia.ts, env.ts, astrology-pipeline.ts,
-                       regional-calculations.ts, ui.tsx
-  routes/              index, chart, canvas, dasha, rashifal, sky, atlas, match, profiles,
-                       account, wallpaper/$token, api/*
+                       regional-calculations.ts, yantra-selection.ts, yantra-art.ts, ui.tsx
+  routes/              index, chart, canvas, child-wallpaper, dasha, rashifal, sky, atlas,
+                       match, profiles, account, wallpaper/$token, api/*
   server/              ai.ts, interpret.ts, auth*.ts, session-*.ts, quota.server.ts,
                        rate-limit.server.ts, db.ts, price-table.server.ts, jobs-do.ts
-  styles/app.css       Global stylesheet
+  styles/              app.css, motion.css
 scripts/               build-cloudflare.ts, probe.ts, validate-chart.ts, horizons-compare.ts
 tests/                 Playwright specs
 public/fonts/          The two webfonts embedded in the PNG export

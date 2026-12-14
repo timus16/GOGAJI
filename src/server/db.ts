@@ -19,6 +19,7 @@
  */
 
 import { sql } from "~/db";
+import { isKnownSku } from "./price-table.server";
 
 export type Plan = "free" | "premium";
 
@@ -116,13 +117,30 @@ const D1_SCHEMA_STATEMENTS: string[] = [
   "CREATE INDEX IF NOT EXISTS idx_generations_device_id ON generations(device_id);",
   "CREATE INDEX IF NOT EXISTS idx_generations_ip_hash ON generations(ip_hash);",
   "CREATE INDEX IF NOT EXISTS idx_generations_created_at ON generations(created_at);",
-  "CREATE TABLE IF NOT EXISTS wallpapers (id text PRIMARY KEY, user_id text NOT NULL, device_id text, ip_hash text NOT NULL, preset_id text, nakshatra text, focus_areas text, chart_summary text, conditions text, reading text, wallpaper_prompt text, image_data text, status text NOT NULL DEFAULT 'pending_payment', razorpay_order_id text, razorpay_payment_id text, paid_at text, failed_at text, failure_reason text, created_at text NOT NULL DEFAULT (datetime('now')));",
+  "CREATE TABLE IF NOT EXISTS wallpapers (id text PRIMARY KEY, user_id text NOT NULL, device_id text, ip_hash text NOT NULL, preset_id text, nakshatra text, focus_areas text, chart_summary text, conditions text, reading text, wallpaper_prompt text, image_data text, sku text NOT NULL DEFAULT 'standard', status text NOT NULL DEFAULT 'pending_payment', razorpay_order_id text, razorpay_payment_id text, paid_at text, failed_at text, failure_reason text, created_at text NOT NULL DEFAULT (datetime('now')));",
   "CREATE INDEX IF NOT EXISTS idx_wallpapers_user_id ON wallpapers(user_id);",
   "CREATE INDEX IF NOT EXISTS idx_wallpapers_status ON wallpapers(status);",
   "CREATE INDEX IF NOT EXISTS idx_wallpapers_razorpay_order_id ON wallpapers(razorpay_order_id);",
   "CREATE TABLE IF NOT EXISTS payment_events (id text PRIMARY KEY, provider_ref text NOT NULL UNIQUE, razorpay_payment_id text, razorpay_order_id text, wallpaper_id text NOT NULL, user_id text NOT NULL, status text NOT NULL, created_at text NOT NULL DEFAULT (datetime('now')));",
   "CREATE INDEX IF NOT EXISTS idx_payment_events_wallpaper_id ON payment_events(wallpaper_id);",
 ];
+
+async function ensureD1WallpaperSkuColumn(runner: D1Runner): Promise<void> {
+  let hasSku = false;
+  try {
+    const columns = await runner.query("PRAGMA table_info(wallpapers)");
+    hasSku = columns.some((row) => String(row.name) === "sku");
+  } catch {
+    hasSku = false;
+  }
+  if (hasSku) return;
+  try {
+    await runner.exec("ALTER TABLE wallpapers ADD COLUMN sku text NOT NULL DEFAULT 'standard'");
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (!/duplicate column name/i.test(message)) throw err;
+  }
+}
 
 let d1SchemaPromise: Promise<void> | null = null;
 
@@ -134,6 +152,7 @@ function ensureD1Schema(): Promise<void> {
       for (const statement of D1_SCHEMA_STATEMENTS) {
         await runner.exec(statement);
       }
+      await ensureD1WallpaperSkuColumn(runner);
     })().catch((err) => {
       d1SchemaPromise = null;
       throw err;
@@ -200,6 +219,7 @@ const SCHEMA_STATEMENTS: string[] = [
      reading text,
      wallpaper_prompt text,
      image_data text,
+     sku text NOT NULL DEFAULT 'standard',
      status text NOT NULL DEFAULT 'pending_payment',
      razorpay_order_id text,
      razorpay_payment_id text,
@@ -208,6 +228,7 @@ const SCHEMA_STATEMENTS: string[] = [
      failure_reason text,
      created_at timestamptz NOT NULL DEFAULT now()
    )`,
+  `ALTER TABLE wallpapers ADD COLUMN IF NOT EXISTS sku text NOT NULL DEFAULT 'standard'`,
   `CREATE INDEX IF NOT EXISTS idx_wallpapers_user_id ON wallpapers(user_id)`,
   `CREATE INDEX IF NOT EXISTS idx_wallpapers_status ON wallpapers(status)`,
   `CREATE INDEX IF NOT EXISTS idx_wallpapers_razorpay_order_id ON wallpapers(razorpay_order_id)`,
@@ -279,6 +300,7 @@ interface MemoryWallpaper {
   reading: string | null;
   wallpaper_prompt: string | null;
   image_data: string | null;
+  sku: string | null;
   status: string;
   razorpay_order_id: string | null;
   razorpay_payment_id: string | null;
@@ -752,6 +774,7 @@ export interface WallpaperInput {
   reading?: string | null;
   wallpaperPrompt?: string | null;
   imageData?: string | null;
+  sku?: string | null;
   status?: string;
 }
 
@@ -769,6 +792,7 @@ export async function insertWallpaper(input: WallpaperInput): Promise<DbResult<{
   const reading = input.reading ?? null;
   const wallpaperPrompt = input.wallpaperPrompt ?? null;
   const imageData = input.imageData ?? null;
+  const sku = isKnownSku(input.sku) ? input.sku : "standard";
   const status = input.status?.trim() || "pending_payment";
   try {
     const driver = activeDriver();
@@ -776,8 +800,8 @@ export async function insertWallpaper(input: WallpaperInput): Promise<DbResult<{
       await ensureD1Schema();
       const runner = await d1Runner();
       await runner.query(
-        "INSERT INTO wallpapers (id, user_id, device_id, ip_hash, preset_id, nakshatra, focus_areas, chart_summary, conditions, reading, wallpaper_prompt, image_data, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [id, userId, deviceId, ipHash, presetId, nakshatra, focusAreas, chartSummary, conditions, reading, wallpaperPrompt, imageData, status],
+        "INSERT INTO wallpapers (id, user_id, device_id, ip_hash, preset_id, nakshatra, focus_areas, chart_summary, conditions, reading, wallpaper_prompt, image_data, sku, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [id, userId, deviceId, ipHash, presetId, nakshatra, focusAreas, chartSummary, conditions, reading, wallpaperPrompt, imageData, sku, status],
       );
       return ok({ id });
     }
@@ -785,8 +809,8 @@ export async function insertWallpaper(input: WallpaperInput): Promise<DbResult<{
       await ensureSchema();
       const runner = await neonRunner();
       await runner.query(
-        "INSERT INTO wallpapers (id, user_id, device_id, ip_hash, preset_id, nakshatra, focus_areas, chart_summary, conditions, reading, wallpaper_prompt, image_data, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
-        [id, userId, deviceId, ipHash, presetId, nakshatra, focusAreas, chartSummary, conditions, reading, wallpaperPrompt, imageData, status],
+        "INSERT INTO wallpapers (id, user_id, device_id, ip_hash, preset_id, nakshatra, focus_areas, chart_summary, conditions, reading, wallpaper_prompt, image_data, sku, status) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
+        [id, userId, deviceId, ipHash, presetId, nakshatra, focusAreas, chartSummary, conditions, reading, wallpaperPrompt, imageData, sku, status],
       );
       return ok({ id });
     }
@@ -803,6 +827,7 @@ export async function insertWallpaper(input: WallpaperInput): Promise<DbResult<{
       reading,
       wallpaper_prompt: wallpaperPrompt,
       image_data: imageData,
+      sku,
       status,
       razorpay_order_id: null,
       razorpay_payment_id: null,
@@ -817,6 +842,92 @@ export async function insertWallpaper(input: WallpaperInput): Promise<DbResult<{
   }
 }
 
+export async function getWallpaperForOwner(
+  id: string,
+  userId: string,
+): Promise<
+  | {
+      id: string;
+      wallpaper_prompt: string | null;
+      image_data: string | null;
+      status: string;
+      preset_id: string | null;
+      focus_areas: string | null;
+      chart_summary: string | null;
+      conditions: string | null;
+      reading: string | null;
+      created_at: string | number | null;
+      sku: string | null;
+    }
+  | null
+> {
+  const wallpaperId = id.trim();
+  const ownerId = userId.trim();
+  if (!wallpaperId || !ownerId) return null;
+
+  const nullableString = (value: unknown): string | null =>
+    value === null || value === undefined ? null : String(value);
+  const toWallpaper = (row: {
+    id?: unknown;
+    wallpaper_prompt?: unknown;
+    image_data?: unknown;
+    status?: unknown;
+    preset_id?: unknown;
+    focus_areas?: unknown;
+    chart_summary?: unknown;
+    conditions?: unknown;
+    reading?: unknown;
+    created_at?: unknown;
+    sku?: unknown;
+  }) => {
+    const createdAt = row.created_at;
+    return {
+      id: String(row.id ?? ""),
+      wallpaper_prompt: nullableString(row.wallpaper_prompt),
+      image_data: nullableString(row.image_data),
+      status: String(row.status ?? ""),
+      preset_id: nullableString(row.preset_id),
+      focus_areas: nullableString(row.focus_areas),
+      chart_summary: nullableString(row.chart_summary),
+      conditions: nullableString(row.conditions),
+      reading: nullableString(row.reading),
+      created_at:
+        typeof createdAt === "number"
+          ? createdAt
+          : typeof createdAt === "string"
+            ? createdAt
+            : createdAt instanceof Date
+              ? createdAt.toISOString()
+              : null,
+      sku: nullableString(row.sku),
+    };
+  };
+
+  const driver = activeDriver();
+  if (driver === "d1") {
+    await ensureD1Schema();
+    const runner = await d1Runner();
+    const rows = await runner.query(
+      "SELECT id, wallpaper_prompt, image_data, status, preset_id, focus_areas, chart_summary, conditions, reading, created_at, sku FROM wallpapers WHERE id = ? AND user_id = ? LIMIT 1",
+      [wallpaperId, ownerId],
+    );
+    return rows[0] ? toWallpaper(rows[0]) : null;
+  }
+  if (driver === "neon") {
+    await ensureSchema();
+    const runner = await neonRunner();
+    const rows = await runner.query(
+      "SELECT id, wallpaper_prompt, image_data, status, preset_id, focus_areas, chart_summary, conditions, reading, created_at, sku FROM wallpapers WHERE id = $1 AND user_id = $2 LIMIT 1",
+      [wallpaperId, ownerId],
+    );
+    return rows[0] ? toWallpaper(rows[0]) : null;
+  }
+  const wallpaper = memoryStore.wallpapers.find(
+    (row) => row.id === wallpaperId && row.user_id === ownerId,
+  );
+  return wallpaper ? toWallpaper(wallpaper) : null;
+}
+
 export type PaymentSettleOutcome = "credited" | "duplicate" | "not_found";
 
 export interface PaymentSettleInput {
@@ -825,6 +936,7 @@ export interface PaymentSettleInput {
   razorpayOrderId?: string;
   wallpaperId: string;
   userId: string;
+  sku?: string | null;
   status: "paid" | "failed";
   failureReason?: string;
 }
@@ -842,6 +954,7 @@ export async function settleWallpaperPayment(
   const orderId = input.razorpayOrderId?.trim() || null;
   const paymentId = input.razorpayPaymentId?.trim() || null;
   const failureReason = input.failureReason?.slice(0, 200) || "Payment failed";
+  const sku = isKnownSku(input.sku) ? input.sku : "standard";
   const now = new Date().toISOString();
   try {
     const driver = activeDriver();
@@ -855,11 +968,11 @@ export async function settleWallpaperPayment(
       if (!claimed.length) return ok("duplicate");
       const rows = await runner.query(
         nextStatus === "paid"
-          ? "UPDATE wallpapers SET status = ?, razorpay_order_id = ?, razorpay_payment_id = ?, paid_at = ? WHERE id = ? AND user_id = ? AND status = ? RETURNING id"
-          : "UPDATE wallpapers SET status = ?, razorpay_order_id = ?, razorpay_payment_id = ?, failed_at = ?, failure_reason = ? WHERE id = ? AND user_id = ? AND status = ? RETURNING id",
+          ? "UPDATE wallpapers SET status = ?, razorpay_order_id = ?, razorpay_payment_id = ?, paid_at = ?, sku = ? WHERE id = ? AND user_id = ? AND status = ? RETURNING id"
+          : "UPDATE wallpapers SET status = ?, razorpay_order_id = ?, razorpay_payment_id = ?, failed_at = ?, failure_reason = ?, sku = ? WHERE id = ? AND user_id = ? AND status = ? RETURNING id",
         nextStatus === "paid"
-          ? [nextStatus, orderId, paymentId, now, wallpaperId, userId, "pending_payment"]
-          : [nextStatus, orderId, paymentId, now, failureReason, wallpaperId, userId, "pending_payment"],
+          ? [nextStatus, orderId, paymentId, now, sku, wallpaperId, userId, "pending_payment"]
+          : [nextStatus, orderId, paymentId, now, failureReason, sku, wallpaperId, userId, "pending_payment"],
       );
       return ok(rows.length ? "credited" : "not_found");
     }
@@ -873,11 +986,11 @@ export async function settleWallpaperPayment(
       if (!claimed.length) return ok("duplicate");
       const rows = await runner.query(
         nextStatus === "paid"
-          ? "UPDATE wallpapers SET status = $1, razorpay_order_id = $2, razorpay_payment_id = $3, paid_at = $4 WHERE id = $5 AND user_id = $6 AND status = $7 RETURNING id"
-          : "UPDATE wallpapers SET status = $1, razorpay_order_id = $2, razorpay_payment_id = $3, failed_at = $4, failure_reason = $5 WHERE id = $6 AND user_id = $7 AND status = $8 RETURNING id",
+          ? "UPDATE wallpapers SET status = $1, razorpay_order_id = $2, razorpay_payment_id = $3, paid_at = $4, sku = $5 WHERE id = $6 AND user_id = $7 AND status = $8 RETURNING id"
+          : "UPDATE wallpapers SET status = $1, razorpay_order_id = $2, razorpay_payment_id = $3, failed_at = $4, failure_reason = $5, sku = $6 WHERE id = $7 AND user_id = $8 AND status = $9 RETURNING id",
         nextStatus === "paid"
-          ? [nextStatus, orderId, paymentId, now, wallpaperId, userId, "pending_payment"]
-          : [nextStatus, orderId, paymentId, now, failureReason, wallpaperId, userId, "pending_payment"],
+          ? [nextStatus, orderId, paymentId, now, sku, wallpaperId, userId, "pending_payment"]
+          : [nextStatus, orderId, paymentId, now, failureReason, sku, wallpaperId, userId, "pending_payment"],
       );
       return ok(rows.length ? "credited" : "not_found");
     }
@@ -900,6 +1013,7 @@ export async function settleWallpaperPayment(
     );
     if (!wallpaper) return ok("not_found");
     wallpaper.status = nextStatus;
+    wallpaper.sku = sku;
     wallpaper.razorpay_order_id = orderId;
     wallpaper.razorpay_payment_id = paymentId;
     if (nextStatus === "paid") {

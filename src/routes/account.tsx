@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { api } from "~/lib/api-client";
 import type { SessionResponse } from "~/server/api-auth.server";
 import { toast, useToast } from "~/components/ui/Toast";
+import AccountPanel from "~/components/AccountPanel";
 
 type AccountSession = Partial<SessionResponse> & {
   loggedIn?: boolean;
@@ -24,6 +25,19 @@ function AccountPage() {
   const [loading, setLoading] = useState(false);
   const [session, setSession] = useState<AccountSession | null>(null);
   const [showBypassPrompt, setShowBypassPrompt] = useState(false);
+
+  const [deviceId, setDeviceId] = useState("");
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const stored = window.localStorage.getItem("gogaji.deviceId");
+    if (stored) {
+      setDeviceId(stored);
+      return;
+    }
+    const generated = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `d_${Date.now().toString(36)}`;
+    window.localStorage.setItem("gogaji.deviceId", generated);
+    setDeviceId(generated);
+  }, []);
 
   useEffect(() => {
     checkSession();
@@ -202,6 +216,8 @@ function AccountPage() {
                 </div>
               )}
 
+              <AccountPanel deviceId={deviceId} />
+
               <button
                 type="button"
                 onClick={handleSignOut}
@@ -219,8 +235,7 @@ function AccountPage() {
                     value={bypassCode}
                     onChange={(e) => setBypassCode(e.target.value)}
                     placeholder="Premium bypass code"
-                    className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
-                    autoFocus
+                    className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
                   />
                   <div className="flex gap-2">
                     <button
@@ -263,7 +278,7 @@ function AccountPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     autoComplete={mode === "signin" ? "email" : "email"}
-                    className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
+                    className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
                     required
                     disabled={loading}
                   />
@@ -279,7 +294,7 @@ function AccountPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                    className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
+                    className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
                     required
                     disabled={loading}
                     minLength={8}
@@ -297,7 +312,7 @@ function AccountPage() {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       autoComplete="new-password"
-                      className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
+                      className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
                       required
                       disabled={loading}
                     />

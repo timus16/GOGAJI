@@ -16,14 +16,14 @@ a response body - it travels only in the `Set-Cookie` header. Signed-in identity
 the Premium BYOK gate, for reading a purchased wallpaper and for reading a job.
 
 Endpoints that accept an anonymous caller: `/api/generate`, `/api/preview`, `/api/preview/lightweight`,
-`/api/interpret`, `/api/events`, `/api/auth/*`.
+`/api/interpret`, `/api/events`, `/api/auth/*`, `/api/payment/create-order`.
 Endpoints that require a signed-in caller: `/api/job/:id`, `/wallpaper/:token`.
 
 ## Error formats
 
 | Shape | Used by |
 |---|---|
-| `{ "error": "...", "code": "..." }` | `/api/generate`, `/api/preview`, `/api/interpret` |
+| `{ "error": "...", "code": "..." }` | `/api/generate`, `/api/preview`, `/api/interpret`, `/api/payment/create-order` |
 | `{ "ok": false, "error": "..." }` | `/api/auth/*` |
 | `{ "success": false, "error": "..." }` | `/api/payment/verify` |
 | plain text body | `/api/payment/webhook` |
@@ -36,11 +36,17 @@ The limiter is an in-memory map keyed by client IP, so the effective limit is **
 |---|---|---|---|---|
 | generation | 30 requests | 10 minutes | client IP | `Too many generation requests. Please try again in a few minutes.` |
 | auth | 10 requests | 15 minutes | client IP **and** hashed account identifier | `Too many attempts. Please try again in about 15 minutes.` |
+| `payment:create-order` | 10 requests | 10 minutes | client IP | `Too many payment requests. Please try again later.` |
+| `payment:verify` | 30 requests | 10 minutes | client IP | `Too many payment verification requests. Please try again later.` |
+| `payment:webhook` | 60 requests | 1 minute | client IP | `Too many payment webhook requests. Please try again later.` |
+| `wallpaper:token` | 60 requests | 1 minute | client IP | `Too many wallpaper requests. Please try again later.` |
 
 The client IP is read from `cf-connecting-ip` first, then the first entry of `x-forwarded-for`. The auth scope is
-per route (`login`, `register`, `premium`).
+per route (`login`, `register`, `premium`). The payment and wallpaper-token limits run before authentication or
+guest-session creation, so anonymous callers are limited in the same way as signed-in callers. These payment and wallpaper-token routes
+allow a missing IP, in which case that request is not counted; Cloudflare production supplies `cf-connecting-ip`.
 
-Rate-limited endpoints answer with HTTP 429.
+Rate-limited endpoints answer with HTTP 429. The JSON error also carries `"code": "RATE_LIMITED"`.
 
 ## Daily quota
 
@@ -392,8 +398,12 @@ A failure returns HTTP 500 with the same shape plus `"error": "Session check fai
 
 ## Payment endpoints
 
-The price is never taken from the client: `src/server/price-table.server.ts` holds the single server-side price
-(9900 paise = INR 99) and both the order creation and the verification read it.
+Prices are server-authoritative in `src/server/price-table.server.ts`; the client never supplies an amount.
+
+| SKU | Server amount | Display price |
+|---|---:|---:|
+| `standard` | 9900 paise | Rs 99 |
+| `yantra` | 19900 paise | Rs 199 |
 
 ### POST /api/payment/create-order
 
@@ -402,80 +412,126 @@ The price is never taken from the client: `src/server/price-table.server.ts` hol
 ```json
 {
   "wallpaperData": {
-    "chartSummary": {},
-    "conditions": {},
-    "reading": {},
+    "chartSummary": "chart summary text",
+    "conditions": "conditions text",
+    "reading": "reading text",
     "wallpaperPrompt": "required, non-empty",
-    "image": { "dataUrl": "...", "mime": "image/png", "width": 832, "height": 1216 },
+    "image": { "dataUrl": "data:image/png;...", "mime": "image/png", "width": 832, "height": 1216 },
     "presetId": "temple-gold",
     "focusAreas": ["career"]
   },
+  "sku": "standard",
   "deviceId": "..."
 }
 ```
 
+| Field | Type | Required | Limit / accepted values |
+|---|---|---|---|
+| `wallpaperData.wallpaperPrompt` | string | Yes | Non-empty; at most 2000 characters |
+| `wallpaperData.chartSummary` | string | No | At most 2000 characters; omitted becomes an empty string |
+| `wallpaperData.conditions` | string | No | At most 4000 characters; omitted becomes an empty string |
+| `wallpaperData.reading` | string | No | At most 8000 characters; omitted becomes an empty string |
+| `wallpaperData.image.dataUrl` | string | No | At most 1,500,000 characters; must begin with `data:<mime>;` |
+| `wallpaperData.image.mime` | string | No | `image/png`, `image/jpeg`, `image/webp` or `image/svg+xml` |
+| `wallpaperData.image.width` | number | No | Finite number range 64-8000 |
+| `wallpaperData.image.height` | number | No | Finite number range 64-8000 |
+| `wallpaperData.presetId` | string | No | At most 40 characters |
+| `wallpaperData.focusAreas` | string[] | No | At most 8 entries, each at most 40 characters; one string of at most 40 characters is also accepted and becomes a one-entry array |
+| `sku` | string | No | `standard` or `yantra`; read first from the top level, then the legacy `wallpaperData.sku`; an unknown value becomes `standard` |
+| `deviceId` | string | No | At most 128 characters |
+
+The complete request body is capped at **1,600,000 bytes**. A declared or actual body over the cap answers HTTP 413 with `PAYLOAD_TOO_LARGE`. The rate and body checks run before a guest identity is created.
+
+A caller with no session receives a local guest account and a signed HttpOnly `gogaji_session` cookie. The wallpaper row is written as `pending_payment`, not `paid`; the order response carries the token but does not unlock the wallpaper.
+
+**Response:** `200` with:
+
+```json
+{
+  "order_id": "order_...",
+  "orderId": "order_...",
+  "amount": 9900,
+  "currency": "INR",
+  "keyId": "rzp_live_...",
+  "wallpaperToken": "...",
+  "sku": "standard",
+  "price": "Rs 99"
+}
+```
+
+`order_id` and `orderId` carry the same Razorpay order id.
+
 | Status | Body | Notes |
 |---|---|---|
-| 200 | `{ "orderId", "amount", "currency", "keyId", "wallpaperToken" }` | The wallpaper row is written as `pending_payment` **before** the order is created; a guest session is issued through `Set-Cookie` when the caller is anonymous |
-| 400 | `{ "error": "Invalid wallpaper data" }` | Body is not JSON, or `wallpaperPrompt` is missing |
-| 500 | `{ "error": "Could not prepare the purchase" }` | The wallpaper row could not be stored - the order is aborted |
-| 500 | `{ "error": "Could not create user session" }` | No account could be attached to the order |
-| 500 | `{ "error": "Failed to create payment order" }` | The provider call failed |
-| 503 | `{ "error": "Payment service not configured" }` | `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` are not set |
+| 200 | The order response above | A pending wallpaper and a Razorpay order were created; an anonymous caller also receives `Set-Cookie` |
+| 400 | `{ "error": "Invalid wallpaper data", "code": "INVALID_WALLPAPER_DATA" }` | Malformed JSON or a field outside the documented limits |
+| 400 | `{ "error": "Invalid payment amount", "code": "INVALID_PAYMENT_AMOUNT" }` | The server price table returned an invalid amount |
+| 401 | `{ "error": "Session is invalid or has expired", "code": "INVALID_SESSION" }` | The request carried an invalid session token |
+| 401 | `{ "error": "Could not start a purchase session", "code": "PURCHASE_SESSION_FAILED" }` | The guest account or guest session could not be created |
+| 413 | `{ "error": "Request body is too large", "code": "PAYLOAD_TOO_LARGE" }` | The body exceeds 1,600,000 bytes |
+| 429 | `{ "error": "Too many payment requests. Please try again later.", "code": "RATE_LIMITED" }` | 10 requests per 10 minutes per client IP |
+| 500 | `{ "error": "Could not prepare the purchase", "code": "PURCHASE_PREPARATION_FAILED" }` | The wallpaper row could not be stored; no order is created |
+| 500 | `{ "error": "Failed to create payment order", "code": "PAYMENT_ORDER_FAILED" }` | The provider call failed |
+| 503 | `{ "error": "Payment service not configured", "code": "PAYMENT_NOT_CONFIGURED" }` | `RAZORPAY_KEY_ID` or `RAZORPAY_KEY_SECRET` is unavailable |
 
 ### POST /api/payment/verify
 
-**Request:** `{ "razorpay_order_id", "razorpay_payment_id", "razorpay_signature", "wallpaperToken" }`
+**Request:** `{ "razorpay_order_id": "...", "razorpay_payment_id": "...", "razorpay_signature": "...", "wallpaperToken": "..." }`
 
-The signature is verified with HMAC-SHA-256 and a constant-time comparison, the order and the payment are fetched
-from the provider, and the amount and currency are checked against the server-side price. The order's
-`wallpaper_token` note must match `wallpaperToken`, and the order's `user_id` note must match the signed-in
-session - a payment cannot be claimed by another account.
+The route verifies the HMAC-SHA-256 signature over `razorpay_order_id|razorpay_payment_id` with a constant-time comparison, fetches both records from Razorpay, and checks:
+
+- the order is `paid` and the payment is `authorized` or `captured`;
+- the order and payment amounts and currencies equal the server price for the order's SKU;
+- the payment belongs to the supplied order and the order note carries the supplied wallpaper token;
+- the signed-in session - including the guest session issued at order creation - owns the order; and
+- settlement updates only the owner's `pending_payment` row.
 
 | Status | Body | Notes |
 |---|---|---|
-| 200 | `{ "success": true, "wallpaperUrl": "/wallpaper/<token>" }` | The wallpaper is settled to `paid` and the session cookie is renewed |
+| 200 | `{ "success": true, "wallpaperUrl": "/wallpaper/<token>", "sku": "standard", "price": "Rs 99" }` | The wallpaper is settled to `paid` and the session cookie is renewed |
 | 400 | `{ "success": false, "error": "Missing required payment verification fields" }` | A field is missing |
 | 400 | `{ "success": false, "error": "Invalid payment signature" }` | The signature does not match |
-| 400 | `{ "success": false, "error": "Payment not completed" }` | The order or the payment is not paid / captured |
-| 400 | `{ "success": false, "error": "Payment amount mismatch" }` | The amount or currency differs from the price table |
+| 400 | `{ "success": false, "error": "Payment not completed" }` | The order or payment is not in a paid state |
+| 400 | `{ "success": false, "error": "Payment amount mismatch" }` | The amount or currency differs from the server price |
 | 400 | `{ "success": false, "error": "Payment does not match the order" }` | The payment belongs to another order |
 | 400 | `{ "success": false, "error": "Payment does not match this purchase" }` | The order note does not carry this wallpaper token |
-| 400 | `{ "success": false, "error": "Sign in to complete this purchase" }` | No signed-in session |
+| 400 | `{ "success": false, "error": "Sign in to complete this purchase" }` | No valid session cookie |
 | 400 | `{ "success": false, "error": "Payment does not belong to this account" }` | The order owner is another account |
 | 400 | `{ "success": false, "error": "Payment does not match this account" }` | No pending purchase for this wallet |
+| 429 | `{ "success": false, "error": "Too many payment verification requests. Please try again later.", "code": "RATE_LIMITED" }` | 30 requests per 10 minutes per client IP |
 | 500 | `{ "success": false, "error": "Payment verification failed" }` | The settlement failed |
 | 502 | `{ "success": false, "error": "Payment verification unavailable" }` | The provider could not be reached |
 | 503 | `{ "success": false, "error": "Payment verification unavailable" }` | Razorpay is not configured |
 
 ### POST /api/payment/webhook
 
-The Razorpay webhook. It **fails closed**: without a configured secret it answers HTTP 503 and settles nothing.
+The Razorpay webhook. It fails closed when neither a dedicated webhook secret nor the key secret is configured.
 
 | Status | Body | Notes |
 |---|---|---|
 | 200 | `OK` | The event was processed, ignored or was a duplicate |
 | 400 | `Invalid signature` | The `x-razorpay-signature` header does not match the raw body |
 | 400 | `Invalid payload` | The body is not a parseable event |
+| 429 | `{ "error": "Too many payment webhook requests. Please try again later.", "code": "RATE_LIMITED" }` | 60 requests per minute per client IP |
 | 500 | `Internal Server Error` | The settlement failed |
 | 503 | `Payment webhook unavailable` | No webhook secret is configured |
 
-The secret is `RAZORPAY_WEBHOOK_SECRET`, falling back to `RAZORPAY_KEY_SECRET`. A `payment.captured` event is
-settled only when its status is `captured` and its amount and currency match the price table. Crediting is
-idempotent: the provider reference is inserted into a `payment_events` table with a UNIQUE constraint, so a
-repeated event is recorded as a duplicate and never credits twice.
+The secret is `RAZORPAY_WEBHOOK_SECRET`, falling back to `RAZORPAY_KEY_SECRET`. A `payment.captured` event is settled only when its status is `captured` and its amount and currency match the server price for its SKU. Crediting is idempotent: the provider reference is inserted into a `payment_events` table with a UNIQUE constraint, so a repeated event is recorded as a duplicate and never credits twice.
 
 ### GET /wallpaper/:token
 
-Returns one purchased wallpaper. The token alone is not enough - the caller must be signed in as the owner.
+Returns one purchased wallpaper. The token alone is not enough: the caller must have the owner session, and the row must have status `paid`. The route is limited to 60 requests per minute per client IP.
+
+A successful response includes `sku` and also sends the same SKU in the `X-Gogaji-Sku` header.
 
 | Status | Body | Cause |
 |---|---|---|
-| 200 | `{ "id", "wallpaperPrompt", "image", "presetId", "focusAreas", "chartSummary", "conditions", "reading", "createdAt" }` | Found and paid |
+| 200 | `{ "id", "wallpaperPrompt", "image", "presetId", "focusAreas", "chartSummary", "conditions", "reading", "createdAt", "sku" }` | Found, owned and paid; `X-Gogaji-Sku` is `standard` or `yantra` |
 | 400 | `{ "error": "Missing wallpaper token" }` | Empty token |
 | 401 | `{ "error": "Authentication required" }` | No signed-in session |
 | 403 | `{ "error": "Wallpaper not purchased" }` | The row is still `pending_payment` |
 | 404 | `{ "error": "Wallpaper not found" }` | Unknown token, or a token owned by another account |
+| 429 | `{ "error": "Too many wallpaper requests. Please try again later.", "code": "RATE_LIMITED" }` | 60 requests per minute per client IP |
 | 500 | `{ "error": "Failed to retrieve wallpaper" }` | Database error |
 
 ## BYOK (Bring Your Own Keys)
