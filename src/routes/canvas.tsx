@@ -1,12 +1,14 @@
 import { Link, useSearch } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import Starfield from '~/components/Starfield';
 import ZodiacWheel from '~/components/ZodiacWheel';
 import RashiChart from '~/components/RashiChart';
 import GenerateWallpaper from '~/components/GenerateWallpaper';
+import VargaChartView from '~/components/VargaChart';
+import AspectTable from '~/components/AspectTable';
 import { Reveal, Readout, Divider, cx } from '~/lib/ui';
-import { calculateDasha, computePanchang, dms, vimshottariDasha, type Chart, type Placement } from '~/lib/astro';
+import { calculateDasha, computeAspects, computePanchang, computeVargaChart, dms, vimshottariDasha, type Aspect, type Chart, type Placement, type VargaChart, type VargaKey } from '~/lib/astro';
 import { GRAHAS, RASHIS, NAKSHATRAS, type PlanetKey } from '~/content/vedic-mapping';
 import { downloadBlob, embeddedFontFaceCss, fontDataUris, svgToPngBlob } from '~/lib/exporter';
 import { createFileRoute } from '@tanstack/react-router';
@@ -16,7 +18,14 @@ function formatFixedDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-type ViewMode = 'wheel' | 'north' | 'south';
+type ViewMode = 'wheel' | 'north' | 'south' | 'varga';
+
+const VARGA_OPTIONS: { key: VargaKey; label: string }[] = [
+  { key: 'd1', label: 'D1 Rāśi' },
+  { key: 'd9', label: 'D9 Navāṁśa' },
+  { key: 'd10', label: 'D10 Daśāṁśa' },
+  { key: 'd12', label: 'D12 Dvādaśāṁśa' },
+];
 
 interface PlanetDetailProps {
   planet: Placement;
@@ -210,6 +219,7 @@ function CanvasPage() {
   const [urlChart, setUrlChart] = useState<Chart | null>(null);
   const { chart: storedChart } = useChart();
   const [view, setView] = useState<ViewMode>('wheel');
+  const [varga, setVarga] = useState<VargaKey>('d9');
   const [showDrishti, setShowDrishti] = useState(true);
   const [selectedPlanet, setSelectedPlanet] = useState<PlanetKey | null>(null);
   const [selectedHouse, setSelectedHouse] = useState<number | null>(null);
@@ -234,6 +244,8 @@ function CanvasPage() {
   }, [search.chart]);
 
   const chart = urlChart ?? storedChart;
+  const vargaChart = useMemo<VargaChart | null>(() => chart ? computeVargaChart(chart, varga) : null, [chart, varga]);
+  const aspects = useMemo<Aspect[]>(() => chart ? computeAspects(chart) : [], [chart]);
 
   if (!chart) {
     return (
@@ -259,17 +271,14 @@ function CanvasPage() {
   const chartName = chart.input.name || 'chart';
 
   async function downloadChartPng(): Promise<void> {
-    const svgEl = chartStageRef.current?.querySelector('svg');
-    if (!svgEl) {
+    const stage = chartStageRef.current;
+    if (!stage) {
       setExportState('error');
       return;
     }
     setExportState('working');
     try {
-      const clone = svgEl.cloneNode(true) as SVGSVGElement;
-      clone.setAttribute('width', '2400');
-      clone.setAttribute('height', '2400');
-      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const svgEl = stage.querySelector('svg');
       let fontCss = '';
       try {
         const uris = await fontDataUris();
@@ -277,12 +286,38 @@ function CanvasPage() {
       } catch {
         fontCss = '';
       }
-      const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-      styleEl.textContent = fontCss;
-      clone.insertBefore(styleEl, clone.firstChild);
-      let markup = new XMLSerializer().serializeToString(clone);
-      markup = markup.replace(/font-family="Cinzel, serif"/g, "font-family=\"Cinzel, 'Noto Sans Devanagari', serif\"");
-      markup = markup.replace(/font-family="IBM Plex Mono, monospace"/g, "font-family=\"'IBM Plex Mono', 'Noto Sans Devanagari', monospace\"");
+      let markup: string;
+      if (svgEl) {
+        const clone = svgEl.cloneNode(true) as SVGSVGElement;
+        clone.setAttribute('width', '2400');
+        clone.setAttribute('height', '2400');
+        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+        styleEl.textContent = fontCss;
+        clone.insertBefore(styleEl, clone.firstChild);
+        markup = new XMLSerializer().serializeToString(clone);
+        markup = markup.replace(/font-family="Cinzel, serif"/g, "font-family=\"Cinzel, 'Noto Sans Devanagari', serif\"");
+        markup = markup.replace(/font-family="IBM Plex Mono, monospace"/g, "font-family=\"'IBM Plex Mono', 'Noto Sans Devanagari', monospace\"");
+      } else {
+        const bounds = stage.getBoundingClientRect();
+        const width = Math.max(1, Math.ceil(Math.max(stage.scrollWidth, bounds.width)));
+        const height = Math.max(1, Math.ceil(Math.max(stage.scrollHeight, bounds.height)));
+        const scale = Math.min(2400 / width, 2400 / height);
+        const offsetX = (2400 - width * scale) / 2;
+        const offsetY = (2400 - height * scale) / 2;
+        const clone = stage.cloneNode(true) as HTMLElement;
+        clone.style.width = `${width}px`;
+        clone.style.margin = '0';
+        const css = Array.from(document.styleSheets).flatMap((sheet) => {
+          try {
+            return Array.from(sheet.cssRules, (rule) => rule.cssText);
+          } catch {
+            return [];
+          }
+        }).join('\n');
+        const embeddedCss = `${fontCss}\n${css}`.replace(/&/g, '&').replace(/</g, '<');
+        markup = `<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2400" viewBox="0 0 2400 2400"><foreignObject width="2400" height="2400"><div xmlns="http://www.w3.org/1999/xhtml" style="width:2400px;height:2400px;background:#070a12;overflow:hidden"><style>${embeddedCss}</style><div style="position:absolute;left:${offsetX}px;top:${offsetY}px;width:${width}px;transform:scale(${scale});transform-origin:0 0">${clone.outerHTML}</div></div></foreignObject></svg>`;
+      }
       const blob = await svgToPngBlob(markup, 2400, 2400);
       const safe = chartName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       downloadBlob(blob, `nakshatra-canvas-${view}-${safe}.png`);
@@ -346,7 +381,7 @@ function CanvasPage() {
         </div>
 
         <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Chart view">
-          {(['wheel', 'north', 'south'] as ViewMode[]).map((v) => (
+          {(['wheel', 'north', 'south', 'varga'] as ViewMode[]).map((v) => (
             <button
               key={v}
               role="tab"
@@ -359,7 +394,7 @@ function CanvasPage() {
                   : 'border border-gold/30 bg-void/60 text-bone hover:border-gold hover:bg-gold/10'
               )}
             >
-              {v.charAt(0).toUpperCase() + v.slice(1)}
+              {v === 'varga' ? 'Vargas' : v.charAt(0).toUpperCase() + v.slice(1)}
             </button>
           ))}
           <label className="flex items-center gap-2 ml-auto rounded-xl border border-gold/30 bg-void/60 px-4 py-2 text-sm text-bone">
@@ -454,6 +489,34 @@ function CanvasPage() {
                       onSelectHouse={setSelectedHouse}
                       selectedHouse={selectedHouse}
                     />
+                  </div>
+                </Reveal>
+              )}
+              {view === 'varga' && vargaChart && (
+                <Reveal>
+                  <div className="space-y-6">
+                    <div className="panel p-4">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Select varga">
+                        {VARGA_OPTIONS.map((option) => (
+                          <button
+                            key={option.key}
+                            type="button"
+                            aria-pressed={varga === option.key}
+                            onClick={() => setVarga(option.key)}
+                            className={cx(
+                              'rounded-xl px-3 py-2 font-serif text-sm tracking-wide transition-all',
+                              varga === option.key
+                                ? 'bg-gradient-to-r from-gold to-gold-deep text-void shadow-lg'
+                                : 'border border-gold/30 bg-void/60 text-bone hover:border-gold hover:bg-gold/10'
+                            )}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <VargaChartView varga={vargaChart} />
+                    <AspectTable aspects={aspects} />
                   </div>
                 </Reveal>
               )}

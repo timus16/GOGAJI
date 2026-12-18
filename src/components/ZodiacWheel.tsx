@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
 import { GRAHAS, RASHIS, NAKSHATRAS, NAK_SPAN, type PlanetKey } from "~/content/vedic-mapping";
-import type { Chart, Placement } from "~/lib/astro";
+import { computeAspects, type Chart, type Placement } from "~/lib/astro";
 import { cx } from "~/lib/ui";
 
 const C = 400;
@@ -28,14 +28,6 @@ function sector(r1: number, r2: number, a1: number, a2: number): string {
   const large = a2 - a1 > 180 ? 1 : 0;
   return `M${x1},${y1} A${r2},${r2} 0 ${large} 0 ${x2},${y2} L${x3},${y3} A${r1},${r1} 0 ${large} 1 ${x4},${y4} Z`;
 }
-
-const DRISHTI: Partial<Record<PlanetKey, number[]>> = {
-  mars: [4, 7, 8],
-  jupiter: [5, 7, 9],
-  saturn: [3, 7, 10],
-  rahu: [5, 7, 9],
-  ketu: [5, 7, 9],
-};
 
 function useElementWidth<T extends HTMLElement>() {
   const ref = useRef<T | null>(null);
@@ -102,14 +94,11 @@ export default function ZodiacWheel({
   const aspectLines = useMemo(() => {
     if (!showAspects) return [];
     const lines: { from: Placement; to: Placement; color: string }[] = [];
-    for (const p of chart.GRAHAS) {
-      const houses = DRISHTI[p.key];
-      if (!houses) continue;
-      for (const h of houses) {
-        const targetSign = (p.signIndex + h - 1) % 12;
-        const found = chart.GRAHAS.filter((t) => t.signIndex === targetSign && t.key !== p.key);
-        for (const f of found) lines.push({ from: p, to: f, color: GRAHAS[p.key].colour.accent });
-      }
+    for (const aspect of computeAspects(chart)) {
+      const from = chart.GRAHAS.find((placement) => placement.key === aspect.from);
+      const to = chart.GRAHAS.find((placement) => placement.key === aspect.to);
+      if (!from || !to) continue;
+      lines.push({ from, to, color: GRAHAS[aspect.from].colour.accent });
     }
     return lines;
   }, [chart, showAspects]);
