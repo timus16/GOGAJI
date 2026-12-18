@@ -38,6 +38,12 @@ const NAV_LINKS = [
   { to: '/profiles', label: 'Profiles' },
 ] as const;
 
+const READING_LINKS = [
+  { to: '/face-reading', label: 'Face Reading' },
+  { to: '/palm-reading', label: 'Palm Reading' },
+  { to: '/predictions', label: 'Predictions' },
+] as const;
+
 export function Nav() {
   const location = useLocation();
   return (
@@ -64,6 +70,28 @@ export function Nav() {
               {link.label}
             </Link>
           ))}
+          <details className="relative">
+            <summary className="mono nc-nav-link cursor-pointer list-none [&::-webkit-details-marker]:hidden px-3 py-1.5 text-[10px] uppercase tracking-widest rounded-lg text-mute hover:text-bone hover:bg-gold/5">
+              Readings
+            </summary>
+            <div className="absolute right-0 z-50 mt-2 flex flex-col gap-1 rounded-xl border border-gold/20 bg-void/95 p-1 backdrop-blur">
+              {READING_LINKS.map((link) => (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className={cx(
+                    'mono nc-nav-link px-3 py-1.5 text-[10px] uppercase tracking-widest rounded-lg transition-colors',
+                    location.pathname === link.to
+                      ? 'bg-gold/15 text-gold'
+                      : 'text-mute hover:text-bone hover:bg-gold/5'
+                  )}
+                  aria-current={location.pathname === link.to ? 'page' : undefined}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+          </details>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -108,6 +136,17 @@ export function Footer() {
                   </Link>
                 </li>
               ))}
+              {READING_LINKS.map((link) => (
+                <li key={link.to}>
+                  <Link
+                    to={link.to}
+                    className="mono nc-nav-link text-[10px] uppercase tracking-widest text-mute hover:text-gold transition-colors"
+                    aria-current={location.pathname === link.to ? 'page' : undefined}
+                  >
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
             </ul>
           </nav>
 
@@ -115,7 +154,7 @@ export function Footer() {
             <p className="mono text-[10px] uppercase tracking-widest text-mute">
               Lāhiri ayanāṃśa · Whole-sign houses · Vimśottarī daśā
             </p>
-            <p className="mono text-[10px] text-mute/60">
+            <p className="mono text-[10px] text-mute">
               Built on Cloudflare Workers · TanStack Start · React 19
             </p>
           </div>
@@ -147,7 +186,7 @@ export function Footer() {
             </a>
           </div>
           <div className="flex items-center gap-3">
-            <p className="mono text-[10px] uppercase tracking-widest text-mute/60">
+            <p className="mono text-[10px] uppercase tracking-widest text-mute">
               <ClientOnly fallback={<>© 2026 Nakshatra Canvas</>}>
                 {() => <>© {new Date().getFullYear()} Nakshatra Canvas</>}
               </ClientOnly>

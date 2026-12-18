@@ -1,11 +1,10 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   fillBirthForm,
   formNote,
   gotoApp,
   previewSvg,
   previewText,
-  submitAndAwaitPreview,
   type BirthFormData,
 } from "./support/form";
 
@@ -92,20 +91,30 @@ const PERSON_B: BirthFormData & { expected: ExpectedChart } = {
   },
 };
 
-/** Open a disclosure, but only when it is still closed. */
-const openIfClosed = async (locator: Locator) => {
-  if ((await locator.getAttribute("aria-expanded")) !== "true") await locator.click();
+/** Open the manual coordinate fields when they are not already visible. */
+const openManualEntry = async (page: Page) => {
+  const placeLabel = page.locator('input[class*="col-span-2"]');
+  if ((await placeLabel.count()) === 0) {
+    await page
+      .getByRole("button", {
+        name: "search not working? enter coordinates by hand",
+        exact: true,
+      })
+      .click();
+  }
+  await expect(placeLabel).toHaveCount(1);
 };
 
-/**
- * The shared form helper types into the manual coordinate fields and the
- * optional seconds box, both of which sit behind a disclosure now, so they
- * are opened first.
- */
+/** The shared helper fills the always-visible seconds box and manual fields. */
 const fillForm = async (page: Page, d: BirthFormData) => {
-  await openIfClosed(page.locator("#toggle-seconds"));
-  await openIfClosed(page.locator("#toggle-manual"));
+  await openManualEntry(page);
   await fillBirthForm(page, d);
+};
+
+const submitAndAwaitPreview = async (page: Page) => {
+  await page.getByRole("button", { name: "Create my wallpaper", exact: true }).click();
+  await expect(previewSvg(page)).toHaveCount(1, { timeout: 30_000 });
+  await expect(previewSvg(page)).toBeVisible();
 };
 
 test.describe("GOGAJI wallpaper generation (end to end)", () => {
@@ -179,6 +188,7 @@ test.describe("GOGAJI wallpaper generation (end to end)", () => {
 
     // Picking "Wealth & finances" (dhana, the 2nd house) redraws the poster.
     await page.locator("#focus-wealth").check();
+    await page.getByRole("button", { name: "Create my wallpaper", exact: true }).click();
 
     await expect(previewSvg(page)).toContainText("DHANA", { timeout: 20_000 });
     const after = await previewSvg(page).innerHTML();
@@ -189,28 +199,34 @@ test.describe("GOGAJI wallpaper generation (end to end)", () => {
     expect(after).toContain("2nd (dhana)");
   });
 
-  test("the hero hands the child's name over and the artwork is drawn straight away", async ({ page }) => {
-    await page.goto("/?name=Aarav&for=child&generate=1", { timeout: 60_000 });
-    await page.waitForFunction(
-      () => {
-        const el = document.querySelector("#full-name");
-        if (!el) return false;
-        return Object.keys(el).some((k) => k.startsWith("__reactProps$"));
-      },
-      undefined,
-      { timeout: 90_000 },
-    );
+  test("the hero hands the child's name to the chart form, which draws after submit", async ({ page }) => {
+    await gotoApp(page);
+    await page.locator("#hero-name").fill("Aarav");
+    await page.locator("#hero-date").fill("2015-04-12");
+    await page.locator("#hero-time").fill("10:30");
+    await page.locator("#hero-place").fill("Mumbai, India");
 
-    // The name and the subject arrive from the query string.
+    await Promise.all([
+      page.waitForURL((url) => url.pathname === "/" && url.searchParams.get("name") === "Aarav"),
+      page.getByRole("button", { name: "Create Aarav's Wallpaper", exact: true }).click(),
+    ]);
+
+    const url = new URL(page.url());
+    expect(url.searchParams.get("name")).toBe("Aarav");
+    expect(url.searchParams.get("for")).toBe("girl");
+    expect(url.searchParams.get("date")).toBe("2015-04-12");
+    expect(url.searchParams.get("time")).toBe("10:30");
+    expect(url.searchParams.get("place")).toBe("Mumbai, India");
+
+    // The URL hands the typed name to the chart form. The chart itself is not
+    // auto-generated until the form's own submit control is used.
     await expect(page.locator("#full-name")).toHaveValue("Aarav", { timeout: 30_000 });
-    await expect(page.locator('label[for="full-name"]')).toHaveText("Your child's name");
-    await expect(page.locator("#subject-child")).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator('label[for="birth-date"]')).toHaveText("Your child's birth date");
+    await expect(page.getByText(/Enter the birth details and press/)).toBeVisible();
+    await expect(previewSvg(page)).toHaveCount(0);
 
-    // ... and the wallpaper is already drawn, without a single click.
+    await page.getByRole("button", { name: "Create my wallpaper", exact: true }).click();
     await expect(previewSvg(page)).toHaveCount(1, { timeout: 30_000 });
-    const text = await previewText(page);
-    expect(text.toUpperCase()).toContain("AARAV");
+    expect((await previewText(page)).toUpperCase()).toContain("AARAV");
     await expect(formNote(page)).toContainText("Wallpaper drawn for");
   });
 

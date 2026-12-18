@@ -6,8 +6,20 @@
  * planetary yantra is a genuine magic square, and that the transcriber of this
  * file did not fumble an array.
  */
-import { computeChartSync, computePanchang, dms, formatOffset, rashiOf, type BirthInput, calculateDasha, type DashaSystem, type Panchang } from "../src/lib/astro";
-import { GRAHAS, NAKSHATRAS } from "../src/content/vedic-mapping";
+import {
+  calculateDasha,
+  computeAspects,
+  computeChartSync,
+  computePanchang,
+  computeVargaChart,
+  dms,
+  formatOffset,
+  rashiOf,
+  type BirthInput,
+  type DashaSystem,
+  type Panchang,
+} from "../src/lib/astro";
+import { GRAHAS, NAKSHATRAS, PLANET_ORDER } from "../src/content/vedic-mapping";
 import { REGIONAL_SYSTEMS, type RegionalSystem, computeRegionalChart } from "../src/lib/regional-calculations";
 
 const CASES: BirthInput[] = [
@@ -198,3 +210,138 @@ anchor("D 1992-08-14", "nakshatra=" + chartA.moonNakshatra.name + " p" + chartA.
 
 console.log(anchorsOk ? "ALL PANCHANGA ANCHORS VERIFIED" : "*** ANCHOR DEFECT ***");
 if (!anchorsOk) process.exitCode = 1;
+
+console.log("=".repeat(78));
+console.log("P16 VARGA AND ASPECT ANCHOR VALIDATION");
+console.log("=".repeat(78));
+
+const closeTo = (actual: number, expected: number): boolean =>
+  Math.abs(actual - expected) < 1e-9;
+
+const PINNED_VARGA_EXPECTATIONS = [
+  {
+    varga: "d9",
+    lagna: { signIndex: 10, degreeInSign: 25.837972224244027 },
+    planets: {
+      sun: { signIndex: 11, degreeInSign: 27.71967510216757 },
+      moon: { signIndex: 11, degreeInSign: 3.9248994026635273 },
+      jupiter: { signIndex: 11, degreeInSign: 24.041526146089836 },
+      saturn: { signIndex: 3, degreeInSign: 20.908824139000444 },
+    },
+  },
+  {
+    varga: "d10",
+    lagna: { signIndex: 0, degreeInSign: 18.379722242440266 },
+    planets: {
+      sun: { signIndex: 0, degreeInSign: 7.196751021675709 },
+      moon: { signIndex: 7, degreeInSign: 9.248994026635273 },
+      jupiter: { signIndex: 1, degreeInSign: 0.415261460898364 },
+      saturn: { signIndex: 6, degreeInSign: 29.08824139000444 },
+    },
+  },
+  {
+    varga: "d12",
+    lagna: { signIndex: 2, degreeInSign: 10.05566669092832 },
+    planets: {
+      sun: { signIndex: 2, degreeInSign: 2.636101226010851 },
+      moon: { signIndex: 9, degreeInSign: 17.098792831962328 },
+      jupiter: { signIndex: 3, degreeInSign: 18.498313753078037 },
+      saturn: { signIndex: 8, degreeInSign: 10.90588966800533 },
+    },
+  },
+] as const;
+
+let vargaAnchorsOk = true;
+const d1 = computeVargaChart(chartA, "d1");
+const d1PlanetsOk =
+  d1.placements.length === chartA.planets.length
+  && chartA.planets.every((expected) => {
+    const actual = d1.placements.find((placement) => placement.planet === expected.key);
+    return actual !== undefined
+      && actual.signIndex === expected.signIndex
+      && closeTo(actual.degreeInSign, expected.degreeInSign);
+  });
+const d1LagnaOk =
+  d1.lagnaSignIndex === chartA.lagna.signIndex
+  && d1.lagnaSign === rashiOf(chartA.lagna.signIndex).name
+  && closeTo(d1.lagnaDegreeInSign, chartA.lagna.degreeInSign);
+const d1Ok = d1PlanetsOk && d1LagnaOk;
+vargaAnchorsOk = vargaAnchorsOk && d1Ok;
+console.log(
+  "P16 VARGA d1: "
+  + (d1Ok ? "PASS" : "FAIL")
+  + " expected[lagna sign=3; every planet keeps sign and degree]",
+);
+
+for (const expected of PINNED_VARGA_EXPECTATIONS) {
+  const actual = computeVargaChart(chartA, expected.varga);
+  const lagnaOk =
+    actual.lagnaSignIndex === expected.lagna.signIndex
+    && actual.lagnaSign === rashiOf(expected.lagna.signIndex).name
+    && closeTo(actual.lagnaDegreeInSign, expected.lagna.degreeInSign);
+  const planetsOk = Object.entries(expected.planets).every(([planet, pinned]) => {
+    const placement = actual.placements.find((candidate) => candidate.planet === planet);
+    return placement !== undefined
+      && placement.signIndex === pinned.signIndex
+      && closeTo(placement.degreeInSign, pinned.degreeInSign);
+  });
+  const ok = lagnaOk && planetsOk;
+  vargaAnchorsOk = vargaAnchorsOk && ok;
+  console.log(
+    "P16 VARGA " + expected.varga + ": "
+    + (ok ? "PASS" : "FAIL")
+    + " expected[lagna sign=" + expected.lagna.signIndex
+    + " degree=" + expected.lagna.degreeInSign
+    + "; sun/moon/jupiter/saturn pinned]",
+  );
+}
+
+console.log(vargaAnchorsOk ? "VARGA ANCHORS VERIFIED" : "*** VARGA ANCHOR DEFECT ***");
+
+const aspects = computeAspects(chartA);
+const aspectsAgain = computeAspects(chartA);
+const deterministic = JSON.stringify(aspects) === JSON.stringify(aspectsAgain);
+const sorted = aspects.every((aspect, index) => {
+  if (index === 0) return true;
+  const previous = aspects[index - 1];
+  const previousFrom = PLANET_ORDER.indexOf(previous.from);
+  const currentFrom = PLANET_ORDER.indexOf(aspect.from);
+  if (previousFrom !== currentFrom) return previousFrom < currentFrom;
+  return PLANET_ORDER.indexOf(previous.to) < PLANET_ORDER.indexOf(aspect.to);
+});
+const pairKeys = aspects.map((aspect) => {
+  const from = PLANET_ORDER.indexOf(aspect.from);
+  const to = PLANET_ORDER.indexOf(aspect.to);
+  return Math.min(from, to) + ":" + Math.max(from, to);
+});
+const uniquePairs = new Set(pairKeys).size === pairKeys.length;
+const sunMercury = aspects.filter(
+  (aspect) =>
+    (aspect.from === "sun" && aspect.to === "mercury")
+    || (aspect.from === "mercury" && aspect.to === "sun"),
+);
+const sunMercuryConjunction =
+  sunMercury.length === 1
+  && sunMercury[0].type === "conjunction"
+  && sunMercury[0].sameSign;
+const sunMars = aspects.filter(
+  (aspect) =>
+    (aspect.from === "sun" && aspect.to === "mars")
+    || (aspect.from === "mars" && aspect.to === "sun"),
+);
+const aspectAnchorsOk =
+  aspects.length > 0
+  && deterministic
+  && sorted
+  && uniquePairs
+  && sunMercuryConjunction
+  && sunMars.length === 0;
+
+console.log(
+  "P16 ASPECTS: "
+  + (aspectAnchorsOk ? "PASS" : "FAIL")
+  + " expected[non-empty; deterministic; PLANET_ORDER-sorted; one sun-mercury conjunction; no sun-mars aspect]",
+);
+console.log(aspectAnchorsOk ? "ASPECT ANCHORS VERIFIED" : "*** ASPECT ANCHOR DEFECT ***");
+
+if (!vargaAnchorsOk || !aspectAnchorsOk) process.exit(1);

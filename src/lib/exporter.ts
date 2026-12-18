@@ -54,24 +54,28 @@ export function embeddedFontFaceCss(u: { dev: string; display: string }): string
 
 export async function svgToPngBlob(svg: string, width: number, height: number): Promise<Blob> {
   if (document.fonts?.ready) await document.fonts.ready;
-  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
+  const url = `data:image/svg+xml;base64,${toBase64(new TextEncoder().encode(svg))}`;
+  const img = new Image();
+  img.decoding = "sync";
+  img.src = url;
   try {
-    const img = new Image();
-    img.decoding = "sync";
-    img.src = url;
     await img.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("no 2d context");
-    ctx.drawImage(img, 0, 0, width, height);
-    const blob: Blob | null = await new Promise((res) => canvas.toBlob(res, "image/png"));
-    if (!blob) throw new Error("toBlob returned null");
-    return blob;
-  } finally {
-    URL.revokeObjectURL(url);
+  } catch {
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error("SVG image could not be decoded"));
+      img.src = url;
+    });
   }
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no 2d context");
+  ctx.drawImage(img, 0, 0, width, height);
+  const blob: Blob | null = await new Promise((res) => canvas.toBlob(res, "image/png"));
+  if (!blob) throw new Error("toBlob returned null");
+  return blob;
 }
 
 export function downloadBlob(blob: Blob, filename: string) {

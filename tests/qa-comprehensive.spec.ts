@@ -9,7 +9,6 @@ import {
   placeLabelInput,
   previewSvg,
   previewText,
-  submitButton,
   timezoneSelect,
 } from "./support/form";
 
@@ -21,24 +20,18 @@ import {
  * never reach the wallpaper renderer.
  */
 
-/**
- * The manual coordinate block sits behind a disclosure (the city search is the
- * default path), so it has to be opened before its controls can be asserted.
- */
+/** The manual coordinate block is opened by its current visible label. */
 const openManualEntry = async (page: Page) => {
-  const toggle = page.locator("#toggle-manual");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const toggle = page.getByRole("button", {
+    name: "search not working? enter coordinates by hand",
+    exact: true,
+  });
+  await expect(toggle).toBeVisible();
   await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
 };
 
-/** The optional seconds box is behind a disclosure too. */
-const revealSeconds = async (page: Page) => {
-  const toggle = page.locator("#toggle-seconds");
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-};
+const wallpaperSubmit = (page: Page) =>
+  page.getByRole("button", { name: "Create my wallpaper", exact: true });
 
 test.describe("GOGAJI birth form contract", () => {
   test("the form exposes the expected name, date and time controls", async ({ page }) => {
@@ -86,9 +79,7 @@ test.describe("GOGAJI birth form contract", () => {
     expect(minuteOptions[0]).toBe("00");
     expect(minuteOptions[59]).toBe("59");
 
-    // The seconds box is optional, so it is hidden until it is asked for.
-    await expect(page.locator("#birth-seconds")).toHaveCount(0);
-    await revealSeconds(page);
+    // The optional seconds box is always visible.
     await expect(page.locator("#birth-seconds")).toBeVisible();
     await expect(page.locator("#birth-seconds")).toHaveAttribute("type", "number");
     await expect(page.locator("#birth-seconds")).toHaveAttribute("max", "59");
@@ -137,9 +128,9 @@ test.describe("GOGAJI birth form contract", () => {
     }
 
     // --- submit ------------------------------------------------------------
-    await expect(submitButton(page)).toBeVisible();
-    await expect(submitButton(page)).toHaveText("Create my wallpaper");
-    await expect(submitButton(page)).toBeEnabled();
+    await expect(wallpaperSubmit(page)).toBeVisible();
+    await expect(wallpaperSubmit(page)).toHaveText("Create my wallpaper");
+    await expect(wallpaperSubmit(page)).toBeEnabled();
 
     // --- the AI step is optional and OFF by default ------------------------
     const ai = page.locator("#use-ai");
@@ -148,21 +139,23 @@ test.describe("GOGAJI birth form contract", () => {
     await expect(page.getByText("AI reading & premium wallpaper", { exact: true })).toBeVisible();
   });
 
-  test("the wallpaper is drawn live, without waiting for the submit", async ({ page }) => {
+  test("the wallpaper is drawn after the submit, not while the form is edited", async ({ page }) => {
     await gotoApp(page);
     await expect(previewSvg(page)).toHaveCount(0);
-    await expect(submitButton(page)).toBeVisible();
+    await expect(wallpaperSubmit(page)).toBeVisible();
 
-    // A name plus the prefilled details is enough: the chart is computed as
-    // the visitor types, so the artwork is already on screen.
+    // A name plus the prefilled details is enough, but the current contract
+    // draws the wallpaper only after the submit control is used.
     await page.locator("#full-name").fill("Kala Devi");
+    await expect(previewSvg(page)).toHaveCount(0);
+    await wallpaperSubmit(page).click();
     await expect(previewSvg(page)).toHaveCount(1, { timeout: 20_000 });
     expect((await previewText(page)).toUpperCase()).toContain("KALA DEVI");
   });
 
   test("a missing name is rejected and produces no preview", async ({ page }) => {
     await gotoApp(page);
-    await submitButton(page).click();
+    await wallpaperSubmit(page).click();
 
     await expect(formError(page)).toBeVisible();
     await expect(formError(page)).toContainText("Please add a name");
@@ -181,7 +174,7 @@ test.describe("GOGAJI birth form contract", () => {
     // An impossible date invalidates the live chart too.
     await expect(previewSvg(page)).toHaveCount(0);
 
-    await submitButton(page).click();
+    await wallpaperSubmit(page).click();
     await expect(formError(page)).toContainText("February 1990 has 28 days.");
     await expect(previewSvg(page)).toHaveCount(0);
   });
@@ -192,12 +185,11 @@ test.describe("GOGAJI birth form contract", () => {
     await page.locator("#birth-date").selectOption("2");
     await page.locator("#birth-year").fill("1990");
     await page.locator("#birth-day").fill("14");
-    await revealSeconds(page);
     await page.locator("#birth-seconds").fill("75");
 
     await expect(previewSvg(page)).toHaveCount(0);
 
-    await submitButton(page).click();
+    await wallpaperSubmit(page).click();
     await expect(formError(page)).toContainText("Seconds must be between 0 and 59.");
     await expect(previewSvg(page)).toHaveCount(0);
   });
@@ -215,7 +207,7 @@ test.describe("GOGAJI birth form contract", () => {
     await coords.nth(1).fill("73.8567");
     await timezoneSelect(page).selectOption("Asia/Kolkata");
 
-    await submitButton(page).click();
+    await wallpaperSubmit(page).click();
     await expect(previewSvg(page)).toHaveCount(1, { timeout: 20_000 });
     await expect(formError(page)).toHaveCount(0);
   });

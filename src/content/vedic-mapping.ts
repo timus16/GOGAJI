@@ -307,6 +307,60 @@ export const PLANET_ORDER: PlanetKey[] = [
   "sun", "moon", "mars", "mercury", "jupiter", "venus", "saturn", "rahu", "ketu",
 ];
 
+export type AspectType =
+  | "conjunction" | "sextile" | "square" | "trine" | "opposition";
+
+export interface AspectRule {
+  from: PlanetKey;
+  offsets: number[];
+  note: string;
+  provisional: boolean;
+}
+
+export const ASPECT_RULES: AspectRule[] = [
+  {
+    from: "mars",
+    offsets: [4, 7, 8],
+    note: "Parāśara: Maṅgala aspects the 4th, 7th and 8th signs from itself.",
+    provisional: false,
+  },
+  {
+    from: "jupiter",
+    offsets: [5, 7, 9],
+    note: "Parāśara: Guru aspects the 5th, 7th and 9th signs from itself.",
+    provisional: false,
+  },
+  {
+    from: "saturn",
+    offsets: [3, 7, 10],
+    note: "Parāśara: Śani aspects the 3rd, 7th and 10th signs from itself.",
+    provisional: false,
+  },
+  {
+    from: "rahu",
+    offsets: [5, 7, 9],
+    note: "PROVISIONAL: the nodal aspect rule is disputed; Rāhu is assigned the 5th, 7th and 9th aspects from itself.",
+    provisional: true,
+  },
+  {
+    from: "ketu",
+    offsets: [5, 7, 9],
+    note: "PROVISIONAL: the nodal aspect rule is disputed; Ketu is assigned the 5th, 7th and 9th aspects from itself.",
+    provisional: true,
+  },
+];
+
+export const ASPECT_NAMES: Record<AspectType, string> = {
+  conjunction: "conjuction/conjunction",
+  sextile: "ṣaṣṭi/sextile",
+  square: "caturviṃśati/square",
+  trine: "trikoṇa/trine",
+  opposition: "virodha/opposition",
+};
+
+export const ASPECT_NOTE =
+  "PROVISIONAL: classical authorities dispute Rāhu and Ketu aspects. This engine assigns them the 5th, 7th and 9th aspects provisionally.";
+
 /* --------------------------------------------------------------- nakshatras */
 
 type NRow = [

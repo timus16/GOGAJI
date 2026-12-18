@@ -18,6 +18,9 @@ Production: https://nakshatra-canvas.timus1666.workers.dev
 | `/sky` | Sky | Date scrubber, live transit map, retrograde markers, transit detail, AI reading | DONE |
 | `/atlas` | Nakshatra Atlas | All 27 nakṣatras, planet counts, detail panel, AI reading | DONE |
 | `/match` | Match | Two natal charts, eight koṭas, total score and band, AI reading | DONE |
+| `/face-reading` | Face Reading | On-device face morphysm studio - MediaPipe landmarks, a deterministic sign and feature reading, optional AI narrative | DONE (verified end to end in production) |
+| `/palm-reading` | Palm Reading | On-device samudrika studio - hand type, the four palm lines, the mounts, optional AI narrative | DONE (verified end to end in production) |
+| `/predictions` | Predictions Timeline | Vimśottarī predictions timeline from the engine, with themes, guidance and an optional AI narrative | DONE (verified end to end in production) |
 | `/profiles` | Profiles | Saved profiles, summaries, deep links, JSON export and import | DONE |
 | `/account` | Account | Sign in, sign up, quota, Premium activation | DONE |
 | `/wallpaper/:token` | Purchased wallpaper | The stored wallpaper for its owner, after payment | DONE |
@@ -123,6 +126,49 @@ Guest checkout is supported: an anonymous purchase request receives a signed gue
 - A total score out of 36 and a band: Excellent (28-36), Good (21-27), Average (18-20), Challenging (below 18).
 - An AI reading for the pair, served by `POST /api/interpret` with the `match` scope.
 
+## Face reading studio (`/face-reading`)
+
+- The photo is analysed in the browser with MediaPipe (`@mediapipe/tasks-vision`, loaded as a lazy chunk). The image
+  is never uploaded, never stored and never sent to the servers.
+- An 18+ confirmation is required before the camera or the analyser can be used.
+- The deterministic reading comes from `src/lib/face-analysis.ts` and `src/content/face-morphysm.ts`: fifteen measured
+  features, the closest-matching sign with its zone and traits, and the runner-up sign.
+- The optional AI narrative (`POST /api/interpret` with the `face` scope) receives only the derived numbers and the
+  trait text - never the photo and never the landmarks.
+- Face morphysm is a traditional, interpretive system for reflection and entertainment - not science, diagnosis or
+  prediction. The page carries that disclaimer and a caveat about lighting, camera angle and expression.
+- **Verified end to end in production** (2026-12-15, Worker `d3d38519-3c8a-423f-8cf3-af77bd0bbdcb`): the MediaPipe
+  wasm (14,754,812 bytes) and the face landmarker model (3,758,596 bytes) load from the CDN, the deterministic reading
+  renders and the AI narrative returns a non-degraded text. Covered by `tests/production-face-palm-e2e.spec.ts` and
+  `tests/production-ai-features.spec.ts`.
+
+## Palm reading studio (`/palm-reading`)
+
+- The same privacy model as the face studio: the palm photo is analysed on the device, never uploaded, never stored.
+- MediaPipe hand landmarks plus a deterministic line detector give the hand type, the four palm lines (life, head,
+  heart, fate) and the mounts, from `src/lib/palm-analysis.ts` and `src/content/palmistry.ts`.
+- The optional AI narrative (`POST /api/interpret` with the `palm` scope) receives only the derived numbers and the
+  trait text.
+- Samudrika is a traditional, interpretive system - not science, diagnosis or prediction - and the page carries that
+  disclaimer and a caveat about camera angle, hand position, lighting and contrast.
+- **Verified end to end in production** (2026-12-15, Worker `d3d38519-3c8a-423f-8cf3-af77bd0bbdcb`): the hand
+  landmarker model loads, the palm lines and the mounts are detected, and a "Fire hand" reading renders from the USDA
+  public-domain fixture. Covered by `tests/production-face-palm-e2e.spec.ts` and `tests/production-ai-features.spec.ts`.
+
+## Predictions timeline (`/predictions`)
+
+- The timeline is computed by `src/lib/predictions.ts` from `src/lib/astro.ts` (`calculateDasha`, Vimśottarī). It
+  shows the running period plus the next four mahādaśā periods.
+- Every window carries its dates, a headline theme, the focus areas it touches and a practical guidance note.
+- The deterministic timeline never depends on the AI. The optional narrative (`POST /api/interpret` with the
+  `prediction` scope) is a reflective layer over the same windows.
+- Without a chart the page shows an empty state and links to `/chart`.
+- The timeline is an indicative reading - not certainty and not a promise of events - and the disclaimer is shown above
+  the windows.
+- **Verified end to end in production** (2026-12-15, Worker `d3d38519-3c8a-423f-8cf3-af77bd0bbdcb`): the page renders
+  the timeline, or the chart-empty state, with no console, page or network errors. Covered by
+  `tests/production-ai-features.spec.ts`.
+
 ## Profiles (`/profiles`)
 
 - Profiles are saved in the browser and each one carries an engine-computed summary (lagna, Moon and nakṣatra,
@@ -143,8 +189,8 @@ Guest checkout is supported: an anonymous purchase request receives a signed gue
 
 ## AI interpretation scopes
 
-`POST /api/interpret` serves six scopes. Every scope reasons only from the facts the deterministic engine
-produced.
+`POST /api/interpret` serves nine scopes. Every scope reasons only from the facts the deterministic engine or the
+on-device analysis produced.
 
 | Scope | Page | What the reading covers |
 |---|---|---|
@@ -154,9 +200,38 @@ produced.
 | `sky` | `/sky` | The current transits |
 | `atlas` | `/atlas` | The selected nakṣatra, its lord, deity and gaṇa |
 | `match` | `/match` | The relationship between the two charts and their Moon signs |
+| `face` | `/face-reading` | The derived face-morphysm facts - dominant sign, zone, traits and measured features |
+| `palm` | `/palm-reading` | The derived samudrika facts - hand type, the four palm lines and the mounts |
+| `prediction` | `/predictions` | The deterministic Vimśottarī windows, their themes and guidance |
+
+The six chart scopes still require `birth` and compute a chart. `face`, `palm` and `prediction` take their own scope
+context instead and compute no chart - `birth` is optional for them and the matching context is required.
 
 Gemini is the only reading provider. When the provider fails, the response is marked `degraded: true` and the
 deterministic fact sheet is returned instead, so the page always renders something.
+
+## Privacy and safety
+
+- The camera stream and the chosen photo stay on the device. The image is analysed in the browser and is never
+  uploaded and never persisted.
+- The AI layer only ever receives derived features - measured numbers and trait text - never an image and never the
+  raw landmarks.
+- The face, palm and predictions readings are interpretive, not scientific. Each page carries a disclaimer, and the
+  predictions timeline states that its windows are indicative rather than certain.
+- **Verified in production** (2026-12-15): the only outbound requests from the face and palm flows are the app
+  assets, the MediaPipe wasm / loader / models and a text-only `/api/interpret` call. No image data is ever sent -
+  there is no `data:image` body and no `/api/generate` call. Asserted by `tests/production-face-palm-e2e.spec.ts`.
+
+## Production verification
+
+The Playwright suite runs against https://nakshatra-canvas.timus1666.workers.dev. The 2026-12-15 run against Worker
+`d3d38519-3c8a-423f-8cf3-af77bd0bbdcb` is 41/43 - the only 2 failures are HTTP 429 RATE-LIMITED responses from the
+daily anonymous quota during repeated test runs, not defects.
+
+| Spec | Covers |
+|---|---|
+| `tests/production-face-palm-e2e.spec.ts` | The face and palm flows end to end: the MediaPipe wasm and the landmarker models load, the deterministic reading renders, the AI narrative returns, and no image is uploaded |
+| `tests/production-ai-features.spec.ts` | The face 18+ gate and the on-device privacy copy, the palm capture controls, the predictions timeline and the readings-group links |
 
 ## Still in progress
 

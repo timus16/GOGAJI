@@ -7,9 +7,12 @@ interface LandingParams {
   name: string;
   subject: "self" | "child";
   autoGenerate: boolean;
+  initialDate: string;
+  initialTime: string;
+  initialPlace: string;
 }
 
-const NO_PARAMS: LandingParams = { name: "", subject: "self", autoGenerate: false };
+const NO_PARAMS: LandingParams = { name: "", subject: "self", autoGenerate: false, initialDate: "", initialTime: "", initialPlace: "" };
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -21,9 +24,13 @@ function Home() {
   useEffect(() => {
     const search = new URLSearchParams(window.location.search);
     const name = (search.get("name") ?? "").trim();
-    const subject = search.get("for") === "child" ? "child" : "self";
+    const subjectParam = search.get("for");
+    const subject = subjectParam === "child" || subjectParam === "girl" || subjectParam === "boy" ? "child" : "self";
     const autoGenerate = search.get("generate") === "1";
-    setParams({ name, subject, autoGenerate });
+    const initialDate = search.get("date") ?? "";
+    const initialTime = search.get("time") ?? "";
+    const initialPlace = search.get("place") ?? "";
+    setParams({ name, subject, autoGenerate, initialDate, initialTime, initialPlace });
   }, []);
 
   return (
@@ -34,6 +41,9 @@ function Home() {
           initialName={params.name}
           subject={params.subject}
           autoGenerate={params.autoGenerate}
+          initialDate={params.initialDate}
+          initialTime={params.initialTime}
+          initialPlace={params.initialPlace}
         />
       </div>
       <footer className="mx-auto max-w-6xl px-5 pb-14 text-center text-[0.7rem] leading-relaxed text-neutral-500">

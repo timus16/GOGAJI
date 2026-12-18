@@ -33,7 +33,8 @@ test.describe("GOGAJI deterministic core", () => {
     expect(response.status()).toBe(200);
     const html = await response.text();
     expect(html).toContain("Nakshatra Canvas");
-    expect(html).toContain("your kundli as wallpaper");
+    expect(html).toContain("as consecrated art");
+    expect(html).toContain("Your birth chart as a living wallpaper. Vedic precision meets cinematic craft.");
   });
 
   test("computeChart returns the expected nakshatra, pada, lagna and ruling planet", () => {

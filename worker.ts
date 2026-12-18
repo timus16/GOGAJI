@@ -1,4 +1,5 @@
 import handler from "./dist/server/server.js";
+import { CSP_HEADER } from "./scripts/csp";
 
 interface AssetsBinding {
   fetch: (input: Request) => Promise<Response>;
@@ -11,8 +12,6 @@ interface Env {
 const fetchHandler = handler as {
   fetch: (request: Request) => Response | Promise<Response>;
 };
-
-const CSP_HEADER = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 function addSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);

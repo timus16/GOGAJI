@@ -10,11 +10,7 @@ function rateLimitPerMinute(): number {
 }
 
 function getClientIp(request?: Request): string | undefined {
-  if (!request) return undefined;
-  const connectingIp = request.headers.get("cf-connecting-ip")?.trim();
-  if (connectingIp) return connectingIp;
-  const forwarded = request.headers.get("x-forwarded-for");
-  return forwarded?.split(",")[0]?.trim() || undefined;
+  return request?.headers.get("cf-connecting-ip")?.trim() || undefined;
 }
 
 function getRequestIp(request?: Request): string {
@@ -47,7 +43,6 @@ export function checkRateLimit(request?: Request, options?: RateLimitOptions): s
   const windowMs = options?.windowMs ?? RATE_LIMIT_WINDOW_MS;
   const clientIp = getClientIp(request);
   const customKey = options?.key;
-  if (!clientIp && options?.allowMissingIp && !options?.keySuffix && !customKey) return undefined;
 
   const now = Date.now();
   const key = customKey
@@ -81,7 +76,6 @@ export function checkGenerationRateLimit(request: Request): string | undefined {
     limit: GENERATION_RATE_LIMIT_MAX_REQUESTS,
     windowMs: GENERATION_RATE_LIMIT_WINDOW_MS,
     scope: "generation",
-    allowMissingIp: true,
     message: GENERATION_RATE_LIMIT_MESSAGE,
   });
 }
@@ -100,7 +94,6 @@ export async function checkAuthRateLimit(
     limit: AUTH_RATE_LIMIT_MAX_REQUESTS,
     windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
     scope: "auth:" + scope,
-    allowMissingIp: true,
     message: AUTH_RATE_LIMIT_MESSAGE,
   });
   if (ipLimited) return ipLimited;
@@ -111,7 +104,6 @@ export async function checkAuthRateLimit(
     limit: AUTH_RATE_LIMIT_MAX_REQUESTS,
     windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
     scope: "auth:" + scope,
-    allowMissingIp: true,
     message: AUTH_RATE_LIMIT_MESSAGE,
     key: "auth:" + scope + ":account:" + suffix,
   });

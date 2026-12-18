@@ -4,7 +4,7 @@ A Vedic astrology platform that turns a birth chart into a wallpaper. The chart 
 the browser; the AI layer only adds a reading and an artwork on top and never breaks the page.
 
 **Production:** https://nakshatra-canvas.timus1666.workers.dev - the current build is deployed and production-verified
-(Worker `d18e4964-c21c-4837-a6cd-15f89812787a`).
+(Worker `d3d38519-3c8a-423f-8cf3-af77bd0bbdcb`, verified on 2026-12-15).
 
 ## Features
 
@@ -19,12 +19,22 @@ the browser; the AI layer only adds a reading and an artwork on top and never br
 | `/sky` | Sky | Date scrubber, transit map with retrograde markers, transit detail, AI reading | DONE |
 | `/atlas` | Nakshatra Atlas | All 27 nakṣatras, planet counts, detail panel, AI reading | DONE |
 | `/match` | Match | Two natal charts, eight koṭas, total score and band, AI reading | DONE |
+| `/face-reading` | Face Reading | On-device face morphysm studio - the photo never leaves the device, optional AI narrative | DONE |
+| `/palm-reading` | Palm Reading | On-device samudrika studio - the photo never leaves the device, optional AI narrative | DONE |
+| `/predictions` | Predictions Timeline | Vimśottarī predictions timeline with themes and guidance, optional AI narrative | DONE |
 | `/profiles` | Profiles | Saved profiles, summaries, deep links, JSON export and import | DONE |
 | `/account` | Account | Sign in, sign up, quota, Premium activation | DONE |
 | `/wallpaper/:token` | Purchased wallpaper | The stored wallpaper for its owner, after payment | DONE |
 
-The AI interpretation service (`POST /api/interpret`) serves six scopes: `reading`, `dasha`, `rashifal`, `sky`,
-`atlas` and `match`.
+The AI interpretation service (`POST /api/interpret`) serves nine scopes: `reading`, `dasha`, `rashifal`, `sky`,
+`atlas`, `match`, `face`, `palm` and `prediction`. The last three take their own scope context and need no birth
+chart, and the face and palm photos never leave the device.
+
+Three pages ship with this release: `/face-reading`, `/palm-reading` and `/predictions`. The face and palm photos
+are analysed on the device - MediaPipe runs in the browser, and the photo is never uploaded, never stored and never
+sent to the server. Only the derived numbers and the trait text ever reach `POST /api/interpret`. The predictions
+timeline is computed from the engine (`calculateDasha`) and never depends on the AI. All three were verified end to
+end in production on 2026-12-15.
 
 Still in progress: divisional charts (D1/D9/D10/D12), short PII-free share tokens, a per-profile gallery,
 server-side PNG sizes and additional regional anchors. See `docs/FEATURES.md` for the full list and
@@ -66,7 +76,8 @@ If Bun is not installed, run the scripts through it with `npx -y --package bun b
 
 ```
 Browser
-  Generator / Chart / Wheel / Child Wallpaper / Dasa / Rashifal / Sky / Atlas / Match / Profiles / Account
+  Generator / Chart / Wheel / Child Wallpaper / Face / Palm / Predictions / Dasa / Rashifal / Sky / Atlas /
+  Match / Profiles / Account
         |
         v
   Chart context  (src/lib/chart-store.ts -> src/components/ChartProvider.tsx)
@@ -106,7 +117,7 @@ The full reference lives in `docs/API.md`. The endpoints that exist today:
 | POST | `/api/generate` | Chart summary, conditions, reading, artwork (quota + rate limited) |
 | POST | `/api/preview` | Same shape as `/api/generate` without the quota gate |
 | POST | `/api/preview/lightweight` | Deterministic chart and SVG only, no AI |
-| POST | `/api/interpret` | AI reading for one of six scopes |
+| POST | `/api/interpret` | AI reading for one of nine scopes |
 | POST | `/api/events` | Server-Sent Events stream of the live sky |
 | GET | `/api/job/:id` | Async job status |
 | POST | `/api/auth/login` `/register` `/logout` `/session` `/quota` `/premium` | Account surface |
@@ -181,13 +192,21 @@ bun run scripts/validate-chart.ts
 # End-to-end browser tests against production
 bunx playwright test
 
+# Face and palm production end-to-end run
+npx playwright test tests/production-face-palm-e2e.spec.ts
+
+# AI features: the face gate, the palm controls, the predictions timeline
+npx playwright test tests/production-ai-features.spec.ts
+
 # Production smoke
 curl -s -o /dev/null -w "%{http_code}\n" https://nakshatra-canvas.timus1666.workers.dev/
 ```
 
 `playwright.config.ts` points `baseURL` at https://nakshatra-canvas.timus1666.workers.dev, so the E2E suite and
 the smoke check run against the deployed Worker and never against localhost. The production build was
-production-verified on 2026-12-04 (Worker `ffc9f284`, commit `2bbfbfe`).
+production-verified on 2026-12-04 (Worker `ffc9f284`, commit `2bbfbfe`). The current release was production-verified
+on 2026-12-15 (Worker `d3d38519-3c8a-423f-8cf3-af77bd0bbdcb`): the full Playwright suite is 41/43, and the only 2
+failures are HTTP 429 RATE-LIMITED responses from the daily anonymous quota during repeated test runs, not defects.
 
 ### Deployment
 
@@ -207,15 +226,18 @@ See `docs/DEPLOYMENT.md` for the bindings, secrets, verification and rollback pr
 src/
   components/          ChartProvider, Generator, GenerateWallpaper, ChildWallpaper, MotionPreference,
                        ZodiacWheel, RashiChart, Starfield, AiReading, AccountPanel, Chrome,
+                       FaceReadingStudio, PalmReadingStudio, PredictionTimeline,
                        ui/ (ClientOnly, Toast)
   content/             vedic-mapping.ts, nakshatras.ts, problems.ts, life-areas.ts, regional.ts,
-                       yantras.ts
+                       yantras.ts, face-morphysm.ts, palmistry.ts
   hooks/               React hooks
   lib/                 astro.ts (the only engine), chart-store.ts, exporter.ts, wallpaper.ts,
                        gemini.ts, nvidia.ts, env.ts, astrology-pipeline.ts,
-                       regional-calculations.ts, yantra-selection.ts, yantra-art.ts, ui.tsx
-  routes/              index, chart, canvas, child-wallpaper, dasha, rashifal, sky, atlas,
-                       match, profiles, account, wallpaper/$token, api/*
+                       regional-calculations.ts, yantra-selection.ts, yantra-art.ts, ui.tsx,
+                       face-analysis.ts, palm-analysis.ts, predictions.ts
+  routes/              index, chart, canvas, child-wallpaper, face-reading, palm-reading,
+                       predictions, dasha, rashifal, sky, atlas, match, profiles, account,
+                       wallpaper/$token, api/*
   server/              ai.ts, interpret.ts, auth*.ts, session-*.ts, quota.server.ts,
                        rate-limit.server.ts, db.ts, price-table.server.ts, jobs-do.ts
   styles/              app.css, motion.css

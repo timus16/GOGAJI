@@ -1,6 +1,7 @@
 import { $ } from "bun";
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync, cpSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { CSP_HEADER } from "./csp";
 
 const root = resolve(import.meta.dir, "..");
 process.chdir(root);
@@ -105,7 +106,7 @@ const fetchHandler = handler as {
   fetch: (request: Request) => Response | Promise<Response>;
 };
 
-const CSP_HEADER = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https://*.workers.dev https://api.nvidia.com https://api.openai.com https://generativelanguage.googleapis.com https://openrouter.ai https://geocoding-api.open-meteo.com https://photon.komoot.io https://nominatim.openstreetmap.org https://timeapi.io; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const CSP_HEADER = ${JSON.stringify(CSP_HEADER)};
 
 function addSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);

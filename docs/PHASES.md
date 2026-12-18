@@ -34,9 +34,16 @@ listed as if it existed.
 | P10 Shared AI Interpretation Service | One Gemini-only interpretation API with deterministic fallback | Backend/AI | DONE | - |
 | P11 Wallpaper Flagship Pipeline | BYOK -> AI art + deterministic SVG, gallery, PNG export | Backend/AI + Frontend | DONE (implemented scope) | Per-profile gallery/history and server-side PNG sizes are open |
 | P12 Account, Quota, Payments | Secure session, enforced quota, payment integrity | Backend/Security | DONE (with caveats) | PBKDF2 -> scrypt, durable rate limiter, credits ledger |
-| P13 Production QA, Perf, A11y | 0 tsc errors, green probe/validator, Playwright against deployed URL | QA | DONE | - (the bundle budget and the CI gates are tracked in Known Remaining Gaps and Risks) |
+| P13 Production QA, Perf, A11y | 0 tsc errors, green probe/validator, Playwright against deployed URL | QA | DONE (41/43 in production; the 2 failures are HTTP 429 quota responses, not defects) | - (the bundle budget and the CI gates are tracked in Known Remaining Gaps and Risks) |
 | P14 Docs and Release | Docs match reality, commit + push, key rotation | Release | DONE (owner actions open) | Owner must rotate `GEMINI_API_KEY` + `NVIDIA_API_KEY` and set `RAZORPAY_WEBHOOK_SECRET` |
 | Release d18e4964 | Child studio, premium yantra, motion controls and hardened guest purchases | Product / Docs | SHIPPED | Known gaps below |
+| P15 On-device Studios and Predictions Timeline | Face morphysm, samudrika and a Vimśottarī predictions timeline, plus three chartless interpretation scopes | Frontend + Backend | SHIPPED - VERIFIED END TO END IN PRODUCTION (Worker d3d38519) | - |
+| Release d3d38519 | On-device studios verified in the browser, CSP hardening, generator fixes, accessibility fixes | Product / Docs | SHIPPED | Known gaps below |
+| P16 Engine varga charts and drishti | D1/D9/D10/D12 vargas and planetary aspects computed in the engine | Engine | PLANNED | - |
+| P17 Account hardening, global limits and the credits ledger | A stronger password scheme, one shared rate limit, a spendable credits ledger | Backend/Security | PLANNED | Owner decision on the password KDF and on the quota-versus-ledger rule |
+| P18 PII-free share tokens and the profile wallpaper gallery | Short signed share tokens, a server-backed gallery and purchase history | Backend + Frontend | PLANNED | Owner decision on the share PII policy |
+| P19 Release gates: bundle, paint, CI and regional anchors | Enforced bundle budgets, a gated deploy, pinned regional truth | QA/Platform | PLANNED | P16, P18 |
+| P20 On-device studios: runtime, accuracy and narrative tier | A reliable MediaPipe path, a measured accuracy contract, a stated narrative policy | Frontend + Backend | PARTIALLY DONE (runtime: the CDN path works with the CSP fixed; the accuracy contract and the narrative tier are open) | P16, P17, P19 |
 
 ## Phase 0 - Baseline and Deploy Integrity
 
@@ -504,14 +511,20 @@ wins (gap audit P0-3). A shared service is also the only way to apply one rate l
 sky, atlas and match; the provider is Gemini only; the prompt is the canonical `buildReadingPrompt` plus a
 separated scope block; `degraded: true` means a provider failure only and the deterministic engine-fact fallback
 is returned instead; a per-request BYOK key overrides the environment key; and the route sits behind both the
-rate limiter and the per-user / anonymous quota gate.
+rate limiter and the per-user / anonymous quota gate. The service now also serves the `face`, `palm` and `prediction`
+scopes: they take a scope-specific context instead of a birth chart, `birth` is optional for them, no chart is
+computed, and a missing or malformed context answers HTTP 400 `INVALID_CONTEXT`; the six chart scopes still require
+`birth` and still answer HTTP 400 `INVALID_BIRTH`.
 
 **Notes.** Evidence: `src/server/interpret.ts` (the scope registry, `scopeFacts`, the separated
 `--- SCOPE FOCUS ---` block, the 60s timeout and the deterministic fallback),
 `src/routes/api/interpret.ts` (body validation, the 400 codes, the rate-limit and quota gates, the
 `{ text, degraded, model }` response), `src/lib/gemini.ts` (`buildReadingPrompt`, `ReadingProvider = "gemini"` -
 no other reading provider is called), `src/lib/env.ts` (`getKey`: override > Workers binding > `process.env`),
-`src/server/rate-limit.server.ts` (the generation scope), `src/server/quota.server.ts` (`enforceQuota`).
+`src/server/rate-limit.server.ts` (the generation scope), `src/server/quota.server.ts` (`enforceQuota`). The three
+chartless scopes are validated in `src/routes/api/interpret.ts` (`parseFaceContext`, `parsePalmContext`,
+`parsePredictionContext`) and rendered by the standalone fact blocks in `src/server/interpret.ts`; the caps are 12
+traits of 120 characters, 20 features, 8 lines, 12 mounts and 12 prediction windows with 8 focus entries each.
 
 ## Phase 11 - Wallpaper Flagship Pipeline
 
@@ -558,6 +571,10 @@ chart. Release d18e4964 adds the browser-only Child Wallpaper studio, the two-ti
 shared reduced-motion / manual-pause controls. OPEN: a per-profile gallery/history and server-side PNG sizes beyond
 the client 2400x2400 export.
 
+**Generator fixes.** The 2026-12-15 production run found and fixed two generator defects: the hero hand-off
+(`/?name=...`) did not fill the name field, because the state was initialised once, and the selected focus area was
+dropped before the deterministic SVG was rendered, so the focus band never appeared.
+
 **Notes.** Evidence: `src/routes/api/generate.ts` (the rate-limit and quota gates, `parseWallpaperRequest`),
 `src/server/ai.ts` (the Premium-only BYOK check, the parallel reading and image budgets, the deterministic SVG
 fallback), `src/lib/wallpaper.ts` (the SVG composition and the focus-area motifs), `src/lib/nvidia.ts` (the image
@@ -573,7 +590,9 @@ The planned
 `src/routes/api/wallpapers.ts`, `src/routes/api/wallpapers/$id.ts`, `src/components/WallpaperGrid.tsx`,
 `src/components/WallpaperDetail.tsx`, `src/components/CreditWallet.tsx` and `src/components/ui/Banner.tsx` are
 **not** in the tree; `src/routes/wallpaper/$token.tsx` serves one purchased wallpaper by token. The debug and
-test-body routes (`src/routes/api/debug/db.ts`, `src/routes/api/test-body/route.ts`) are gone.
+test-body routes (`src/routes/api/debug/db.ts`, `src/routes/api/test-body/route.ts`) are gone. Generator evidence for
+the two fixes above: `src/components/Generator.tsx` (the `initialName` effect that refills the name field and the
+`focusAreas` passed to the deterministic SVG render).
 
 ## Phase 12 - Account, Quota, Payments
 
@@ -679,10 +698,33 @@ share link, atlas `?nak=` preselection, the 12-house interaction, the north and 
 match AI, the daśā / rashifal / sky / atlas AI interpretation and the profiles deep links. The whole run passes
 with 0 console, page, network and HTTP errors; `npx tsc --noEmit` reports 0 errors and the probe and the
 validator are green. The repo's Playwright baseURL points at production, never at localhost. Residual: the
-measured bundles exceed the recorded budgets (entry chunk 289.42 kB / gzip 88.68 kB against a 230.20 kB /
-74.40 kB target; CSS 85.86 kB / gzip 15.58 kB against 80.83 kB / 14.98 kB), the CI workflow still runs build and
+measured bundles exceed the recorded budgets (entry client chunk 292.35 kB / gzip 89.49 kB against a 230.20 kB /
+74.40 kB target; CSS `app` 88.74 kB against the 80.83 kB target), the CI workflow still runs build and
 deploy only, and the planned `tests/dashboard.spec.ts`, `tests/mobile.spec.ts` and `tests/premium.spec.ts` are
 **not** in the tree.
+
+**Production run, 2026-12-15.** The suite was re-run against Worker `d3d38519-3c8a-423f-8cf3-af77bd0bbdcb`:
+**41 of 43 tests pass**. The only 2 failures are HTTP 429 RATE-LIMITED responses caused by the daily anonymous
+quota during repeated test runs, not defects.
+
+**Content-Security-Policy.** The policy was extended so the on-device studios can run in production
+(`worker.ts`): `script-src` gains `'wasm-unsafe-eval'` and `https://cdn.jsdelivr.net`; `img-src` gains
+`blob:`; `connect-src` gains `https://cdn.jsdelivr.net` and `https://storage.googleapis.com`; `worker-src
+'self' blob:` and `media-src 'self' blob:` were added. No wildcards were introduced and the rest of the policy
+is unchanged.
+
+**Defects found by the end-to-end run and fixed.**
+
+1. The CSP `img-src` blocked the `blob:` image URL the studios used for the uploaded file.
+2. The CSP `script-src` blocked the MediaPipe loader script, so the wasm and the models never loaded.
+3. The PNG export failed with an `EncodingError` because it rasterised through a `blob:` URL. It now uses a
+   `data:` URL and no longer depends on the CSP.
+
+**Accessibility fixes.** Every `<select>` now has an accessible name, and the footer meta lines no longer use
+the failing `text-mute/60` colour.
+
+The same run also surfaced the two generator defects recorded under Phase 11 - the hero hand-off name field and
+the dropped focus area.
 
 **Notes.** Evidence: `playwright.config.ts` (`baseURL: "https://nakshatra-canvas.timus1666.workers.dev"`, no
 `webServer`), `tests/generator.spec.ts`, `tests/comprehensive-qa.spec.ts`, `tests/qa-comprehensive.spec.ts`,
@@ -694,6 +736,15 @@ content-type, `/api/debug/db` answering 404, `POST /api/auth/session` answering 
 answering with the engine-derived `currentMahadasha` / `currentAntardasha`, and `POST /api/interpret` with scope
 `sky` answering with a non-empty text. Not in the tree: `src/lib/sentry.ts` and `src/lib/sentry.worker.ts` -
 Sentry is a declared dependency but has no init module in the repo.
+
+**Release evidence.** `worker.ts` (the extended CSP), `src/lib/exporter.ts` (the `data:` URL PNG export),
+`src/components/Chrome.tsx` (the footer meta colour), `src/components/Generator.tsx` (the accessible `<select>`
+names), `tests/production-face-palm-e2e.spec.ts` and `tests/production-ai-features.spec.ts`.
+
+**Bundle impact.** The new routes are code-split: `predictions` 9.38 kB, `face-reading` 23.41 kB and `palm-reading`
+30.71 kB are lazy chunks, and `vision_bundle` 154.30 kB (MediaPipe) is loaded only by the face and palm routes. The
+MediaPipe wasm (14.75 MB) and the landmarker models are fetched from the CDN at runtime, and only when the user starts
+an analysis.
 
 ## Phase 14 - Docs and Release
 
@@ -740,11 +791,68 @@ the key secret as its fallback.
 
 **Notes.** Evidence: `README.md`, `docs/API.md`, `docs/FEATURES.md`, `docs/DEPLOYMENT.md`, `docs/PHASES.md`,
 `.github/workflows/deploy.yml`, `src/server/db.ts`, `src/routes/api/auth/quota.ts`. Current deployed Worker version:
-`d18e4964-c21c-4837-a6cd-15f89812787a` at
+`d3d38519-3c8a-423f-8cf3-af77bd0bbdcb` (production-verified on 2026-12-15) at
 https://nakshatra-canvas.timus1666.workers.dev. The release adds the Child Wallpaper studio, Premium Yantra and
 motion controls, and hardens the guest purchase path with SKU-aware pricing, request bounds and payment rate limits.
 Residual: the planned health endpoint is **not** in the tree - there is no `/api/health`; and secret scanning and a
 dependency audit are **not** wired into CI.
+
+## Phase 15 - On-device Studios and Predictions Timeline
+
+**Goal.** Three new surfaces - an on-device face morphysm studio, an on-device samudrika studio and a Vimśottarī
+predictions timeline - plus the interpretation scopes that narrate them.
+
+**Why now.** The product had no path that used a camera, and the predictions timeline needed a compact,
+forward-looking view of the daśā sequence that `/dasha` does not present.
+
+**Scope.**
+
+- `src/routes/face-reading.tsx`, `src/components/FaceReadingStudio.tsx` - the face morphysm studio.
+- `src/lib/face-analysis.ts`, `src/content/face-morphysm.ts` - the deterministic face reading and its content table.
+- `src/routes/palm-reading.tsx`, `src/components/PalmReadingStudio.tsx` - the samudrika studio.
+- `src/lib/palm-analysis.ts`, `src/content/palmistry.ts` - the deterministic palm reading and its content table.
+- `src/routes/predictions.tsx`, `src/components/PredictionTimeline.tsx`, `src/lib/predictions.ts` - the timeline.
+- `src/server/interpret.ts`, `src/routes/api/interpret.ts` - the `face`, `palm` and `prediction` scopes.
+
+**Acceptance criteria.**
+
+- The face and palm studios analyse the image in the browser; no image is uploaded or persisted.
+- The face studio requires the 18+ confirmation before the camera or the analyser can be used.
+- The deterministic face reading names the closest sign, its zone and its traits, and measures every feature.
+- The deterministic palm reading names the hand type, the four palm lines and the mounts.
+- The predictions timeline shows the running period plus the next four mahādaśā periods, each with themes and
+  guidance.
+- The timeline is computed from `calculateDasha` in `src/lib/astro.ts` and never depends on the AI.
+- `POST /api/interpret` accepts the `face`, `palm` and `prediction` scopes with a bounded context and no birth chart.
+- The AI layer receives only derived numbers and trait text.
+
+**Dependencies.** P10 (the interpretation service), P13 (bundle measurement).
+
+**Status.** SHIPPED AND VERIFIED END TO END IN PRODUCTION - the three routes ship, MediaPipe is loaded as a lazy
+chunk only on the face and palm routes, the three chartless scopes are served with a deterministic fallback, and
+every reading carries an interpretive disclaimer. The 2026-12-15 production run against Worker
+`d3d38519-3c8a-423f-8cf3-af77bd0bbdcb` confirmed the full browser flow:
+
+- `/face-reading`: the MediaPipe wasm (14,754,812 bytes) and the face landmarker model (3,758,596 bytes) load
+  from the CDN, the deterministic reading renders, and the AI narrative returns a non-degraded text.
+- `/palm-reading`: the hand landmarker model loads, the palm lines and the mounts are detected, and a "Fire hand"
+  reading renders from the USDA public-domain fixture.
+- The privacy check passes: the only outbound requests are the app assets, the MediaPipe wasm / loader / models and
+  a text-only `/api/interpret` call. No image data is ever sent - no `data:image` body and no `/api/generate` call.
+- `/predictions` ships with the same release, computed from `calculateDasha` in the engine.
+
+**Notes.** Evidence: `src/components/FaceReadingStudio.tsx` (the camera, the analyser, the 18+ gate and the `face`
+scope call), `src/components/PalmReadingStudio.tsx` (the same for the palm studio and the `palm` scope),
+`src/components/PredictionTimeline.tsx` (the timeline and the `prediction` scope call), `src/lib/face-analysis.ts`,
+`src/lib/palm-analysis.ts` and `src/lib/predictions.ts` (the deterministic readings and the timeline),
+`src/content/face-morphysm.ts` and `src/content/palmistry.ts` (the content tables), `src/server/interpret.ts` (the
+standalone fact blocks) and `src/routes/api/interpret.ts` (the context validators and the caps).
+
+**Production evidence.** `tests/production-face-palm-e2e.spec.ts` (the face flow, the palm flow and the "never
+upload images or call wallpaper generation" check), `tests/production-ai-features.spec.ts` (the 18+ gate and the
+on-device privacy copy, the palm capture controls, the predictions timeline and the readings-group links),
+`tests/fixtures/README.md` (the public-domain face and palm fixtures) and `src/lib/exporter.ts` (the `data:` URL
+PNG export).
 
 ## Critical Path
 
@@ -783,3 +891,159 @@ P0 is not a wave: it runs continuously from the start and is a precondition for 
   the repository, but the pasted values remain live until revocation.
 - The unused D1 database `nakshatra-canvas-db` still has an old schema and no Worker binding. It should be removed or
   deliberately migrated after its data is checked.
+
+- The MediaPipe runtime is fetched from a third-party CDN at analysis time (the wasm is ~14.75 MB plus the models).
+  The CDN runtime itself works end to end in production since the CSP was fixed (2026-12-15), but the `nosimd`
+  fallback path still 404s and there is still no integrity check, size preflight or retry.
+- The production Playwright suite is 41/43: the 2 failures are HTTP 429 RATE-LIMITED responses from the daily
+  anonymous quota during repeated test runs, so the suite needs a quota-aware budget or a separate test identity.
+- The face and palm readings carry no confidence score and no labelled calibration set, so the stated accuracy limits
+  live only in the page disclaimers.
+- The three chartless scopes have no narrative policy: no tier rule, no quota rule and no per-scope prompt boundary
+  beyond the one-line scope instruction in `src/server/interpret.ts`.
+- The predictions timeline reads only `calculateDasha(chart, "vimshottari")`; no other daśā system and no deeper
+  sub-period chain is used.
+- A varga house system is not chosen; whole-sign houses are the only house rule the engine has.
+- The share-link PII policy (birth name, date and place inside a shared link) is undecided.
+## Phase plan P16-P20 - remaining features
+
+Research was done against the shipped tree, not against the recovered plans. The findings below are the evidence base
+for the five phases; every phase row names the file that proves the current state.
+
+### Research findings
+
+- **Varga charts (D1 / D9 / D10 / D12).** Exists: `src/lib/astro.ts` exposes one rāśi chart only - `Chart`
+  (`src/lib/astro.ts:95`) and `computeChartSync` (`src/lib/astro.ts:354`); no varga or divisional symbol exists in
+  `src/lib` or `src/content`, and `/canvas` (`src/routes/canvas.tsx`) renders the rāśi chart alone. Missing: the
+  divisional sign mapping, per-varga placements and a varga selector. Constraint: engine-only maths - `src/lib/astro.ts`
+  is the only source of positions, houses, padas and retrogression (`AGENTS.md`,
+  `.kilo/skills/kundli-engine/SKILL.md`).
+- **Drishti (planetary aspects).** Exists: a private `DRISHTI` table inside the wheel
+  (`src/components/ZodiacWheel.tsx:32` - Mars 4/7/8, Jupiter 5/7/9, Saturn 3/7/10, Rāhu and Ketu 5/7/9) with the
+  aspect lines drawn at `src/components/ZodiacWheel.tsx:102`; the pipeline still emits empty `aspects: []` and
+  `conjunctions: []` (`src/lib/astrology-pipeline.ts:330`, `src/lib/astrology-pipeline.ts:378`). Missing: an
+  engine-owned aspect table and a result that reaches the chart, the report and the fact sheet. Constraint: no
+  chart-derived constant outside the engine or the content tables, and an unverifiable rule is marked PROVISIONAL
+  in-file rather than asserted (`.kilo/skills/astrology-premium-service/SKILL.md`).
+- **Share tokens and PII-free sharing.** Exists: the legacy `?chart=` parameter still carries raw chart JSON on seven
+  routes (`src/routes/canvas.tsx:222`, `src/routes/dasha.tsx:66`, `src/routes/rashifal.tsx:94`, `src/routes/sky.tsx:74`,
+  `src/routes/atlas.tsx:58`, `src/routes/match.tsx:278`, `src/routes/profiles.tsx:125`); the browser store is
+  `src/lib/chart-store.ts`; a purchased wallpaper is reachable only through its own id and only for its owner
+  (`src/routes/wallpaper/$token.tsx:44` → `getWallpaperForOwner`, `src/server/db.ts:845`). Missing: a short signed
+  PII-free chart token with an expiry and a share path for a wallpaper. Constraint: no birth PII in a URL, a signed
+  short-lived token, and the owner check may only be relaxed by an explicit owner decision.
+- **Profile wallpaper gallery and purchase history.** Exists: profiles are browser-local
+  (`src/routes/profiles.tsx`, `localStorage` key `gogaji.profiles`), the server already stores wallpapers per user
+  (`src/server/db.ts:120` schema, `insertWallpaper` at `src/server/db.ts:781`, `getWallpaperForOwner` at
+  `src/server/db.ts:845`), and the account page shows quota and Premium (`src/routes/account.tsx`). Missing: a list
+  endpoint, the gallery surface and any link between a profile and its wallpapers. Constraint: the server is the store
+  of a purchase; the browser cannot own a purchase history.
+- **Regional anchors.** Exists: 36 state and UT traditions with reckoning, era, new-year, 12 rāśis and 27 nakṣatras
+  (`src/content/regional.ts:71`, alias matching at `src/content/regional.ts:242`), and the validator pins 1992-08-14,
+  2024-04-09 and 1992-09-15 with a non-zero exit on failure (`scripts/validate-chart.ts:134` to
+  `scripts/validate-chart.ts:200`). Missing: per-state anchors, a shape assertion on every entry, and an assertion that
+  the solar new-years stay solar. Constraint: the engine computes every value, the reckoning assignment is published
+  practice and stays PROVISIONAL pending Jyotiṣa review (`.kilo/skills/regional-panchanga/SKILL.md`).
+- **Credential hardening (PBKDF2 to scrypt).** Exists: `src/server/auth.ts` hashes with PBKDF2-HMAC-SHA-256 at
+  100 000 iterations in a versioned `pbkdf2-sha256$v1$…` format and still verifies the legacy `pbkdf2$…` form
+  (`src/server/auth.ts:15`, `src/server/auth.ts:157` to `src/server/auth.ts:200`); an unknown account runs a dummy KDF
+  (`src/server/auth-core.server.ts`). Missing: the new scheme, a rehash-on-login upgrade and a path for accounts that
+  never sign in. Constraint: the deployed runtime is a Cloudflare Worker and its `SubtleCrypto` surface exposes PBKDF2,
+  not scrypt - the KDF and its cost budget have to be confirmed on the runtime before the migration is designed.
+- **Per-instance rate limiting.** Exists: an in-memory fixed-window map keyed by `cf-connecting-ip` and then
+  `x-forwarded-for` (`src/server/rate-limit.server.ts:29`, `src/server/rate-limit.server.ts:12` to
+  `src/server/rate-limit.server.ts:22`) with the generation, auth, payment and wallpaper scopes. Missing: a store
+  shared by every Worker instance, so the documented limits are global per IP. Constraint: Durable Objects are already
+  in use for jobs (`src/server/jobs-do.ts`), so the limiter can be a singleton DO with a local fallback that fails open.
+- **Credits ledger.** Exists: `users.credits` in the schema (`src/server/db.ts:114`), 5 credits granted at signup
+  (`src/server/db.ts:464`), `getCredits` (`src/server/db.ts:532`), `deductCredits` (`src/server/db.ts:565`) and
+  `deductGenerationCredit` (`src/server/quota.server.ts:206`) - exported but never called; credit packs are defined in
+  `src/lib/payments/credit-packs.ts`. Missing: an append-only earn and spend ledger, the spend on the paid path and
+  the balance UI. Constraint: the daily quota and the credit ledger would both gate a generation - one of them has to
+  be the named source of truth for a paid run.
+- **Bundle budget and paint cost.** Exists: the recorded budget - entry ≤ 230.20 kB (gzip ≤ 74.40 kB) and CSS
+  ≤ 80.83 kB (gzip ≤ 14.98 kB) - against the measured entry 292.35 kB / gzip 89.49 kB and CSS `app` 88.74 kB
+  (P13 status), and the client build groups react, framer-motion, gsap, lucide and tanstack (`vite.config.ts:40` to
+  `vite.config.ts:52`). Missing: a measured gate in CI and a paint budget - `Reveal` mounts a framer-motion
+  `whileInView` observer on every section (`src/lib/ui.tsx:12` to `src/lib/ui.tsx:48`) and the noise is a live
+  `feTurbulence` filter (`src/styles/app.css:195`, `src/lib/wallpaper.ts:952`, `src/lib/yantra-art.ts:371`).
+  Constraint: the entry-chunk budget, the reduced-motion default and the visual identity of the noise texture.
+- **New-release follow-ups (face, palm, predictions).** Exists: the three routes and their deterministic readers
+  (`src/lib/face-analysis.ts`, `src/lib/palm-analysis.ts`, `src/lib/predictions.ts`) with the `face`, `palm` and
+  `prediction` scopes served by `src/server/interpret.ts` (standalone fact blocks, scope instructions at
+  `src/server/interpret.ts:63`) and validated in `src/routes/api/interpret.ts`; MediaPipe is a lazy chunk
+  (`vision_bundle` 154.30 kB) whose wasm (~14.75 MB) and models are fetched from `cdn.jsdelivr.net` and
+  `storage.googleapis.com` at analysis time (`src/components/FaceReadingStudio.tsx:7`,
+  `src/components/PalmReadingStudio.tsx:13`) with a GPU-to-CPU delegate fallback
+  (`src/components/FaceReadingStudio.tsx:46`). Missing: a controlled runtime path (no 404 `nosimd` fallback, no
+  integrity check, no size preflight, no retry), a confidence and accuracy contract, a narrative policy for the three
+  chartless scopes and any daśā source beyond Vimśottarī in the timeline (`src/lib/predictions.ts:146` calls
+  `calculateDasha(chart, "vimshottari")` only). Constraint: the photo never leaves the device, the AI only ever
+  receives derived numbers, and a downed provider degrades to the deterministic fact sheet. Status 2026-12-15: the
+  CDN runtime works end to end in production with the CSP fixed, so what is still missing is the controlled runtime
+  path - the integrity check, the size preflight, the retry and the 404 `nosimd` fallback - together with the
+  accuracy contract and the narrative policy.
+### Phases
+
+The five phases are planned; P20 has started on its runtime-resilience bullet only. The Status Board above carries the
+same five rows.
+
+| id | name | goal | why now | scope | key files | dependencies | acceptance criteria | risks + mitigations | size |
+|---|---|---|---|---|---|---|---|---|---|
+| P16 | Engine varga charts and drishti | The engine owns the D1/D9/D10/D12 vargas and the planetary aspects, and every chart surface reads them from engine output. | P3 and P5 shipped with the drishti table private to one component and the varga maths absent; the aspect arrays are still empty, so no reading can state an aspect. | 1. `computeVargaChart(chart, varga)` with the Parāśara sign division and a varga lagna; 2. `computeAspects(chart)` returning aspects and conjunctions; 3. the drishti table moves to `src/content/vedic-mapping.ts` with the nodal rules marked PROVISIONAL; 4. a D1/D9/D10/D12 selector on `/canvas`; 5. the pipeline fills `aspects` and `conjunctions`; 6. varga and aspect anchors in the validator. | `src/lib/astro.ts`, `src/content/vedic-mapping.ts`, `src/lib/astrology-pipeline.ts`, `src/routes/canvas.tsx`, `src/components/RashiChart.tsx`, `src/components/ZodiacWheel.tsx`, `scripts/validate-chart.ts` | None - P16 is the base of wave B and of P19 and P20. | 1. `computeVargaChart` returns a placement set for D1, D9, D10 and D12 for the pinned 1992-08-14 input; 2. the D1 result equals the existing `Chart` placements; 3. `/canvas` renders all four vargas from engine output; 4. the wheel's aspect lines come from the engine table, not a component constant; 5. the report carries a non-empty `aspects` array and real conjunctions; 6. the validator pins the varga and aspect anchors and exits 1 when one is broken; 7. the deterministic D1 SVG is byte-identical to today's output. | The varga boundary rules have published variants → follow the Parāśara division, mark the variant PROVISIONAL in-file and pin it with an anchor. Whole-sign houses do not transfer to a varga → a varga carries signs first and its house system is an owner decision. Nodal aspects are disputed → table-driven with a PROVISIONAL flag and no claim in a reading. | L |
+| P17 | Account hardening: credentials, global limits, credits ledger | Harder credentials, one rate limit shared by every instance, and credits that are actually spent and shown. | P12 closed with three open caveats on the live paid path: a PBKDF2-only store, a per-instance limiter and credits that are granted but never spent. | 1. A new password scheme with a rehash-on-login upgrade and a forced reset path for accounts that never sign in; 2. a Durable-Object-backed limiter (one singleton per key) with a local fail-open fallback; 3. an append-only `credit_ledger` table and the spend on the paid generation path; 4. the account page shows the balance, the ledger history and the credit-pack purchase; 5. the documented quota-versus-ledger rule. | `src/server/auth.ts`, `src/server/auth-core.server.ts`, `src/server/rate-limit.server.ts`, `src/server/quota.server.ts`, `src/server/db.ts`, `src/server/jobs-do.ts`, `src/routes/account.tsx`, `src/lib/payments/credit-packs.ts`, `wrangler.jsonc` | None in code; P17 owns the first `src/server/db.ts` schema edit in wave B. | 1. A password stored under the new scheme verifies, and a legacy PBKDF2 hash verifies and is rewritten on the next successful sign-in; 2. two Worker instances share one counter and the request over the limit is refused with HTTP 429 on both; 3. a paid AI generation writes exactly one ledger row and decrements the balance once, and a retry does not double-spend; 4. the account page shows the balance and the last ledger entries; 5. a request over either the daily quota or the balance is refused with a typed 429 before any provider call. | The Worker runtime's `SubtleCrypto` exposes PBKDF2, not scrypt → confirm the KDF and its cost budget on the runtime before the migration is designed, and a WASM scrypt costs bundle and CPU. Accounts that never sign in keep the old hash → a forced-reset path for them. A DO-backed limiter is a new failure mode → fail open to the in-memory limiter with a warning. Two gates could double-charge → one named source of truth for a paid run. | L |
+| P18 | PII-free share tokens and the profile wallpaper gallery | Replace the raw chart in the URL with a short signed PII-free token, and give every profile and account a server-backed gallery and purchase history. | Two of the three "still in progress" items in `docs/FEATURES.md` sit here, and both are hit right after a purchase: `?chart=` still carries chart JSON and a paid wallpaper is reachable only through its owner-gated token. | 1. `src/server/share-tokens.server.ts`: an HMAC-signed short token with an expiry and a typed resolve; 2. `POST /api/share` to mint and `GET /api/share/$token` to resolve; 3. the `?chart=` resolver in the seven feature routes is replaced by the token, with a one-release read-only legacy fallback; 4. `/api/wallpapers` and `/api/wallpapers/$id` list endpoints with pagination and a per-profile grouping column on the wallpaper row; 5. the gallery surface and the account purchase history; 6. the wallpaper owner check stays unless the owner opts into a public share. | `src/server/share-tokens.server.ts` (new), `src/routes/api/share.ts` (new), `src/routes/api/wallpapers.ts` (new), `src/routes/api/wallpapers/$id.ts` (new), `src/server/db.ts`, `src/routes/canvas.tsx`, `src/routes/dasha.tsx`, `src/routes/rashifal.tsx`, `src/routes/sky.tsx`, `src/routes/atlas.tsx`, `src/routes/match.tsx`, `src/routes/profiles.tsx`, `src/routes/account.tsx`, `src/components/WallpaperGrid.tsx` (new) | P12 (account identity); P18's `src/server/db.ts` schema edit merges after P17's. | 1. A share URL carries only an opaque token - no name, date, place, latitude or longitude; 2. the token restores the same chart on a second device, or the documented empty state; 3. a tampered or expired token answers a typed 400 and never a chart; 4. a legacy `?chart=` link still resolves for one release and then mints a token; 5. the gallery lists the user's wallpapers with pagination and a per-profile grouping; 6. a wallpaper is still refused to a non-owner by default; 7. no key or PII value appears in a response body or a log. | A share link is a new PII surface → expiry by default, no PII in the token payload, the mint and resolve routes rate limited. Migrating the legacy parameter breaks old shared links → one-release read-only fallback. A public wallpaper share weakens the owner check → only with the owner decision recorded below. Two phases touch `src/server/db.ts` → merge order P17 then P18. | L |
+| P19 | Release gates: bundle budget, paint cost, CI and regional anchors | The recorded budgets and the regional truth become enforceable gates, and the entry chunk and paint cost of the shipped surface come down. | P13 recorded the entry chunk at 292.35 kB against a 230.20 kB budget and the deploy workflow still skips the type-check, probe and validator; the same release added three routes and a runtime vision dependency that the budget has never seen. | 1. `scripts/measure-bundle.ts` plus a CI gate that fails on an entry-chunk or CSS regression; 2. the remaining heavy imports move out of the entry (the `Reveal` motion path in `src/lib/ui.tsx`, the chart surface) and the bundle is re-measured; 3. the live `feTurbulence` noise becomes a pre-rendered static texture; 4. the deploy workflow runs typecheck → probe → validator → build → deploy; 5. regional anchors: a 12 + 27 shape assertion on all 36 entries, the amānta and pūrṇimānta families, the solar-versus-lunar new-year distinction and new pinned dates. | `scripts/measure-bundle.ts` (new), `scripts/validate-chart.ts`, `.github/workflows/deploy.yml`, `vite.config.ts`, `src/lib/ui.tsx`, `src/styles/app.css`, `src/lib/wallpaper.ts`, `src/lib/yantra-art.ts`, `src/content/regional.ts`, `docs/API.md`, `docs/FEATURES.md` | P16 (the engine grows) and P18 (new routes) - P19 measures the final surface. | 1. The entry client chunk is ≤ 230.20 kB (gzip ≤ 74.40 kB) and the CSS bundle ≤ 80.83 kB (gzip ≤ 14.98 kB), or the budget is re-baselined in this document with the measured numbers and the reason; 2. a deliberate 1 kB entry regression fails the CI gate before the deploy step; 3. the workflow runs `tsc --noEmit`, `scripts/probe.ts` and `scripts/validate-chart.ts` before the build; 4. the validator asserts the shape and the reckoning family for all 36 entries and pins the new-year dates; 5. a recorded paint measurement for the generator and the canvas on a mid-range mobile profile; 6. the reduced-motion default still pauses every decorative loop. | The budget may be unreachable without a framework split → re-baseline with the measured evidence instead of silently widening the target. The noise is part of the visual identity → pre-render it, do not delete it. A stricter validator can fail on a data error → fix `src/content/regional.ts`, never the checker. | M |
+| P20 | On-device studios: runtime resilience, accuracy contract, narrative tier | A reliable MediaPipe path, a measured accuracy contract for the on-device readings and a stated AI narrative and paid-tier policy for the three chartless scopes. | P15 shipped the three surfaces with a 14.75 MB wasm download from a third-party CDN, a known `nosimd` 404 fallback, no confidence score and a narrative with no tier policy; the timeline also reads Vimśottarī only. | 1. One `src/lib/vision-runtime.ts` loader: the CDN chain with the `nosimd` path fixed, an integrity and size check, a prefetch and a typed failure state that keeps the page usable; 2. a confidence score and a labelled calibration set for the face and palm readings, with the accuracy limits as data in `src/content/face-morphysm.ts` and `src/content/palmistry.ts`; 3. the `face`, `palm` and `prediction` narrative policy - the confidence in the fact block, the per-scope prompt rule and the paid-tier rule; 4. the predictions timeline extended beyond `calculateDasha(chart, "vimshottari")`, with the deterministic path still primary. | `src/lib/vision-runtime.ts` (new), `src/components/FaceReadingStudio.tsx`, `src/components/PalmReadingStudio.tsx`, `src/lib/face-analysis.ts`, `src/lib/palm-analysis.ts`, `src/content/face-morphysm.ts`, `src/content/palmistry.ts`, `src/lib/predictions.ts`, `src/routes/predictions.tsx`, `src/components/PredictionTimeline.tsx`, `src/server/interpret.ts`, `src/routes/api/interpret.ts`, `src/server/quota.server.ts` | P19 (the budget gate must cover the runtime path), P16 (varga-aware windows), P17 (the tier and quota decision). | 1. The analyser shows a load progress and one typed failure message (network blocked, model missing, no SIMD) and the page stays usable; 2. the `nosimd` path resolves without a 404 against the shipped CDN version; 3. every face and palm reading carries a confidence band and the stated accuracy limit; 4. the labelled calibration set reproduces the recorded accuracy numbers; 5. the `prediction` scope names the daśā system it uses and the timeline shows the extended windows; 6. an unreachable provider answers `degraded: true` with the deterministic fact sheet; 7. the image and the landmarks never reach the server. | Self-hosting the wasm costs hosting and bundle size → measure and let the owner decide. A confidence score without a labelled set is decoration → ship the set with the numbers recorded in the docs. Extending the timeline widens the interpretation surface → the deterministic windows stay primary and the AI stays reflective. A larger runtime chunk can break the entry budget → P19's gate runs first. | L |
+**P20 progress.** The runtime-resilience bullet is PARTIALLY DONE: the CDN runtime works end to end in production
+with the Content-Security-Policy fixed (`script-src` allows the MediaPipe loader and `'wasm-unsafe-eval'`,
+`connect-src` allows `cdn.jsdelivr.net` and `storage.googleapis.com`, `img-src` allows `blob:`), and the wasm and
+the landmarker models load from the CDN. The rest of P20 is untouched - there is no `src/lib/vision-runtime.ts`
+loader, no integrity check, no size preflight, no retry, no confidence band or calibration set, no narrative tier
+rule, and the timeline still reads Vimśottarī only.
+
+### Execution order and gates
+
+- **Wave A - P16 alone.** The engine is the single source of truth, so the varga and aspect work lands first and every
+  later phase reads it. It touches no schema and no route contract.
+- **Wave B - P17 and P18 in parallel.** They share no source file except `src/server/db.ts`, whose schema edits are
+  merged in the order P17 then P18. P18 may also start inside wave A, provided P16 adds varga output as a new API and
+  never changes the serialised D1 fields, and P18 pins an explicit share-payload version.
+- **Wave C - P19 after P16 and P18,** because the bundle baseline and the CI gate have to cover the final surface.
+- **Wave D - P20 after P19, P16 and P17** - the runtime path changes the bundle, the windows need the engine and the tier
+  needs the ledger.
+
+Each phase clears the same gate chain - build → deploy → production QA → docs → commit - before the next wave starts.
+
+| phase | can run in parallel with | gate before the next wave starts |
+|---|---|---|
+| P16 | P17, P18 (P18 under the payload-version rule above) | **Build:** `npx tsc --noEmit` is clean, `bun run scripts/probe.ts` exits 0, `bun run scripts/validate-chart.ts` exits 0 and exits 1 when a varga anchor is broken, and the deterministic D1 SVG is byte-identical to today's output. **Deploy:** the Worker is redeployed and `/canvas` serves all four vargas. **Production QA:** the Playwright suite passes against the deployed URL with 0 console, page, network and HTTP errors, and a D9/D10/D12 render is captured. **Docs:** `docs/FEATURES.md` and `docs/PHASES.md` record the varga and aspect status and the bundle numbers are re-measured. **Commit:** one conventional commit; no secret or `.env` in the tree. |
+| P17 | P18 (schema merge order P17 then P18) | **Build:** `npx tsc --noEmit` is clean and the probe and validator pass. **Deploy:** the new Durable Object binding and the ledger schema are live on the Worker. **Production QA:** a legacy PBKDF2 account signs in and is rewritten; two instances refuse the request over the limit with one 429; a paid generation shows exactly one ledger spend in the account page. **Docs:** the rate-limit table in `docs/API.md` states that the limits are global per IP, and the quota-versus-ledger rule is written down. **Commit:** one conventional commit; no ledger row is hand-written. |
+| P18 | P17 (schema merge order P17 then P18) | **Build:** `npx tsc --noEmit` is clean and the probe and validator pass. **Deploy:** the share and gallery routes answer on the deployed Worker. **Production QA:** a share link opened on a second device restores the chart, a tampered token is refused with a typed 400, the gallery paginates, and a non-owner is still refused the wallpaper. **Docs:** `docs/API.md` documents the new endpoints, `docs/FEATURES.md` moves the share and gallery rows off TODO, and `docs/PHASES.md` records the token format and the expiry. **Commit:** one conventional commit. |
+| P19 | - (runs after P16 and P18) | **Build:** the three gates run in CI before the build and a deliberate 1 kB entry regression fails the workflow on a branch. **Deploy:** the gated workflow deploys the Worker and Pages. **Production QA:** the measured entry and CSS numbers are recorded in this document, the paint measurement for the generator and the canvas is recorded, and the Playwright suite is green. **Docs:** the bundle baseline in this document carries the new numbers, or the re-baseline and its reason. **Commit:** one conventional commit for the gate work. |
+| P20 | - (runs after P19, P16 and P17) | **Build:** `npx tsc --noEmit` is clean and the entry chunk still meets the P19 budget. **Deploy:** the runtime path is live on the deployed Worker. **Production QA:** the analyser failure states are exercised with the network blocked, the calibration numbers are reproduced, the extended timeline renders, and a downed provider returns `degraded: true` with the deterministic fact sheet. **Docs:** `docs/FEATURES.md` and `docs/API.md` record the confidence contract, the runtime path and the narrative tier. **Commit:** one conventional commit. |
+
+A phase does not start until the previous wave's gate is green on the deployed Worker. A gate that cannot be met is
+reported as blocked, not waived.
+### Out of scope and owner decisions
+
+- **Paid tier for the new readings.** Whether the `face`, `palm` and `prediction` narratives are free under the daily
+  quota, Premium-only, or credit-metered - and the price of a credit pack. P17 builds the ledger; P20 wires the rule
+  once the owner has decided it.
+- **Whether a share link is PII-free by default.** Does a shared chart reveal the birth name, date and place, or only
+  the derived chart? May a purchased wallpaper be shared publicly, or does it stay owner-gated? The P18 default is the
+  conservative one: a chart token carries no PII and a wallpaper stays owner-gated.
+- **Key rotation.** `GEMINI_API_KEY`, `NVIDIA_API_KEY` and a dedicated `RAZORPAY_WEBHOOK_SECRET` are still to be
+  rotated, and a `SESSION_SECRET` rotation policy has to be decided - rotating it invalidates every live session.
+- **The password KDF and the migration window.** Scrypt (native or WASM) versus a PBKDF2 iteration raise, the cost
+  budget on the Worker runtime, and what happens to accounts that never sign in.
+- **The quota versus ledger rule.** Which gate blocks a paid generation, and whether a provider failure refunds the
+  credit.
+- **The varga house system.** Whole-sign only, or bhava drishti - and whether nodal (Rāhu and Ketu) aspects may ever be
+  asserted in a user-facing reading.
+- **The predictions timeline depth.** Which daśā systems may be shown beyond Vimśottarī and how deep the sub-period
+  chain goes.
+- **The regional reckoning assignments** stay PROVISIONAL until a Jyotiṣa reviewer signs them off; the engineering wave
+  pins anchors and never supplies the astronomical value.
+- **The unused D1 database `nakshatra-canvas-db`** - remove it or deliberately migrate its schema.
+- **MediaPipe hosting** - keep the CDN or self-host the wasm and models, with the first-run bandwidth and latency budget.

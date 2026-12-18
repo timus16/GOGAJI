@@ -219,9 +219,12 @@ Status codes: 400 `{ "error": "Missing required fields" }`, 500 `{ "error": "Pre
 
 ### POST /api/interpret
 
-The shared AI interpretation service. It renders a reading for one of six scopes from engine facts only and always
+The shared AI interpretation service. It renders a reading for one of nine scopes from computed facts only and always
 answers with a usable text - when the provider fails the deterministic fact sheet is returned with
 `"degraded": true`.
+
+Six scopes (`reading`, `dasha`, `rashifal`, `sky`, `atlas`, `match`) read a natal chart. Three more (`face`, `palm`,
+`prediction`) take their own scope context and compute no chart at all.
 
 #### Request
 
@@ -229,14 +232,14 @@ answers with a usable text - when the provider fails the deterministic fact shee
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| scope | string | Yes | One of `reading`, `dasha`, `rashifal`, `sky`, `atlas`, `match` |
-| birth | object | Yes | Birth input: `date`, `time` and `place` are required; `name`, `timezone` (default `Asia/Kolkata`), `latitude` and `longitude` are optional |
+| scope | string | Yes | One of `reading`, `dasha`, `rashifal`, `sky`, `atlas`, `match`, `face`, `palm`, `prediction` |
+| birth | object | For the six chart scopes | Birth input: `date`, `time` and `place` are required; `name`, `timezone` (default `Asia/Kolkata`), `latitude` and `longitude` are optional. Optional for `face`, `palm` and `prediction` - no chart is computed for them |
 | focusAreas | string[] | No | Any of `career`, `wealth`, `relationships`, `health`, `education`, `spiritual`, `protection`, `family` |
-| context | object | No | Scope-specific facts (see below) |
+| context | object | For `face`, `palm` and `prediction` | Scope-specific facts (see below) |
 | keys.gemini | string | No | BYOK Gemini key, used instead of the environment key |
 | deviceId | string | No | Anonymous device identifier used for quota counting |
 
-`context` fields, all optional:
+For the six chart scopes the `context` fields are all optional:
 
 | Field | Type | Used by scope |
 |---|---|---|
@@ -245,6 +248,80 @@ answers with a usable text - when the provider fails the deterministic fact shee
 | month | string | `rashifal`, `sky` |
 | selectedNakshatra | number | `atlas` - the nakṣatra index 1-27 |
 | secondChart | object | `match` - a second birth input in the same shape as `birth` |
+
+#### Scopes without a chart
+
+`face`, `palm` and `prediction` interpret facts that were derived outside the chart engine - on-device image analysis
+or an already computed timeline. For these three scopes `birth` is optional and no chart is computed, and the matching
+context key is required: a missing or invalid one answers HTTP 400 with the code `INVALID_CONTEXT`. The six
+pre-existing scopes still require `birth` and still answer HTTP 400 `INVALID_BIRTH` when it is missing.
+
+The context for these three scopes may be sent FLAT - `context: { dominantSign, zone, traits, features }`,
+`context: { handType, handTypeLabel, traits, lines, mounts }`, `context: { windows }` - or NESTED -
+`context: { face: { ... } }`, `context: { palm: { ... } }`, `context: { prediction: { windows } }`. Both forms are
+accepted.
+
+`face`:
+
+```json
+{
+  "scope": "face",
+  "context": {
+    "dominantSign": "leo",
+    "zone": "Hair and head",
+    "traits": ["commanding gaze", "strong upper-face presence"],
+    "features": [{ "label": "Forehead height", "value": 0.33, "reading": "high and open" }]
+  }
+}
+```
+
+`palm`:
+
+```json
+{
+  "scope": "palm",
+  "context": {
+    "handType": "earth",
+    "handTypeLabel": "Earth hand",
+    "traits": ["broad, square palm", "grounded, steady presence"],
+    "lines": [{ "key": "life", "found": true, "length": 0.82, "clarity": 0.74 }],
+    "mounts": [{ "key": "jupiter", "prominence": 0.61 }]
+  }
+}
+```
+
+`prediction`:
+
+```json
+{
+  "scope": "prediction",
+  "context": {
+    "windows": [
+      {
+        "label": "Saturn Mahadasha",
+        "start": "2026-01-01T00:00:00.000Z",
+        "end": "2044-12-31T00:00:00.000Z",
+        "headline": "Saturn in the 10th house: career, recognition and public standing",
+        "focus": ["career, recognition and public standing"],
+        "note": "A period that often brings Saturn energy through the 10th house; commit to steady effort."
+      }
+    ]
+  }
+}
+```
+
+Validation caps:
+
+| Context field | Limit |
+|---|---|
+| `traits` (`face`, `palm`) | At most 12 entries, each at most 200 characters |
+| `features` (`face`) | At most 20 entries; `label` and `reading` at most 200 characters each; `value` a finite number |
+| `lines` (`palm`) | At most 8 entries; `key` at most 80 characters; `found` a boolean; `length` and `clarity` finite numbers |
+| `mounts` (`palm`) | At most 12 entries; `key` at most 80 characters; `prominence` a finite number |
+| `windows` (`prediction`) | At most 12 entries; `label`, `start`, `end`, `headline` and `note` at most 300 characters each; `start` and `end` must parse as dates; `focus` at most 8 strings of at most 120 characters each |
+
+A malformed context - a wrong type, an over-long string, a value over a cap, a non-finite number or an unparsable
+date - answers HTTP 400 `INVALID_CONTEXT`.
 
 #### Response
 
@@ -255,10 +332,11 @@ answers with a usable text - when the provider fails the deterministic fact shee
 ```
 
 - `text` is always present.
-- `degraded: true` means the Gemini call or the fact assembly failed (missing key, timeout, invalid response). The
-  text is then the deterministic engine fact sheet plus a note that the AI narrative is unavailable.
-- `model` is part of the contract but is not populated by the current implementation, so the field is absent from
-  the response.
+- `degraded: true` means the AI provider was unavailable (missing key, timeout, invalid response). The text is then
+  the deterministic facts - the engine fact sheet for the chart scopes, the supplied context facts for `face`, `palm`
+  and `prediction` - plus a note that the AI narrative is unavailable.
+- `model` is optional. It is part of the contract but is not populated by the current implementation, so the field is
+  absent from the response.
 
 #### Status codes
 
@@ -266,10 +344,10 @@ answers with a usable text - when the provider fails the deterministic fact shee
 |---|---|---|
 | 200 | `{ "text", "degraded" }` | Success, degraded or deterministic fallback |
 | 400 | `{ "error": "Invalid request body", "code": "INVALID_BODY" }` | Body is not JSON or not an object |
-| 400 | `{ "error": "Invalid scope", "code": "INVALID_SCOPE" }` | `scope` missing or not one of the six scopes |
-| 400 | `{ "error": "Missing required fields", "code": "INVALID_BIRTH" }` | `birth.date`, `birth.time` or `birth.place` missing |
+| 400 | `{ "error": "Invalid scope", "code": "INVALID_SCOPE" }` | `scope` missing or not one of the nine scopes |
+| 400 | `{ "error": "Missing required fields", "code": "INVALID_BIRTH" }` | `birth.date`, `birth.time` or `birth.place` missing - the six chart scopes always require `birth` |
 | 400 | `{ "error": "Invalid focus areas", "code": "INVALID_FOCUS_AREAS" }` | `focusAreas` is not an array of known life areas |
-| 400 | `{ "error": "Invalid context", "code": "INVALID_CONTEXT" }` | A `context` field has the wrong type or an unknown `dashaSystem` |
+| 400 | `{ "error": "Invalid context", "code": "INVALID_CONTEXT" }` | A `context` field has the wrong type, an unknown `dashaSystem`, or the matching context for `face`, `palm` or `prediction` is missing or malformed |
 | 429 | `{ "error": "Too many generation requests. ..." }` | Rate limit exceeded |
 | 429 | `{ "error": "Daily limit reached. Sign in for more wallpapers.", "code": "QUOTA_EXCEEDED" }` | Daily quota exceeded |
 
@@ -281,6 +359,14 @@ A successful (non-degraded) interpretation is counted against the daily quota; a
 curl -X POST https://nakshatra-canvas.timus1666.workers.dev/api/interpret \
   -H "Content-Type: application/json" \
   -d '{"scope":"dasha","birth":{"name":"Asha","date":"1992-08-14","time":"05:45","place":"New Delhi"},"context":{"dashaSystem":"vimshottari"}}'
+```
+
+The same endpoint serves the chartless scopes - no `birth` is sent:
+
+```bash
+curl -X POST https://nakshatra-canvas.timus1666.workers.dev/api/interpret \
+  -H "Content-Type: application/json" \
+  -d '{"scope":"face","context":{"dominantSign":"leo","zone":"Hair and head","traits":["commanding gaze"],"features":[{"label":"Forehead height","value":0.33,"reading":"high and open"}]}}'
 ```
 
 ### POST /api/events

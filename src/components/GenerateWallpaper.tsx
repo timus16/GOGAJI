@@ -331,7 +331,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
               <Reveal>
                 <div className="panel p-6">
                   <h3 className="display text-lg font-semibold text-bone mb-4">Regional Calculation</h3>
-                  <select
+                  <select aria-label="Regional calculation system"
                     value={regionalSystem}
                     onChange={(e) => setRegionalSystem(e.target.value as RegionalSystem)}
                     className="w-full rounded-xl border border-gold/20 bg-void/60 px-4 py-2 text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-gold"

@@ -21,7 +21,8 @@
  */
 
 import {
-  NAKSHATRAS, NAK_SPAN, PADA_SPAN, RASHIS, type Nakshatra, type PlanetKey,
+  ASPECT_RULES, NAKSHATRAS, NAK_SPAN, PADA_SPAN, PLANET_ORDER, RASHIS,
+  type AspectType, type Nakshatra, type PlanetKey,
 } from "~/content/vedic-mapping";
 
 const D2R = Math.PI / 180;
@@ -443,6 +444,215 @@ export function computeChartSync(input: BirthInput): Chart {
   };
 }
 export const computeChart = computeChartSync;
+
+export type VargaKey = "d1" | "d9" | "d10" | "d12";
+
+export interface VargaPlacement {
+  planet: PlanetKey;
+  signIndex: number;
+  sign: string;
+  degreeInSign: number;
+}
+
+export interface VargaChart {
+  varga: VargaKey;
+  lagnaSignIndex: number;
+  lagnaSign: string;
+  lagnaDegreeInSign: number;
+  placements: VargaPlacement[];
+}
+
+interface VargaCoordinate {
+  signIndex: number;
+  degreeInSign: number;
+}
+
+function wrapSignIndex(signIndex: number): number {
+  return ((signIndex % 12) + 12) % 12;
+}
+
+function wrapDegree(degree: number): number {
+  return ((degree % 30) + 30) % 30;
+}
+
+function placementCoordinates(placement: Placement): VargaCoordinate | null {
+  const hasValidSign =
+    Number.isInteger(placement?.signIndex)
+    && placement.signIndex >= 0
+    && placement.signIndex <= 11;
+  if (hasValidSign && Number.isFinite(placement?.degreeInSign)) {
+    return { signIndex: placement.signIndex, degreeInSign: placement.degreeInSign };
+  }
+  if (Number.isFinite(placement?.longitude)) {
+    const longitude = norm360(placement.longitude);
+    return {
+      signIndex: Math.floor(longitude / 30),
+      degreeInSign: longitude % 30,
+    };
+  }
+  return null;
+}
+
+function sourcePlacements(chart: Chart): Placement[] {
+  const primary = Array.isArray(chart?.planets) ? chart.planets : [];
+  const fallback = Array.isArray(chart?.GRAHAS) ? chart.GRAHAS : [];
+  const source = primary.length > 0 ? primary : fallback;
+  const seen = new Set<PlanetKey>();
+  return source
+    .filter((placement) => {
+      if (!placement || !PLANET_ORDER.includes(placement.key) || seen.has(placement.key)) {
+        return false;
+      }
+      if (placementCoordinates(placement) === null) return false;
+      seen.add(placement.key);
+      return true;
+    })
+    .sort((a, b) => PLANET_ORDER.indexOf(a.key) - PLANET_ORDER.indexOf(b.key));
+}
+
+function lagnaCoordinates(chart: Chart): VargaCoordinate {
+  const lagna = chart?.lagna;
+  if (
+    lagna
+    && Number.isInteger(lagna.signIndex)
+    && lagna.signIndex >= 0
+    && lagna.signIndex <= 11
+    && Number.isFinite(lagna.degreeInSign)
+  ) {
+    return { signIndex: lagna.signIndex, degreeInSign: lagna.degreeInSign };
+  }
+  if (lagna && Number.isFinite(lagna.longitude)) {
+    const longitude = norm360(lagna.longitude);
+    return {
+      signIndex: Math.floor(longitude / 30),
+      degreeInSign: longitude % 30,
+    };
+  }
+  return { signIndex: 0, degreeInSign: 0 };
+}
+
+function computeVargaCoordinate(coordinate: VargaCoordinate, varga: VargaKey): VargaCoordinate {
+  if (varga === "d9") {
+    const part = Math.min(8, Math.floor(wrapDegree(coordinate.degreeInSign) / (30 / 9)));
+    return {
+      signIndex: wrapSignIndex(coordinate.signIndex + part),
+      degreeInSign: coordinate.degreeInSign,
+    };
+  }
+  if (varga === "d10") {
+    return {
+      signIndex: wrapSignIndex(coordinate.signIndex + 9),
+      degreeInSign: wrapDegree(coordinate.degreeInSign * 10),
+    };
+  }
+  if (varga === "d12") {
+    return {
+      signIndex: wrapSignIndex(coordinate.signIndex + 11),
+      degreeInSign: wrapDegree(coordinate.degreeInSign * 12),
+    };
+  }
+  return coordinate;
+}
+
+export function computeVargaChart(chart: Chart, varga: VargaKey): VargaChart {
+  const lagna = computeVargaCoordinate(lagnaCoordinates(chart), varga);
+  const placements = sourcePlacements(chart).flatMap((placement) => {
+    const coordinate = placementCoordinates(placement);
+    if (!coordinate) return [];
+    const vargaCoordinate = computeVargaCoordinate(coordinate, varga);
+    return [{
+      planet: placement.key,
+      signIndex: vargaCoordinate.signIndex,
+      sign: RASHIS[vargaCoordinate.signIndex].name,
+      degreeInSign: vargaCoordinate.degreeInSign,
+    }];
+  });
+  return {
+    varga,
+    lagnaSignIndex: lagna.signIndex,
+    lagnaSign: RASHIS[lagna.signIndex].name,
+    lagnaDegreeInSign: lagna.degreeInSign,
+    placements,
+  };
+}
+
+export interface Aspect {
+  from: PlanetKey;
+  to: PlanetKey;
+  type: AspectType;
+  degrees: number;
+  sameSign: boolean;
+  provisional: boolean;
+}
+
+function aspectTypeForSignDistance(distance: number): AspectType {
+  if (distance === 0) return "conjunction";
+  const shorterDistance = Math.min(distance, 12 - distance);
+  if (shorterDistance === 2) return "sextile";
+  if (shorterDistance === 3) return "square";
+  if (shorterDistance === 4) return "trine";
+  return "opposition";
+}
+
+function aspectDegrees(fromLongitude: number, toLongitude: number): number {
+  const difference = Math.abs(norm360(fromLongitude - toLongitude));
+  return Math.min(difference, 360 - difference);
+}
+
+export function computeAspects(chart: Chart): Aspect[] {
+  const sources = sourcePlacements(chart).flatMap((placement) => {
+    const coordinate = placementCoordinates(placement);
+    if (!coordinate) return [];
+    const longitude = Number.isFinite(placement.longitude)
+      ? norm360(placement.longitude)
+      : norm360(coordinate.signIndex * 30 + coordinate.degreeInSign);
+    return [{ placement, signIndex: coordinate.signIndex, longitude }];
+  });
+  const aspects: Aspect[] = [];
+  const seenPairs = new Set<string>();
+
+  for (const from of sources) {
+    for (const to of sources) {
+      if (from.placement.key === to.placement.key) continue;
+      const fromIndex = PLANET_ORDER.indexOf(from.placement.key);
+      const toIndex = PLANET_ORDER.indexOf(to.placement.key);
+      const pairKey = Math.min(fromIndex, toIndex) + ":" + Math.max(fromIndex, toIndex);
+      if (seenPairs.has(pairKey)) continue;
+
+      const signDistance = (to.signIndex - from.signIndex + 12) % 12;
+      if (signDistance === 0) {
+        seenPairs.add(pairKey);
+        aspects.push({
+          from: from.placement.key,
+          to: to.placement.key,
+          type: "conjunction",
+          degrees: aspectDegrees(from.longitude, to.longitude),
+          sameSign: true,
+          provisional: false,
+        });
+        continue;
+      }
+
+      const rule = ASPECT_RULES.find((candidate) => candidate.from === from.placement.key);
+      if (!rule || !rule.offsets.includes(signDistance + 1)) continue;
+      seenPairs.add(pairKey);
+      aspects.push({
+        from: from.placement.key,
+        to: to.placement.key,
+        type: aspectTypeForSignDistance(signDistance),
+        degrees: aspectDegrees(from.longitude, to.longitude),
+        sameSign: false,
+        provisional: rule.provisional,
+      });
+    }
+  }
+
+  return aspects.sort((a, b) => {
+    const fromDifference = PLANET_ORDER.indexOf(a.from) - PLANET_ORDER.indexOf(b.from);
+    if (fromDifference !== 0) return fromDifference;
+    return PLANET_ORDER.indexOf(a.to) - PLANET_ORDER.indexOf(b.to);
+  });
+}
 
 export interface TransitPosition {
   key: PlanetKey;
