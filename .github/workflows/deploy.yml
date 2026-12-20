@@ -44,7 +44,7 @@ jobs:
 
       - name: Post deployment verification
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://gogaji.pages.dev/ || true)
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://gogaji.timus1666.workers.dev/ || true)
           echo "Health check status: $STATUS"
           if [ "$STATUS" != "200" ]; then
             echo "Deployment health check failed with status $STATUS"
