@@ -11,6 +11,8 @@ import type { BirthInput, DashaSystem } from '~/lib/astro';
 
 const SCOPES: InterpretationScope[] = ['reading', 'dasha', 'rashifal', 'sky', 'atlas', 'match', 'face', 'palm', 'prediction'];
 const DASHA_SYSTEMS: DashaSystem[] = ['vimshottari', 'sputa', 'yogini', 'kalachakra', 'char', 'ashtottari'];
+type NarrativeTier = 'basic' | 'detailed' | 'comprehensive';
+const NARRATIVE_TIERS: NarrativeTier[] = ['basic', 'detailed', 'comprehensive'];
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
@@ -361,6 +363,14 @@ export const Route = createFileRoute('/api/interpret')({
           focusAreas = areas;
         }
 
+        let tier: NarrativeTier | undefined;
+        if (body.tier !== undefined) {
+          if (typeof body.tier !== 'string' || !NARRATIVE_TIERS.includes(body.tier as NarrativeTier)) {
+            return invalid('INVALID_TIER', 'Invalid tier', 400);
+          }
+          tier = body.tier as NarrativeTier;
+        }
+
         let context: InterpretContext | undefined;
         if (body.context !== undefined) {
           context = parseContext(body.context);
@@ -417,7 +427,7 @@ export const Route = createFileRoute('/api/interpret')({
         }
 
         try {
-          const result = await interpret({ scope: scope as InterpretationScope, birth, focusAreas, context, keys });
+          const result = await interpret({ scope: scope as InterpretationScope, birth, focusAreas, context, keys, tier });
           if (!result.degraded) {
             try {
               await recordGeneration({ ...identity, focusAreas });
@@ -438,3 +448,4 @@ export const Route = createFileRoute('/api/interpret')({
     },
   },
 });
+

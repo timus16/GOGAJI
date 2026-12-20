@@ -10,19 +10,20 @@
  * Both limits are read from the environment LAZILY, per call, so a changed
  * environment takes effect without a rebuild.
  *
- * `authRequired` is true once the applicable daily allowance is spent: for an
+ * AuthRequired is true once the applicable daily allowance is spent: for an
  * anonymous visitor that is the signal to prompt a sign-up (a signed-in
  * visitor gets the larger allowance instead).
  *
- * On a database error the result FAILS SAFE: `authRequired` is true and an
- * explicit `error` is reported, so the paid path is never silently unlimited.
+ * On a database error the result FAILS SAFE: AuthRequired is true and an
+ * explicit error is reported, so the paid path is never silently unlimited.
  * The deterministic (free, local) wallpaper path is untouched by any of this.
  */
 
 import { hmacHexWith, ipHashSecret } from "./auth";
-import { countGenerationsFor, insertGeneration, UNKNOWN_IP_HASH, type DbResult, deductCredits } from "./db";
+import { countGenerationsFor, insertGeneration, UNKNOWN_IP_HASH, type DbResult, deductCredits, recordLedgerEntry } from "./db";
 import type { QuotaIdentity } from "./session-utils.server";
 import { currentUserId, requestIp } from "./session-helpers";
+import { checkRateLimitAsync } from "./rate-limit.server";
 
 export type { QuotaIdentity } from "./session-utils.server";
 export { currentQuotaIdentity } from "./session-utils.server";
@@ -72,7 +73,7 @@ export async function ipHash(ip: string): Promise<string> {
 /**
  * Count the anonymous rows of this identity for the current day.
  *
- * Anonymous rows are only ever the ones with NO account (`user_id IS NULL`),
+ * Anonymous rows are only ever the ones with NO account (user_id IS NULL),
  * so a signed-in visitor's generations are never charged to the free tier.
  * A visitor with neither a device id nor an IP is charged to the shared
  * "unknown" bucket - the rows recorded without any identity at all.
@@ -157,17 +158,17 @@ export interface GenerationRecord extends QuotaIdentity {
 }
 
 /**
- * Record one generation. The row is never silently lost: `ip_hash` always
+ * Record one generation. The row is never silently lost: ip_hash always
  * gets a non-empty value, and a database failure is logged.
  */
 export async function recordGeneration(identity: GenerationRecord): Promise<void> {
   const result = await recordGenerationResult(identity);
   if (!result.ok) {
-    console.warn(`[gogaji] generation could not be recorded: ${result.error}`);
+    console.warn("[gogaji] generation could not be recorded:", result.error);
   }
 }
 
-/** The typed result of `recordGeneration`, for callers that care. */
+/** The typed result of recordGeneration, for callers that care. */
 async function resolveGenerationIdentity(identity: GenerationRecord): Promise<GenerationRecord> {
   const resolved: GenerationRecord = { ...identity };
   try {
@@ -220,15 +221,40 @@ export async function deductGenerationCredit(
  * The gate the paid path calls BEFORE touching a provider.
  *
  * Enforces quota: checks if the identity has remaining allowance.
+ * For signed-in users, deducts 1 credit and records a ledger entry.
  */
 export async function enforceQuota(
   identity: QuotaIdentity,
 ): Promise<{ allowed: boolean; reason?: string; result: QuotaResult }> {
+  if (identity.userId) {
+    const deductResult = await deductCredits(identity.userId, 1);
+    if (!deductResult.ok) {
+      return {
+        allowed: false,
+        reason: "Insufficient credits",
+        result: {
+          used: 0,
+          limit: authDailyLimit(),
+          remaining: 0,
+          authRequired: true,
+          error: deductResult.error,
+        },
+      };
+    }
+    await recordLedgerEntry({
+      userId: identity.userId,
+      amount: -1,
+      type: "generation",
+      referenceId: "generation-" + Date.now(),
+    });
+    return { allowed: true, result: { used: 0, limit: authDailyLimit(), remaining: deductResult.value, authRequired: false } };
+  }
+
   const quotaResult = await checkQuota(identity);
   if (quotaResult.authRequired) {
     return {
       allowed: false,
-      reason: 'Daily limit reached. Sign in for more wallpapers.',
+      reason: "Daily limit reached. Sign in for more wallpapers.",
       result: quotaResult,
     };
   }

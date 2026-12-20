@@ -115,7 +115,7 @@ export const Route = createFileRoute("/api/payment/verify")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          const limited = checkRateLimit(request, {
+          const limited = await checkRateLimit(request, {
             limit: 30,
             windowMs: 10 * 60_000,
             scope: "payment:verify",

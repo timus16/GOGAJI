@@ -36,6 +36,7 @@ const NAV_LINKS = [
   { to: '/match', label: 'Match' },
   { to: '/atlas', label: 'Atlas' },
   { to: '/profiles', label: 'Profiles' },
+  { to: '/feedback', label: 'Feedback' },
 ] as const;
 
 const READING_LINKS = [

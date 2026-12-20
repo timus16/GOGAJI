@@ -1,7 +1,7 @@
 {
-  "name": "nakshatra-canvas",
+  "name": "gogaji",
   "main": "./dist/cloudflare-worker/worker.js",
-  "compatibility_date": "2026-08-04",
+  "compatibility_date": "2026-12-20",
   "compatibility_flags": ["streams_enable_constructors", "nodejs_compat"],
   "upload_source_maps": true,
   "assets": {
@@ -11,18 +11,41 @@
     "run_worker_first": true
   },
   "vars": {
-    "PUBLIC_SITE_URL": "https://nakshatra-canvas.pages.dev"
+    "PUBLIC_SITE_URL": "https://gogaji.pages.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gogaji-db",
+      "database_id": "${D1_DATABASE_ID}"
+    }
+  ],
+  "queues": {
+    "producers": [
+      {
+        "binding": "WALLPAPER_QUEUE",
+        "queue": "gogaji-wallpaper-queue"
+      }
+    ]
   },
   "durable_objects": {
     "bindings": [
       {
         "name": "JOBS_DO",
         "class_name": "JobsDurableObject"
+      },
+      {
+        "name": "RATE_LIMITER_DO",
+        "class_name": "RateLimiterDO"
       }
     ]
   },
   "exports": {
     "JobsDurableObject": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "RateLimiterDO": {
       "type": "durable-object",
       "storage": "sqlite"
     }

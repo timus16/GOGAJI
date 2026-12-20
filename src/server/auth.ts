@@ -193,18 +193,29 @@ export async function hashPassword(password: string): Promise<string> {
   return `${HASH_SCHEME}$${HASH_VERSION}$${PBKDF2_ITERATIONS}$${toB64url(salt)}$${toB64url(bits)}`;
 }
 
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+export interface VerifyPasswordResult {
+  valid: boolean;
+  needsRehash: boolean;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<VerifyPasswordResult> {
   try {
     const parsed = parseHash(stored);
-    if (!parsed) return false;
+    if (!parsed) return { valid: false, needsRehash: false };
     const derived = new Uint8Array(await pbkdf2Bits(parsed.salt, password, parsed.iterations));
-    return timingSafeEqual(derived, parsed.hash);
+    const valid = timingSafeEqual(derived, parsed.hash);
+    const needsRehash = valid && (parsed.iterations < PBKDF2_ITERATIONS || !stored.startsWith(`${HASH_SCHEME}$${HASH_VERSION}$`));
+    return { valid, needsRehash };
   } catch {
-    return false;
+    return { valid: false, needsRehash: false };
   }
 }
 
 let cachedDummyHash: string | null = null;
+
+export function getSessionSecret(): Uint8Array<ArrayBuffer> {
+  return sessionSecret();
+}
 
 export async function dummyPasswordHash(): Promise<string> {
   if (!cachedDummyHash) {
@@ -214,7 +225,8 @@ export async function dummyPasswordHash(): Promise<string> {
 }
 
 export async function verifyPasswordDummy(password: string): Promise<boolean> {
-  return verifyPassword(password, await dummyPasswordHash());
+  const result = await verifyPassword(password, await dummyPasswordHash());
+  return result.valid;
 }
 
 export async function signSession(uid: string): Promise<string> {
@@ -255,4 +267,3 @@ export async function verifySession(token: string): Promise<string | null> {
 }
 
 export const randomId = (): string => crypto.randomUUID();
-

@@ -199,7 +199,7 @@ export const Route = createFileRoute("/api/payment/create-order")({
       POST: async ({ request }) => {
         const headers: Record<string, string> = { "Content-Type": "application/json" };
         try {
-          const limited = checkRateLimit(request, {
+          const limited = await checkRateLimit(request, {
             limit: 10,
             windowMs: 10 * 60_000,
             scope: "payment:create-order",

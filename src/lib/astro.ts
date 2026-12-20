@@ -1063,3 +1063,83 @@ export function calculateDasha(chart: Chart, dashaSystem: DashaSystem): DashaRes
       return calculateVimshottariDasha(chart)
   }
 }
+
+/* ---------------------------------------------------------------- integrity & checksum */
+
+/**
+ * Validate chart data integrity: planet positions within valid ranges,
+ * nakshatra/pada consistency, and house assignments valid.
+ */
+export function validateChartIntegrity(chart: Chart): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (!chart) {
+    return { valid: false, errors: ["Chart is missing."] };
+  }
+
+  const checkPlacement = (p: { longitude: number; signIndex: number; degreeInSign: number; nakshatraIndex: number; pada: number; key?: string }, label: string) => {
+    const lon = Number(p.longitude);
+    if (!Number.isFinite(lon) || lon < 0 || lon >= 360) {
+      errors.push(`Invalid longitude ${lon} for ${label}.`);
+    }
+    if (!Number.isInteger(p.signIndex) || p.signIndex < 0 || p.signIndex > 11) {
+      errors.push(`Invalid signIndex ${p.signIndex} for ${label}.`);
+    }
+    if (!Number.isFinite(p.degreeInSign) || p.degreeInSign < 0 || p.degreeInSign >= 30) {
+      errors.push(`Invalid degreeInSign ${p.degreeInSign} for ${label}.`);
+    }
+    const expectedNak = Math.floor(lon / NAK_SPAN);
+    const expectedPada = Math.floor((lon % NAK_SPAN) / PADA_SPAN) + 1;
+    if (p.nakshatraIndex !== expectedNak) {
+      errors.push(`Nakshatra index mismatch for ${label}: ${p.nakshatraIndex} vs expected ${expectedNak}.`);
+    }
+    if (p.pada !== expectedPada) {
+      errors.push(`Pada mismatch for ${label}: ${p.pada} vs expected ${expectedPada}.`);
+    }
+  };
+
+  for (const p of chart.planets) checkPlacement(p, p.key);
+  checkPlacement(chart.lagna, "lagna");
+
+  if (!Array.isArray(chart.houses) || chart.houses.length !== 12) {
+    errors.push("Houses must contain exactly 12 entries.");
+  } else {
+    for (const h of chart.houses) {
+      if (!Number.isInteger(h.signIndex) || h.signIndex < 0 || h.signIndex > 11) {
+        errors.push(`Invalid house signIndex ${h.signIndex}.`);
+      }
+    }
+  }
+
+  if (!Number.isInteger(chart.moon.nakshatraIndex) || chart.moon.nakshatraIndex < 0 || chart.moon.nakshatraIndex > 26) {
+    errors.push(`Invalid moon nakshatraIndex ${chart.moon.nakshatraIndex}.`);
+  }
+  if (!Number.isInteger(chart.moon.pada) || chart.moon.pada < 1 || chart.moon.pada > 4) {
+    errors.push(`Invalid moon pada ${chart.moon.pada}.`);
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
+/**
+ * Deterministic checksum of chart data for caching/invalidation.
+ */
+export function computeChecksum(chart: Chart): string {
+  const payload = JSON.stringify({
+    utc: chart.utc.toISOString(),
+    ayanamsa: chart.ayanamsa,
+    jd: chart.jd,
+    offsetMinutes: chart.offsetMinutes,
+    lagna: chart.lagna,
+    moon: chart.moon,
+    planets: chart.planets,
+    houses: chart.houses,
+    moonNakshatra: chart.moonNakshatra.name,
+    moonPada: chart.moonPada,
+  });
+  let hash = 0;
+  for (let i = 0; i < payload.length; i++) {
+    hash = ((hash << 5) - hash) + payload.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash).toString(16).padStart(8, "0");
+}

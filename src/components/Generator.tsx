@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { computeChart, dms, formatOffset, rashiOf, type BirthInput, type Chart } from "~/lib/astro";
 import { PRESETS, GRAHAS, presetById } from "~/content/vedic-mapping";
 import { LIFE_AREAS, type LifeArea } from "~/content/problems";
@@ -9,6 +9,7 @@ import {
 } from "~/lib/exporter";
 import { generateWallpaper, type Reading } from "~/server/ai";
 import AiReading from "./AiReading";
+import Skeleton from "./Skeleton";
 import { shouldCallAI } from "~/lib/qualification";
 import { captureSubmit } from "~/lib/crm";
 import { REGIONAL_SYSTEMS, type RegionalSystem } from "~/lib/regional-calculations";
@@ -38,29 +39,7 @@ type WallpaperRequestData = BirthInput & {
   presetId?: string;
   focusAreas?: string[];
   keys?: { gemini?: string; nvidia?: string };
-};
-
-/** BYOK keys live in localStorage under this JSON key, masked in the UI. */
-const KEYS_STORAGE = "gogaji.keys";
-
-type AiKeys = { gemini?: string; nvidia?: string };
-
-/** The BYOK fields, in display order. Values are read masked, never echoed. */
-const KEY_FIELDS: { id: keyof AiKeys; label: string }[] = [
-  { id: "gemini", label: "Gemini" },
-  { id: "nvidia", label: "NVIDIA" },
-];
-
-/** Human labels for the LIFE_AREAS checklist (order comes from LIFE_AREAS). */
-const AREA_LABELS: Record<LifeArea, string> = {
-  career: "Career & work",
-  wealth: "Wealth & finances",
-  relationships: "Relationships",
-  health: "Health & vitality",
-  education: "Education & study",
-  spiritual: "Spiritual growth",
-  protection: "Protection",
-  family: "Family & home",
+  regionalSystem?: RegionalSystem;
 };
 
 const readSavedKeys = (): AiKeys => {
@@ -123,7 +102,7 @@ function guessZone(lon: number): string {
 }
 
 async function searchPlaces(q: string): Promise<Place[]> {
-  // 1. Open-Meteo geocoding · gives lat/lon AND the IANA zone in one call.
+  // 1. Open-Meteo geocoding Â· gives lat/lon AND the IANA zone in one call.
   try {
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`, { signal: AbortSignal.timeout(7000) });
     if (r.ok) {
@@ -137,7 +116,7 @@ async function searchPlaces(q: string): Promise<Place[]> {
       if (out.length) return out;
     }
   } catch { /* fall through to the next provider */ }
-  // 2. Photon (Komoot) · coordinates only, zone arrives from the next step.
+  // 2. Photon (Komoot) Â· coordinates only, zone arrives from the next step.
   try {
     const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6`, { signal: AbortSignal.timeout(7000) });
     if (r.ok) {
@@ -161,7 +140,7 @@ async function searchPlaces(q: string): Promise<Place[]> {
         latitude: Number(x.lat), longitude: Number(x.lon), timezone: null,
       }));
     }
-  } catch { /* give up quietly · manual entry stays available */ }
+  } catch { /* give up quietly Â· manual entry stays available */ }
   return [];
 }
 
@@ -189,7 +168,7 @@ const MONTHS = [
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** Real days in a month for a year · leap-year aware; tolerant of partial input. */
+/** Real days in a month for a year Â· leap-year aware; tolerant of partial input. */
 function dim(year: number, month: number): number {
   if (!Number.isInteger(year) || year < 1 || month < 1 || month > 12) return 31;
   return new Date(year, month, 0).getDate();
@@ -279,6 +258,7 @@ export default function Generator({
   });
   const [preset, setPreset] = useState(PRESETS[0].id);
   const [chart, setChart] = useState<Chart | null>(null);
+  const [chartLoading, setChartLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -404,7 +384,7 @@ export default function Generator({
     const found = await searchPlaces(query.trim());
     setResults(found);
     setSearching(false);
-    if (!found.length) { setError("No place found · enter latitude, longitude and timezone below and you can still continue."); setShowManual(true); }
+    if (!found.length) { setError("No place found Â· enter latitude, longitude and timezone below and you can still continue."); setShowManual(true); }
   };
 
   /**
@@ -421,9 +401,9 @@ export default function Generator({
     const localZone = p.timezone ?? guessZone(p.longitude);
     setPlace({ label: p.label, latitude: p.latitude, longitude: p.longitude, timezone: localZone });
     setQuery(p.label);
-    setZoneNote(p.timezone ? null : `Timezone estimated as ${localZone} · change it under ·enter coordinates by hand· if that is wrong.`);
+    setZoneNote(p.timezone ? null : `Timezone estimated as ${localZone} Â· change it under Â·enter coordinates by handÂ· if that is wrong.`);
     if (!p.timezone) {
-      const t = setTimeout(() => setZoneNote(`Timezone estimated as ${localZone} · change it under ·enter coordinates by hand· if that is wrong.`), 4500);
+      const t = setTimeout(() => setZoneNote(`Timezone estimated as ${localZone} Â· change it under Â·enter coordinates by handÂ· if that is wrong.`), 4500);
       void zoneFor(p.latitude, p.longitude).then((tz) => {
         clearTimeout(t);
         if (!tz || tz === localZone) return;
@@ -437,7 +417,8 @@ export default function Generator({
     setError(null);
     setNote(null);
     setAiInfo(null);
-    if (!name.trim()) { setError("Please add a name · it is printed on the wallpaper."); return; }
+    setChartLoading(true);
+    if (!name.trim()) { setError("Please add a name Â· it is printed on the wallpaper."); return; }
     // The composed strings exist before the original validation runs, so the
     // regexes below still gate the exact values handed to the engine.
     if (dateError) { setError(dateError); return; }
@@ -456,6 +437,7 @@ export default function Generator({
       // reported as an error instead of leaving the preview silently empty.
       buildWallpaperSvg({ chart: next, presetId: preset, width: PHONE.width, height: PHONE.height, fontFaceCss: previewFontFaceCss });
       setChart(next);
+      setChartLoading(false);
       setStoredChart(next, input);
       // Generate internal astrology report (ALWAYS works - deterministic)
       try {
@@ -468,7 +450,7 @@ export default function Generator({
       } catch (e) {
         console.error("Report generation failed:", e);
       }
-      setNote(`Wallpaper drawn for ${next.moonNakshatra.name} · pada ${next.moonPada}.`);
+      setNote(`Wallpaper drawn for ${next.moonNakshatra.name} Â· pada ${next.moonPada}.`);
       try {
         // The AI opt-in doubles as the storage consent: without it the lead is
         // transient (in memory only, no localStorage, no PII in the console).
@@ -483,6 +465,7 @@ export default function Generator({
       requestAnimationFrame(() => previewRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
     } catch (err) {
       setChart(null);
+      setChartLoading(false);
       setError(`Could not build that wallpaper: ${err instanceof Error ? err.message : String(err)}`);
     }
     // --- AI step: its own try/catch, its own failure surface. Whatever happens
@@ -513,6 +496,7 @@ export default function Generator({
         const payload: WallpaperRequestData = {
           ...input, presetId: preset, focusAreas,
           ...(Object.keys(sentKeys).length > 0 ? { keys: sentKeys } : {}),
+          regionalSystem,
         };
         const res = await generateWallpaper({ data: payload });
         setAiReading(res.reading ?? null);
@@ -612,7 +596,7 @@ export default function Generator({
   const providerLabel = providerName(aiProvider);
 
   /**
-   * A "· is not set" server error with NO user keys saved means the shared
+   * A "Â· is not set" server error with NO user keys saved means the shared
    * environment simply has no provider configured: soften that into a friendly
    * one-liner plus a button that opens the BYOK panel. With keys saved (or any
    * other error) the real message is shown, compacted but expandable.
@@ -636,7 +620,7 @@ export default function Generator({
         <form onSubmit={generate} noValidate className="rounded-3xl border border-amber-500/25 bg-neutral-900/70 p-6 shadow-2xl backdrop-blur">
           <h2 className="font-serif text-2xl tracking-wide text-amber-200">Your birth details</h2>
           <p className="mt-1 text-xs leading-relaxed text-neutral-400">
-            The chart and the chart-accurate artwork are computed on your device. Nothing is stored unless you opt into the AI step · opting in also keeps a local record of your reading.
+            The chart and the chart-accurate artwork are computed on your device. Nothing is stored unless you opt into the AI step Â· opting in also keeps a local record of your reading.
           </p>
 
           <div className="mt-4 rounded-xl border border-amber-500/25 bg-black/40 p-3">
@@ -673,12 +657,12 @@ export default function Generator({
                       className="w-full rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-neutral-100 outline-none focus:border-amber-400/60" />
                     {(aiKeys[f.id] ?? "") !== "" && (
                       <button type="button" onClick={() => clearKey(f.id)} aria-label={`Clear ${f.label} key`}
-                        className="shrink-0 rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-neutral-400 hover:border-amber-400/60 hover:text-amber-200">·</button>
+                        className="shrink-0 rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-neutral-400 hover:border-amber-400/60 hover:text-amber-200">Â·</button>
                     )}
                   </div>
                 ))}
                 <p className="mt-2 text-[0.7rem] leading-relaxed text-neutral-500">
-                  Free keys: Google AI Studio (aistudio.google.com/apikey) for the reading ·
+                  Free keys: Google AI Studio (aistudio.google.com/apikey) for the reading Â·
                   NVIDIA (build.nvidia.com, key starts with nvapi-) for the artwork.
                 </p>
               </div>
@@ -759,7 +743,7 @@ export default function Generator({
               </div>
             </div>
             <p className="mt-1.5 text-[11px] text-neutral-500">
-              Sent as 24h <span className="text-amber-200/90">{composedTime}</span> · {place.timezone}
+              Sent as 24h <span className="text-amber-200/90">{composedTime}</span> Â· {place.timezone}
             </p>
           </div>
 
@@ -770,7 +754,7 @@ export default function Generator({
               className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-neutral-100 outline-none focus:border-amber-400/60" />
             <button type="button" onClick={() => void doSearch()}
               className="shrink-0 rounded-xl border border-amber-400/40 px-3 py-2 text-xs uppercase tracking-wider text-amber-200 hover:bg-amber-400/10">
-              {searching ? "·" : "Find"}
+              {searching ? "Â·" : "Find"}
             </button>
           </div>
 
@@ -789,7 +773,7 @@ export default function Generator({
 
           {place.label && (
             <p className="mt-2 text-xs text-emerald-300/90">
-              {place.label} · {place.latitude.toFixed(4)}, {place.longitude.toFixed(4)} · {place.timezone}
+              {place.label} Â· {place.latitude.toFixed(4)}, {place.longitude.toFixed(4)} Â· {place.timezone}
             </p>
           )}
           {zoneNote && <p className="mt-1 text-xs text-amber-300/80">{zoneNote}</p>}
@@ -824,7 +808,7 @@ export default function Generator({
             <p className="text-xs uppercase tracking-widest text-neutral-400">What should this wallpaper help with?</p>
             <label className="mt-2 flex items-center gap-2 text-sm text-neutral-100">
               <input type="checkbox" checked={allAreasSelected} onChange={toggleAllAreas} className="h-4 w-4 accent-amber-400" />
-              All-in-one · every area in one wallpaper
+              All-in-one Â· every area in one wallpaper
             </label>
             <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
               {LIFE_AREAS.map((area) => (
@@ -849,13 +833,13 @@ export default function Generator({
 
           {chart && g && (
             <dl className="mt-5 space-y-1 border-t border-white/10 pt-4 text-xs text-neutral-300">
-              <div className="flex justify-between"><dt className="text-neutral-500">Moon nakshatra</dt><dd>{chart.moonNakshatra.name} · pada {chart.moonPada}</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Moon nakshatra</dt><dd>{chart.moonNakshatra.name} Â· pada {chart.moonPada}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Lagna</dt><dd>{rashiOf(chart.lagna.signIndex).name} ({rashiOf(chart.lagna.signIndex).english}) {dms(chart.lagna.degreeInSign)}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Moon rasi</dt><dd>{rashiOf(chart.moonSign).name}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Ruling planet</dt><dd>{g.name} ({g.devanagari})</dd></div>
-              <div className="flex justify-between"><dt className="text-neutral-500">Yantra</dt><dd>{g.yantra ? `${g.yantra.order}·${g.yantra.order}` : "geometric"}</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Yantra</dt><dd>{g.yantra ? `${g.yantra.order}Â·${g.yantra.order}` : "geometric"}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Birth instant</dt><dd>{chart.utc.toISOString().replace(".000Z", " UTC")} ({formatOffset(chart.offsetMinutes)})</dd></div>
-              <div className="flex justify-between"><dt className="text-neutral-500">Lahiri ayanāṃś</dt><dd>{chart.ayanamsa.toFixed(4)}·</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Lahiri ayanÄá¹ƒÅ›</dt><dd>{chart.ayanamsa.toFixed(4)}Â·</dd></div>
             </dl>
           )}
           {/* Internal Astrology Report */}
@@ -901,7 +885,7 @@ export default function Generator({
                           ? `${internalReport.dasha.current.lord} (${internalReport.dasha.current.lordDevanagari})`
                           : "Not available"}
                       </span>
-                      {" "}({internalReport.dasha.balance.lord} · {internalReport.dasha.balance.yearsLeft} years)
+                      {" "}({internalReport.dasha.balance.lord} Â· {internalReport.dasha.balance.yearsLeft} years)
                     </p>
                     <p className="mt-1 text-[10px] text-neutral-500">
                       Next: {internalReport.dasha.next
@@ -1016,7 +1000,7 @@ export default function Generator({
 
           {aiBusy && (
             <p className="mb-3 text-center text-xs text-amber-200">
-              {aiBusy === "reading" ? "Consulting the Jyotish·" : "Painting your premium wallpaper·"}
+              {aiBusy === "reading" ? "Consulting the JyotishÂ·" : "Painting your premium wallpaperÂ·"}
             </p>
           )}
           {aiError && (
@@ -1040,13 +1024,17 @@ export default function Generator({
           )}
 
           <div ref={previewRef} className="mx-auto w-full max-w-[380px] overflow-hidden rounded-[2rem] border border-white/10 bg-black/50 shadow-2xl [&_svg]:block [&_svg]:h-auto [&_svg]:w-full">
-            {svg
+            {chartLoading ? (
+              <div className="flex aspect-[1170/2532] items-center justify-center p-8">
+                <Skeleton variant="chart" className="mx-auto" />
+              </div>
+            ) : svg
               ? <div className="[&_svg]:block [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
               : drawing.error
                 ? <div className="flex aspect-[1170/2532] items-center justify-center p-8 text-center text-sm text-red-200">{drawing.error}</div>
                 : (
                   <div className="flex aspect-[1170/2532] items-center justify-center p-8 text-center text-sm text-neutral-500">
-                    Enter the birth details and press <span className="mx-1 text-amber-200">Create my wallpaper</span> · the wallpaper is drawn from the chart, here, live.
+                    Enter the birth details and press <span className="mx-1 text-amber-200">Create my wallpaper</span> Â· the wallpaper is drawn from the chart, here, live.
                   </div>
                 )}
           </div>
@@ -1055,16 +1043,16 @@ export default function Generator({
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
               <button type="button" onClick={() => void download("phone")} disabled={!!busy}
                 className="rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 hover:bg-amber-400/20 disabled:opacity-50">
-                {busy === "phone" ? "Rendering·" : `Download phone PNG ${PHONE.width}×${PHONE.height}`}
+                {busy === "phone" ? "RenderingÂ·" : `Download phone PNG ${PHONE.width}Ã—${PHONE.height}`}
               </button>
               <button type="button" onClick={() => void download("desktop")} disabled={!!busy}
                 className="rounded-xl border border-white/20 px-4 py-2 text-sm text-neutral-200 hover:bg-white/10 disabled:opacity-50">
-                {busy === "desktop" ? "Rendering·" : `Download desktop PNG ${DESKTOP.width}×${DESKTOP.height}`}
+                {busy === "desktop" ? "RenderingÂ·" : `Download desktop PNG ${DESKTOP.width}Ã—${DESKTOP.height}`}
               </button>
               {aiWallpaper && (
                 <button type="button" onClick={() => void downloadAI()} disabled={!!busy}
                   className="rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 hover:bg-amber-400/20 disabled:opacity-50">
-                  {busy === "ai" ? "Saving·" : "Download AI wallpaper"}
+                  {busy === "ai" ? "SavingÂ·" : "Download AI wallpaper"}
                 </button>
               )}
             </div>
@@ -1074,4 +1062,10 @@ export default function Generator({
     </section>
   );
 }
+
+
+
+
+
+
 

@@ -1,16 +1,16 @@
 import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
-  testDir: "./tests",
+  testDir: "./tests/e2e",
   fullyParallel: false,
   workers: 1,
   retries: 0,
   forbidOnly: !!process.env.CI,
-  reporter: "list",
+  reporter: [["list"], ["junit", { outputFile: "test-results/junit.xml" }]],
   use: {
-    baseURL: "https://nakshatra-canvas.timus1666.workers.dev",
-    trace: "off",
-    screenshot: "off",
+    baseURL: "http://localhost:3000",
+    trace: "retain-on-failure",
+    screenshot: "only-on-failure",
   },
   projects: [
     {

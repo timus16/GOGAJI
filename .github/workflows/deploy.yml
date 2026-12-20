@@ -1,4 +1,4 @@
-name: Deploy to Cloudflare
+ame: CD Deploy
 
 on:
   push:
@@ -6,13 +6,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-and-deploy:
+  deploy:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
+    environment: production
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v4
 
       - name: Setup Bun
@@ -21,26 +19,34 @@ jobs:
           bun-version: latest
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
-        working-directory: .
+        run: bun install
 
-      - name: Build for Cloudflare
+      - name: Typecheck
+        run: bunx tsc --noEmit
+
+      - name: Bundle budget check
+        run: bun run check:bundle
+
+      - name: Regional anchors validation
+        run: bun run check:regional
+
+      - name: Release gate
+        run: bun run release:gate
+
+      - name: Build Cloudflare worker
         run: bun run build:cloudflare
-        working-directory: .
 
-      - name: Deploy Worker to Cloudflare
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: .
-          command: deploy
+      - name: Deploy to Cloudflare Workers
+        run: wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
-      - name: Deploy Pages (static assets)
-        uses: cloudflare/pages-action@v1
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          projectName: nakshatra-canvas
-          directory: ./dist/client
-          branch: main
+      - name: Post deployment verification
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 30 https://gogaji.pages.dev/ || true)
+          echo "Health check status: $STATUS"
+          if [ "$STATUS" != "200" ]; then
+            echo "Deployment health check failed with status $STATUS"
+            exit 1
+          fi

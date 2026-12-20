@@ -6,13 +6,26 @@ import { readFace, type FaceReading } from "~/lib/face-analysis";
 
 const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm";
 const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+const WASM_TIMEOUT_MS = 10_000;
 const AMBER = "rounded border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100";
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const race = Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timeout")), ms);
+    }),
+  ]);
+  return race.finally(() => clearTimeout(timer));
+}
 
 export function FaceReadingStudio() {
   const [adult, setAdult] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const [reading, setReading] = useState<FaceReading | null>(null);
   const [narrative, setNarrative] = useState<string | null>(null);
   const [narrating, setNarrating] = useState(false);
@@ -35,26 +48,39 @@ export function FaceReadingStudio() {
     detectorRef.current?.close?.();
   }, [stopCamera]);
 
-  const loadDetector = useCallback(async (): Promise<FaceLandmarker> => {
+  const loadDetector = useCallback(async (): Promise<FaceLandmarker | null> => {
     if (detectorRef.current) return detectorRef.current;
-    const { FilesetResolver, FaceLandmarker: Detector } = await import("@mediapipe/tasks-vision");
-    const vision = await FilesetResolver.forVisionTasks(WASM_PATH);
+    let vision: unknown;
+    try {
+      const mod = await withTimeout(import("@mediapipe/tasks-vision"), WASM_TIMEOUT_MS);
+      vision = await withTimeout(mod.FilesetResolver.forVisionTasks(WASM_PATH), WASM_TIMEOUT_MS);
+    } catch {
+      setOffline(true);
+      setError("Offline mode - the MediaPipe CDN is unreachable. Deterministic readings below still work.");
+      return null;
+    }
+    const { FaceLandmarker: Detector } = await import("@mediapipe/tasks-vision");
     const options = (delegate: "GPU" | "CPU") => ({
       baseOptions: { modelAssetPath: FACE_MODEL, delegate },
       runningMode: "IMAGE" as const,
       numFaces: 1,
       minFaceDetectionConfidence: 0.5,
     });
-    try {
-      detectorRef.current = await Detector.createFromOptions(vision, options("GPU"));
-    } catch {
-      detectorRef.current = await Detector.createFromOptions(vision, options("CPU"));
+    for (const delegate of ["GPU", "CPU"] as const) {
+      try {
+        detectorRef.current = await Detector.createFromOptions(vision as any, options(delegate));
+        return detectorRef.current;
+      } catch (e) {
+      }
     }
-    return detectorRef.current;
+    setOffline(true);
+    setError("The face model could not be loaded on GPU or CPU - check your connection - everything else on the page still works.");
+    return null;
   }, []);
 
   const startCamera = useCallback(async () => {
     setError(null);
+    setOffline(false);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
       streamRef.current = stream;
@@ -64,8 +90,17 @@ export function FaceReadingStudio() {
         await video.play();
       }
       setStreaming(true);
-    } catch {
-      setError("Camera access was denied - upload a photo instead.");
+    } catch (err: any) {
+      const name = err?.name ?? "";
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") {
+        setError("Camera access was denied - upload a photo instead.");
+      } else if (name === "NotFoundError") {
+        setError("No camera found - upload a photo instead.");
+      } else if (name === "NotReadableError") {
+        setError("Camera could not be read - upload a photo instead.");
+      } else {
+        setError("Camera access failed - upload a photo instead.");
+      }
     }
   }, []);
 
@@ -76,6 +111,7 @@ export function FaceReadingStudio() {
     try {
       const detector = await loadDetector();
       if (!mountedRef.current) return;
+      if (!detector) return;
       const result = detector.detect(canvas);
       const landmarks = result.faceLandmarks[0];
       if (!landmarks || landmarks.length === 0) {
@@ -101,13 +137,13 @@ export function FaceReadingStudio() {
         }
       }
     } catch {
-      if (mountedRef.current) {
+      if (mountedRef.current && !offline) {
         setError("The face model could not be loaded - check your connection - everything else on the page still works.");
       }
     } finally {
       if (mountedRef.current) setBusy(false);
     }
-  }, [loadDetector]);
+  }, [loadDetector, offline]);
 
   const captureFrame = useCallback(async () => {
     const video = videoRef.current;
@@ -239,6 +275,9 @@ export function FaceReadingStudio() {
               ) : null}
             </div>
 
+            {offline ? (
+              <p className={AMBER} role="status">Offline mode - the MediaPipe CDN is unreachable. Deterministic readings below still work.</p>
+            ) : null}
             {error ? <p className={AMBER}>{error}</p> : null}
 
             <div className="grid gap-4 sm:grid-cols-2">

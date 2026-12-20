@@ -43,6 +43,7 @@ export interface InterpretRequest {
   focusAreas?: string[];
   context?: InterpretContext;
   keys?: { gemini?: string };
+  tier?: 'basic' | 'detailed' | 'comprehensive';
 }
 
 export interface InterpretResult {
@@ -104,6 +105,19 @@ function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T>
       (error) => { clearTimeout(timer); reject(error); },
     );
   });
+}
+
+function tierInstruction(tier: 'basic' | 'detailed' | 'comprehensive' | undefined): string {
+  switch (tier) {
+    case 'basic':
+      return 'Keep the response to 2-3 sentences.';
+    case 'detailed':
+      return 'Keep the response to a single concise paragraph.';
+    case 'comprehensive':
+      return 'Write 2-3 paragraphs, including specific practical remedies (mantra, deity, day, or simple ritual).';
+    default:
+      return 'Keep the response under about 180 words.';
+  }
 }
 
 function rashiName(signIndex: number): string {
@@ -231,7 +245,7 @@ function standaloneFacts(scope: StandaloneScope, context: InterpretContext): str
   return lines.join('\n');
 }
 
-function standalonePrompt(scope: StandaloneScope, facts: string): string {
+function standalonePrompt(scope: StandaloneScope, facts: string, tier: 'basic' | 'detailed' | 'comprehensive' | undefined): string {
   return [
     'Reflect ONLY on the supplied facts below.',
     'No images were sent, and you cannot see or judge any photo.',
@@ -239,7 +253,7 @@ function standalonePrompt(scope: StandaloneScope, facts: string): string {
     'Never claim certainty.',
     'Never give medical, legal or financial advice.',
     'Never predict death, illness or disaster.',
-    'Keep the response under about 180 words.',
+    tierInstruction(tier),
     '',
     '--- FACTS ---',
     facts,
@@ -286,7 +300,7 @@ export async function interpret(req: InterpretRequest): Promise<InterpretResult>
       if (!context) throw new Error('Missing interpretation context');
       facts = standaloneFacts(req.scope, context);
       if (!facts) throw new Error('Missing interpretation context');
-      const prompt = standalonePrompt(req.scope, facts);
+      const prompt = standalonePrompt(req.scope, facts, req.tier);
       const reading = await withTimeout(
         geminiReading(prompt, req.keys?.gemini, undefined, INTERPRET_TIMEOUT_MS),
         INTERPRET_TIMEOUT_MS,
@@ -316,7 +330,7 @@ export async function interpret(req: InterpretRequest): Promise<InterpretResult>
       buildReadingPrompt(sheet.text, req.focusAreas) +
       '\n\n' + scopeBlock +
       '\n\n' + SCOPE_INSTRUCTIONS[req.scope] +
-      ' Reason only from the chart facts above; never compute or correct any astronomical value.';
+      ' Reason only from the chart facts above; never compute or correct any astronomical value.' + '\\n\\n' + tierInstruction(req.tier);
     const reading = await withTimeout(geminiReading(prompt, req.keys?.gemini, undefined, INTERPRET_TIMEOUT_MS), INTERPRET_TIMEOUT_MS, 'interpretation');
     return { text: composeReadingText(reading), degraded: false };
   } catch {

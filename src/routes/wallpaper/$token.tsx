@@ -1,15 +1,40 @@
-﻿import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { api } from "~/lib/api-client";
+import { toast } from "~/components/ui/Toast";
 import { getWallpaperForOwner } from "~/server/db";
 import { readSessionToken, currentUserId } from "~/server/session-helpers";
 import { isKnownSku } from "~/server/price-table.server";
 import { checkRateLimit } from "~/server/rate-limit.server";
 
+interface WallpaperData {
+  id: string;
+  wallpaperPrompt: string | null;
+  image: unknown;
+  presetId: string | null;
+  focusAreas: string[];
+  chartSummary: unknown;
+  conditions: unknown;
+  reading: unknown;
+  createdAt: string | number | null;
+  sku: string | null;
+}
+
+function json(payload: unknown, status: number, extra?: Record<string, string>): Response {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json", ...(extra ?? {}) },
+  });
+}
+
 export const Route = createFileRoute("/wallpaper/$token")({
+  component: WallpaperPage,
   server: {
     handlers: {
       GET: async ({ request, params }) => {
         try {
-          const limited = checkRateLimit(request, {
+          const limited = await checkRateLimit(request, {
             limit: 60,
             windowMs: 60_000,
             scope: "wallpaper:token",
@@ -17,51 +42,28 @@ export const Route = createFileRoute("/wallpaper/$token")({
             message: "Too many wallpaper requests. Please try again later.",
           });
           if (limited) {
-            return new Response(
-              JSON.stringify({ error: limited, code: "RATE_LIMITED" }),
-              { status: 429, headers: { "Content-Type": "application/json" } }
-            );
+            return json({ error: limited, code: "RATE_LIMITED" }, 429);
           }
-
-          const token = params.token;
+          const token = (params as { token?: string }).token;
           if (!token) {
-            return new Response(JSON.stringify({ error: "Missing wallpaper token" }), {
-              status: 400,
-              headers: { "Content-Type": "application/json" },
-            });
+            return json({ error: "Missing wallpaper token" }, 400);
           }
-
           const sessionToken = await readSessionToken(request);
           const userId = sessionToken ? await currentUserId(request, sessionToken) : null;
-
           if (!userId) {
-            return new Response(JSON.stringify({ error: "Authentication required" }), {
-              status: 401,
-              headers: { "Content-Type": "application/json" },
-            });
+            return json({ error: "Authentication required" }, 401);
           }
-
           const wallpaper = await getWallpaperForOwner(token, userId);
-
           if (!wallpaper) {
-            return new Response(JSON.stringify({ error: "Wallpaper not found" }), {
-              status: 404,
-              headers: { "Content-Type": "application/json" },
-            });
+            return json({ error: "Wallpaper not found" }, 404);
           }
-
           if (wallpaper.status !== "paid") {
-            return new Response(JSON.stringify({ error: "Wallpaper not purchased" }), {
-              status: 403,
-              headers: { "Content-Type": "application/json" },
-            });
+            return json({ error: "Wallpaper not purchased" }, 403);
           }
-
           const sku = isKnownSku(wallpaper.sku) ? wallpaper.sku : "standard";
           const imageData = wallpaper.image_data ? JSON.parse(wallpaper.image_data as string) : null;
-
-          return new Response(
-            JSON.stringify({
+          return json(
+            {
               id: wallpaper.id,
               wallpaperPrompt: wallpaper.wallpaper_prompt,
               image: imageData,
@@ -72,17 +74,149 @@ export const Route = createFileRoute("/wallpaper/$token")({
               reading: wallpaper.reading ? JSON.parse(wallpaper.reading as string) : null,
               createdAt: wallpaper.created_at,
               sku,
-            }),
-            { headers: { "Content-Type": "application/json", "X-Gogaji-Sku": sku } }
+            },
+            200,
           );
         } catch (err) {
           console.error("[wallpaper] Download error:", err);
-          return new Response(
-            JSON.stringify({ error: "Failed to retrieve wallpaper" }),
-            { status: 500, headers: { "Content-Type": "application/json" } }
-          );
+          return json({ error: "Failed to retrieve wallpaper" }, 500);
         }
       },
     },
   },
 });
+
+function WallpaperPage() {
+  const token = (typeof location !== "undefined" && location) ? location.pathname.split("/").pop() : null;
+  const [data, setData] = useState<WallpaperData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [shareLoading, setShareLoading] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    loadWallpaper();
+  }, [token]);
+
+  async function loadWallpaper() {
+    setLoading(true);
+    try {
+      const res = await fetch("/wallpaper/" + token, { credentials: "include" });
+      if (!res.ok) {
+        toast.error("Failed to load wallpaper");
+        return;
+      }
+      const d = (await res.json()) as WallpaperData;
+      setData(d);
+    } catch {
+      toast.error("Failed to load wallpaper");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function createShare() {
+    if (!token) return;
+    setShareLoading(true);
+    try {
+      const res = await api.post("/api/share/create", { wallpaperId: token });
+      if (!res.ok) {
+        const err = (await res.json() as { error?: string }).error;
+        toast.error("Share failed", err ?? "Unknown error");
+        return;
+      }
+      const result = (await res.json()) as { ok: boolean; token?: string; url?: string };
+      if (result.ok && result.url) {
+        setShareUrl(result.url);
+        toast.success("Share created", result.url);
+      }
+    } catch {
+      toast.error("Share failed", "Unexpected error");
+    } finally {
+      setShareLoading(false);
+    }
+  }
+
+  function copyUrl(url: string) {
+    navigator.clipboard.writeText(url).then(() => {
+      toast.success("Copied", "Share link copied");
+    });
+  }
+
+  const imageData = data?.image;
+  const svgHtml = typeof imageData === "string" ? imageData : "";
+
+  if (loading) {
+    return (
+      <main className="min-h-dvh bg-[#0b0805] flex items-center justify-center">
+        <div className="animate-pulse text-amber-400">Loading wallpaper...</div>
+      </main>
+    );
+  }
+
+  if (!data) {
+    return (
+      <main className="min-h-dvh bg-[#0b0805] flex items-center justify-center">
+        <Link to="/" className="text-amber-400 hover:text-amber-300">← Back</Link>
+      </main>
+    );
+  }
+
+  return (
+    <main className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100 px-4 py-12">
+      <Link to="/" className="inline-block mb-6 text-amber-400 hover:text-amber-300 text-sm font-medium transition-colors">
+        ← Back to generator
+      </Link>
+
+      <div className="mx-auto max-w-3xl">
+        <div className="panel p-6 mb-6">
+          <h1 className="display text-2xl font-semibold text-bone mb-2">{data.wallpaperPrompt ?? "Wallpaper"}</h1>
+          <p className="text-mute text-sm">
+            Preset: {data.presetId ?? "-"} &middot; {new Date(String(data.createdAt)).toLocaleDateString()}
+          </p>
+        </div>
+
+        <div className="aspect-[9/16] rounded-xl overflow-hidden border border-gold/20 bg-void mb-6">
+          <div className="w-full h-full" dangerouslySetInnerHTML={{ __html: svgHtml }} />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <button
+            onClick={createShare}
+            disabled={shareLoading || !!shareUrl}
+            className="rounded-xl border border-gold/30 bg-void/60 px-4 py-3 font-serif text-base tracking-wide text-bone transition-colors hover:border-gold hover:bg-gold/10 disabled:opacity-50 disabled:cursor-not-allowed">
+            {shareLoading ? "Sharing..." : shareUrl ? "Shared" : "Share Wallpaper"}
+          </button>
+          <a
+            href="/gallery"
+            className="rounded-xl border border-gold/30 bg-void/60 px-4 py-3 font-serif text-base tracking-wide text-bone transition-colors hover:border-gold hover:bg-gold/10 text-center">
+            View Gallery
+          </a>
+        </div>
+
+        {shareUrl && (
+          <div className="mt-6 panel p-4">
+            <p className="text-sm text-mute mb-2">Share link</p>
+            <div className="flex gap-2">
+              <input
+                readOnly
+                value={shareUrl}
+                className="flex-1 rounded-xl border border-gold/20 bg-void/60 px-3 py-2 text-xs text-mute font-mono" />
+              <button
+                onClick={() => copyUrl(shareUrl)}
+                className="rounded-xl border border-gold/30 bg-void/60 px-3 py-2 text-xs text-bone hover:border-gold hover:bg-gold/10"
+                title="Copy link">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              </button>
+            </div>
+            <p className="text-xs text-mute/60 mt-2">
+              Expires in 7 days. No personal info is exposed in the shared link.
+            </p>
+          </div>
+        )}
+
+      </div>
+    </main>
+  );
+}
+

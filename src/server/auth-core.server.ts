@@ -7,12 +7,15 @@ import {
   randomId,
   safeEqual,
   MAX_PASSWORD_LENGTH,
+  type VerifyPasswordResult,
 } from "./auth";
 import {
   findUserByEmail,
   findUserById,
   insertUser,
   setUserPlan,
+  updateUserPasswordHash,
+  recordLedgerEntry,
   type DbResult,
 } from "./db";
 import {
@@ -82,9 +85,30 @@ export interface SetPremiumResponse {
   error?: string;
 }
 
+export interface ForceResetInput {
+  email: string;
+}
+
+export interface ForceResetResponse {
+  ok: boolean;
+  token?: string;
+  error?: string;
+}
+
+export interface ResetPasswordInput {
+  token: string;
+  password: string;
+}
+
+export interface ResetPasswordResponse {
+  ok: boolean;
+  error?: string;
+}
+
 const GENERIC_AUTH_ERROR = "Invalid email or password";
 const GENERIC_LOGIN_ERROR = "Login failed. Please try again.";
 const GENERIC_REGISTER_ERROR = "Registration failed. Please try again.";
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 export function normalizeEmail(value: unknown): string {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -211,9 +235,17 @@ export async function loginAccount(
     return { ok: false, error: GENERIC_AUTH_ERROR };
   }
 
-  const valid = await verifyPassword(password, userResult.value.password_hash);
-  if (!valid) {
+  const result: VerifyPasswordResult = await verifyPassword(password, userResult.value.password_hash);
+  if (!result.valid) {
     return { ok: false, error: GENERIC_AUTH_ERROR };
+  }
+
+  if (result.needsRehash) {
+    const newHash = await hashPassword(password);
+    const updateResult = await updateUserPasswordHash(userResult.value.id, newHash);
+    if (!updateResult.ok) {
+      console.warn("login: failed to rehash password");
+    }
   }
 
   try {
@@ -325,3 +357,136 @@ export async function premiumStatusFor(userId: string): Promise<Plan> {
   }
   return userResult.value.plan;
 }
+
+/** Generate a reset token: HMAC(email + expiry, secret) */
+async function generateResetToken(email: string, secret: Uint8Array<ArrayBuffer>): Promise<string> {
+  const expiry = Date.now() + RESET_TOKEN_TTL_MS;
+  const payload = email + ":" + expiry;
+  const mac = await hmacHexWith(secret, payload);
+  return payload + "." + mac;
+}
+
+/** Verify a reset token and return the email if valid */
+async function verifyResetToken(token: string, secret: Uint8Array<ArrayBuffer>): Promise<string | null> {
+  try {
+    const dot = token.lastIndexOf(".");
+    if (dot <= 0) return null;
+    const payload = token.slice(0, dot);
+    const mac = token.slice(dot + 1);
+    const expected = await hmacHexWith(secret, payload);
+    if (!safeEqual(mac, expected)) return null;
+    const parts = payload.split(":");
+    if (parts.length !== 2) return null;
+    const email = parts[0];
+    const expiry = Number.parseInt(parts[1], 10);
+    if (!Number.isFinite(expiry) || Date.now() > expiry) return null;
+    return email;
+  } catch {
+    return null;
+  }
+}
+
+import { hmacHexWith, sessionSecret } from "./auth";
+
+export async function forcePasswordReset(
+  input: ForceResetInput,
+  _request: Request,
+): Promise<ForceResetResponse> {
+  const email = normalizeEmail(input?.email);
+  if (!email) {
+    return { ok: false, error: "Email is required" };
+  }
+
+  const userResult = await findUserByEmail(email);
+  if (!userResult.ok || !userResult.value) {
+    return { ok: true, token: "" };
+  }
+
+  const secret = sessionSecret();
+  const token = await generateResetToken(email, secret);
+
+  const db = activeDriver();
+  if (db === "d1") {
+    await ensureD1Schema();
+    const runner = await d1Runner();
+    await runner.query(
+      "INSERT INTO password_resets (email, token, expires_at) VALUES (?, ?, ?)",
+      [email, token, new Date(Date.now() + RESET_TOKEN_TTL_MS).toISOString()],
+    );
+  } else if (db === "neon") {
+    await ensureSchema();
+    const runner = await neonRunner();
+    await runner.query(
+      "INSERT INTO password_resets (email, token, expires_at) VALUES ($1, $2, $3)",
+      [email, token, new Date(Date.now() + RESET_TOKEN_TTL_MS).toISOString()],
+    );
+  } else {
+    memoryPasswordResets.set(token, { email, expiresAt: Date.now() + RESET_TOKEN_TTL_MS });
+  }
+
+  try {
+    await recordLedgerEntry({
+      userId: userResult.value.id,
+      amount: 0,
+      type: "password_reset",
+      referenceId: token,
+    });
+  } catch {
+    // Ledger entry failure must not block the reset flow
+  }
+
+  return { ok: true, token };
+}
+
+export async function resetPassword(
+  input: ResetPasswordInput,
+  _request: Request,
+): Promise<ResetPasswordResponse> {
+  const token = typeof input?.token === "string" ? input.token.trim() : "";
+  const password = typeof input?.password === "string" ? input.password : "";
+
+  if (!token || !password) {
+    return { ok: false, error: "Token and password are required" };
+  }
+
+  if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) {
+    return { ok: false, error: "Password must be between 8 and " + MAX_PASSWORD_LENGTH + " characters" };
+  }
+
+  const secret = sessionSecret();
+  const email = await verifyResetToken(token, secret);
+  if (!email) {
+    return { ok: false, error: "Invalid or expired reset token" };
+  }
+
+  const userResult = await findUserByEmail(email);
+  if (!userResult.ok || !userResult.value) {
+    return { ok: false, error: "Invalid or expired reset token" };
+  }
+
+  const db = activeDriver();
+  if (db === "d1") {
+    await ensureD1Schema();
+    const runner = await d1Runner();
+    const rows = await runner.query("DELETE FROM password_resets WHERE token = ? RETURNING id", [token]);
+    if (!rows.length) return { ok: false, error: "Invalid or expired reset token" };
+  } else if (db === "neon") {
+    await ensureSchema();
+    const runner = await neonRunner();
+    const rows = await runner.query("DELETE FROM password_resets WHERE token = $1 RETURNING id", [token]);
+    if (!rows.length) return { ok: false, error: "Invalid or expired reset token" };
+  } else {
+    if (!memoryPasswordResets.has(token)) return { ok: false, error: "Invalid or expired reset token" };
+    memoryPasswordResets.delete(token);
+  }
+
+  const newHash = await hashPassword(password);
+  const updateResult = await updateUserPasswordHash(userResult.value.id, newHash);
+  if (!updateResult.ok) {
+    return { ok: false, error: "Failed to reset password" };
+  }
+
+  return { ok: true };
+}
+
+import { activeDriver, ensureD1Schema, ensureSchema, d1Runner, neonRunner, memoryStore, memoryPasswordResets } from "./db";

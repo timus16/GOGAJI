@@ -1,0 +1,34 @@
+{
+  "ci": {
+    "collect": {
+      "url": [
+        "http://localhost:3000/",
+        "http://localhost:3000/account"
+      ],
+      "numberOfRuns": 3,
+      "settings": {
+        "preset": "desktop",
+        "throttling": {
+          "rttMs": 40,
+          "throughputKbps": 10240,
+          "cpuSlowdownMultiplier": 4
+        }
+      }
+    },
+    "assert": {
+      "assertions": {
+        "categories:performance": ["error", { "score": 90 }],
+        "categories:accessibility": ["error", { "score": 100 }],
+        "categories:best-practices": ["error", { "score": 90 }],
+        "categories:seo": ["error", { "score": 90 }],
+        "first-contentful-paint": ["error", { "numericValue": 3000, "numericUnit": "millisecond" }],
+        "largest-contentful-paint": ["error", { "numericValue": 4000, "numericUnit": "millisecond" }],
+        "cumulative-layout-shift": ["error", { "numericValue": 0.1 }],
+        "total-blocking-time": ["error", { "numericValue": 300, "numericUnit": "millisecond" }]
+      }
+    },
+    "upload": {
+      "target": "temporary-public-storage"
+    }
+  }
+}

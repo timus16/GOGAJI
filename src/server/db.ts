@@ -123,6 +123,14 @@ const D1_SCHEMA_STATEMENTS: string[] = [
   "CREATE INDEX IF NOT EXISTS idx_wallpapers_razorpay_order_id ON wallpapers(razorpay_order_id);",
   "CREATE TABLE IF NOT EXISTS payment_events (id text PRIMARY KEY, provider_ref text NOT NULL UNIQUE, razorpay_payment_id text, razorpay_order_id text, wallpaper_id text NOT NULL, user_id text NOT NULL, status text NOT NULL, created_at text NOT NULL DEFAULT (datetime('now')));",
   "CREATE INDEX IF NOT EXISTS idx_payment_events_wallpaper_id ON payment_events(wallpaper_id);",
+  "CREATE TABLE IF NOT EXISTS feedback (id text PRIMARY KEY, user_id text, type text NOT NULL, subject text NOT NULL, message text NOT NULL, rating integer, page_url text, user_agent text, status text NOT NULL DEFAULT 'open', created_at text NOT NULL DEFAULT (datetime('now')), updated_at text NOT NULL DEFAULT (datetime('now')));",
+  "CREATE INDEX IF NOT EXISTS idx_feedback_user_id ON feedback(user_id);",
+  "CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);",
+  "CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback(created_at);",
+  "CREATE TABLE IF NOT EXISTS reviews (id text PRIMARY KEY, user_id text NOT NULL, user_name text NOT NULL, rating integer NOT NULL, title text NOT NULL, body text NOT NULL, verified boolean NOT NULL DEFAULT false, status text NOT NULL DEFAULT 'pending', created_at text NOT NULL DEFAULT (datetime('now')), updated_at text NOT NULL DEFAULT (datetime('now')));",
+  "CREATE INDEX IF NOT EXISTS idx_reviews_user_id ON reviews(user_id);",
+  "CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status);",
+  "CREATE INDEX IF NOT EXISTS idx_reviews_created_at ON reviews(created_at);",
 ];
 
 async function ensureD1WallpaperSkuColumn(runner: D1Runner): Promise<void> {
@@ -243,6 +251,37 @@ const SCHEMA_STATEMENTS: string[] = [
      created_at timestamptz NOT NULL DEFAULT now()
    )`,
   `CREATE INDEX IF NOT EXISTS idx_payment_events_wallpaper_id ON payment_events(wallpaper_id)`,
+   `CREATE TABLE IF NOT EXISTS feedback (
+      id text PRIMARY KEY,
+      user_id text,
+      type text NOT NULL,
+      subject text NOT NULL,
+      message text NOT NULL,
+      rating integer,
+      page_url text,
+      user_agent text,
+      status text NOT NULL DEFAULT 'open',
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+   `CREATE INDEX IF NOT EXISTS idx_feedback_user_id ON feedback(user_id)`,
+   `CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status)`,
+   `CREATE INDEX IF NOT EXISTS idx_feedback_created_at ON feedback(created_at)`,
+   `CREATE TABLE IF NOT EXISTS reviews (
+      id text PRIMARY KEY,
+      user_id text NOT NULL,
+      user_name text NOT NULL,
+      rating integer NOT NULL,
+      title text NOT NULL,
+      body text NOT NULL,
+      verified boolean NOT NULL DEFAULT false,
+      status text NOT NULL DEFAULT 'pending',
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
+   `CREATE INDEX IF NOT EXISTS idx_reviews_user_id ON reviews(user_id)`,
+   `CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status)`,
+   `CREATE INDEX IF NOT EXISTS idx_reviews_created_at ON reviews(created_at)`,
 ];
 
 let schemaPromise: Promise<void> | null = null;
@@ -321,12 +360,41 @@ interface MemoryPaymentEvent {
   created_at: string;
 }
 
+
+interface MemoryFeedback {
+  id: string;
+  user_id: string | null;
+  type: string;
+  subject: string;
+  message: string;
+  rating: number | null;
+  page_url: string | null;
+  user_agent: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+interface MemoryReview {
+  id: string;
+  user_id: string;
+  user_name: string;
+  rating: number;
+  title: string;
+  body: string;
+  verified: boolean;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
 const memoryStore = {
   users: new Map<string, MemoryUser>(),
   emails: new Map<string, string>(),
   generations: [] as MemoryGeneration[],
   wallpapers: [] as MemoryWallpaper[],
-  paymentEvents: new Map<string, MemoryPaymentEvent>(),
+        paymentEvents: new Map<string, MemoryPaymentEvent>(),
+  feedback: [] as MemoryFeedback[],
+  reviews: [] as MemoryReview[],
 };
 
 /** Drop every in-memory row. Used by tests; a no-op on the Neon/D1 driver. */
@@ -336,6 +404,8 @@ export function resetMemoryStore(): void {
   memoryStore.generations.length = 0;
   memoryStore.wallpapers.length = 0;
   memoryStore.paymentEvents.clear();
+  memoryStore.feedback.length = 0;
+  memoryStore.reviews.length = 0;
 }
 
 /*
@@ -1026,4 +1096,299 @@ export async function settleWallpaperPayment(
   } catch (err) {
     return fail(describeError(err));
   }
+}
+
+export type FeedbackStatus = "open" | "reviewed" | "closed";
+export type ReviewStatus = "pending" | "approved" | "rejected";
+
+export interface FeedbackInput {
+  userId?: string;
+  type: "bug" | "feature" | "praise" | "general";
+  subject: string;
+  message: string;
+  rating?: number;
+  pageUrl?: string;
+  userAgent?: string;
+}
+
+export interface FeedbackRow {
+  id: string;
+  userId: string | null;
+  type: string;
+  subject: string;
+  message: string;
+  rating: number | null;
+  pageUrl: string | null;
+  userAgent: string | null;
+  status: FeedbackStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReviewInput {
+  userId: string;
+  userName: string;
+  rating: number;
+  title: string;
+  body: string;
+}
+
+export interface ReviewRow {
+  id: string;
+  userId: string;
+  userName: string;
+  rating: number;
+  title: string;
+  body: string;
+  verified: boolean;
+  status: ReviewStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+const validFeedbackTypes = new Set<"bug" | "feature" | "praise" | "general">(["bug", "feature", "praise", "general"]);
+
+export async function createFeedback(input: FeedbackInput): Promise<DbResult<{ id: string }>> {
+  const userId = input.userId?.trim() || null;
+  const type = input.type;
+  const subject = input.subject.trim();
+  const message = input.message.trim();
+  const rating = input.rating ?? null;
+  const pageUrl = input.pageUrl?.trim() || null;
+  const userAgent = input.userAgent?.trim() || null;
+  if (!type || !validFeedbackTypes.has(type as "bug" | "feature" | "praise" | "general")) return fail("invalid feedback type", "invalid");
+  if (!subject) return fail("subject is required", "invalid");
+  if (!message) return fail("message is required", "invalid");
+  if (rating !== null && (!Number.isInteger(rating) || rating < 1 || rating > 5)) return fail("rating must be an integer between 1 and 5", "invalid");
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      await runner.query(
+        "INSERT INTO feedback (id, user_id, type, subject, message, rating, page_url, user_agent, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
+        [id, userId, type, subject, message, rating, pageUrl, userAgent, now, now],
+      );
+      return ok({ id });
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      await runner.query(
+        "INSERT INTO feedback (id, user_id, type, subject, message, rating, page_url, user_agent, status, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'open', $9, $10)",
+        [id, userId, type, subject, message, rating, pageUrl, userAgent, now, now],
+      );
+      return ok({ id });
+    }
+    memoryStore.feedback.push({
+      id,
+      user_id: userId,
+      type,
+      subject,
+      message,
+      rating,
+      page_url: pageUrl,
+      user_agent: userAgent,
+      status: "open",
+      created_at: now,
+      updated_at: now,
+    });
+    return ok({ id });
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+
+
+export async function createReview(input: ReviewInput): Promise<DbResult<{ id: string }>> {
+  const userId = input.userId.trim();
+  const userName = input.userName.trim();
+  const rating = input.rating;
+  const title = input.title.trim();
+  const body = input.body.trim();
+  if (!userId) return fail("user id is required", "invalid");
+  if (!userName) return fail("user name is required", "invalid");
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) return fail("rating must be an integer between 1 and 5", "invalid");
+  if (!title) return fail("title is required", "invalid");
+  if (!body) return fail("body is required", "invalid");
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      await runner.query(
+        "INSERT INTO reviews (id, user_id, user_name, rating, title, body, verified, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, false, 'pending', ?, ?)",
+        [id, userId, userName, rating, title, body, now, now],
+      );
+      return ok({ id });
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      await runner.query(
+        "INSERT INTO reviews (id, user_id, user_name, rating, title, body, verified, status, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, false, 'pending', $7, $8)",
+        [id, userId, userName, rating, title, body, now, now],
+      );
+      return ok({ id });
+    }
+    memoryStore.reviews.push({
+      id,
+      user_id: userId,
+      user_name: userName,
+      rating,
+      title,
+      body,
+      verified: false,
+      status: "pending",
+      created_at: now,
+      updated_at: now,
+    });
+    return ok({ id });
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export async function listReviews(approvedOnly = true): Promise<DbResult<ReviewRow[]>> {
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const rows = await runner.query(
+        approvedOnly ? "SELECT id, user_id, user_name, rating, title, body, verified, status, created_at, updated_at FROM reviews WHERE status = \'approved\' ORDER BY created_at DESC"
+          : "SELECT id, user_id, user_name, rating, title, body, verified, status, created_at, updated_at FROM reviews ORDER BY created_at DESC",
+      );
+      return ok(rows.map(toReviewRow));
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const rows = await runner.query(
+        approvedOnly ? "SELECT id, user_id, user_name, rating, title, body, verified, status, created_at, updated_at FROM reviews WHERE status = \'approved\' ORDER BY created_at DESC"
+          : "SELECT id, user_id, user_name, rating, title, body, verified, status, created_at, updated_at FROM reviews ORDER BY created_at DESC",
+      );
+      return ok(rows.map(toReviewRow));
+    }
+    let items = memoryStore.reviews;
+    if (approvedOnly) items = items.filter((row) => row.status === "approved");
+    return ok(items.slice().sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()).map((row) => toReviewRow(row as unknown as Record<string, unknown>)));
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+function toReviewRow(row: Record<string, unknown>): ReviewRow {
+  const createdAt = row.created_at;
+  const updatedAt = row.updated_at;
+  return {
+    id: String(row.id ?? ''),
+    userId: String(row.user_id ?? ''),
+    userName: String(row.user_name ?? ''),
+    rating: Number(row.rating ?? 0),
+    title: String(row.title ?? ''),
+    body: String(row.body ?? ''),
+    verified: Boolean(row.verified),
+    status: (String(row.status ?? '') as ReviewStatus),
+    created_at: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt ?? ''),
+    updated_at: updatedAt instanceof Date ? updatedAt.toISOString() : String(updatedAt ?? ''),
+  };
+}
+
+export interface ShareTokenInput {
+  token: string;
+  wallpaperId: string;
+  userId: string;
+  expiresAt: number | string;
+}
+
+export interface ShareTokenRow {
+  id: string;
+  token: string;
+  wallpaperId: string;
+  userId: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+function shareTokenSql(dialect: "d1" | "neon"): string {
+  if (dialect === "d1") {
+    return "CREATE TABLE IF NOT EXISTS share_tokens (id text PRIMARY KEY, token text UNIQUE NOT NULL, wallpaper_id text NOT NULL, user_id text NOT NULL, expires_at text NOT NULL, created_at text NOT NULL)";
+  }
+  return "CREATE TABLE IF NOT EXISTS share_tokens (id text PRIMARY KEY, token text UNIQUE NOT NULL, wallpaper_id text NOT NULL, user_id text NOT NULL, expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now())";
+}
+
+export async function createShareToken(input: ShareTokenInput): Promise<DbResult<{ token: string }>> {
+  const token = input.token.trim();
+  const wallpaperId = input.wallpaperId.trim();
+  const userId = input.userId.trim();
+  if (!token || !wallpaperId || !userId) { return fail("token, wallpaper id and user id are required", "invalid"); }
+  const expiresAt = typeof input.expiresAt === "number" ? new Date(input.expiresAt).toISOString() : toIso(input.expiresAt);
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      await runner.query(shareTokenSql("d1"), []);
+      await runner.query("INSERT INTO share_tokens (id, token, wallpaper_id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)", [id, token, wallpaperId, userId, expiresAt, now]);
+      return ok({ token });
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      await runner.query(shareTokenSql("neon"), []);
+      await runner.query("INSERT INTO share_tokens (id, token, wallpaper_id, user_id, expires_at, created_at) VALUES ($1, $2, $3, $4, $5, $6)", [id, token, wallpaperId, userId, expiresAt, now]);
+      return ok({ token });
+    }
+    const store = (memoryStore as any).shareTokens ??= [];
+    store.push({ id, token, wallpaper_id: wallpaperId, user_id: userId, expires_at: expiresAt, created_at: now });
+    return ok({ token });
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export async function getShareToken(token: string): Promise<ShareTokenRow | null> {
+  const t = token.trim();
+  if (!t) { return null; }
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      await runner.query(shareTokenSql("d1"), []);
+      const rows = await runner.query("SELECT id, token, wallpaper_id, user_id, expires_at, created_at FROM share_tokens WHERE token = ? LIMIT 1", [t]);
+      return rows[0] ? toShareTokenRow(rows[0]) : null;
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      await runner.query(shareTokenSql("neon"), []);
+      const rows = await runner.query("SELECT id, token, wallpaper_id, user_id, expires_at, created_at FROM share_tokens WHERE token = $1 LIMIT 1", [t]);
+      return rows[0] ? toShareTokenRow(rows[0]) : null;
+    }
+    const row = ((memoryStore as any).shareTokens ?? []).find((r: any) => r.token === t);
+    return row ? toShareTokenRow(row) : null;
+  } catch {
+    return null;
+  }
+}
+
+function toShareTokenRow(row: Record<string, unknown>): ShareTokenRow {
+  const createdAt = row.created_at;
+  const expiresAt = row.expires_at;
+  return {
+    id: String(row.id ?? ""),
+    token: String(row.token ?? ""),
+    wallpaperId: String(row.wallpaper_id ?? ""),
+    userId: String(row.user_id ?? ""),
+    expiresAt: expiresAt instanceof Date ? expiresAt.toISOString() : String(expiresAt ?? ""),
+    createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt ?? ""),
+  };
 }

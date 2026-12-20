@@ -107,7 +107,7 @@ export const Route = createFileRoute("/api/payment/webhook")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          const limited = checkRateLimit(request, {
+          const limited = await checkRateLimit(request, {
             limit: 60,
             windowMs: 60_000,
             scope: "payment:webhook",

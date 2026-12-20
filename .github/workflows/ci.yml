@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Typecheck
+        run: bunx tsc --noEmit
+
+      - name: Build
+        run: bun run build
+
+      - name: Start dev server and wait for readiness
+        run: |
+          bun run dev > /tmp/dev.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:3000/ > /dev/null 2>&1; then
+              echo "Dev server ready on http://localhost:3000"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Dev server did not become ready"
+          cat /tmp/dev.log
+          exit 1
+
+      - name: Run Playwright E2E tests
+        run: bun run test:e2e
+
+      - name: Run axe-core accessibility tests
+        run: bun run test:a11y
+
+      - name: Run Lighthouse CI
+        run: bun run lighthouse:ci
+
+      - name: Upload test results and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-artifacts
+          path: |
+            playwright-report/
+            test-results/
+            lighthouse-results/
+          retention-days: 7

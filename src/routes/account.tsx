@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { api } from "~/lib/api-client";
 import type { SessionResponse } from "~/server/api-auth.server";
 import { toast, useToast } from "~/components/ui/Toast";
+import { cn } from "~/lib/utils";
 import AccountPanel from "~/components/AccountPanel";
 
 type AccountSession = Partial<SessionResponse> & {
@@ -24,6 +25,10 @@ function AccountPage() {
   const [bypassCode, setBypassCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [session, setSession] = useState<AccountSession | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [confirmPasswordError, setConfirmPasswordError] = useState<string | null>(null);
+  const [touched, setTouched] = useState<{ email?: boolean; password?: boolean; confirmPassword?: boolean }>({});
   const [showBypassPrompt, setShowBypassPrompt] = useState(false);
 
   const [deviceId, setDeviceId] = useState("");
@@ -59,6 +64,19 @@ function AccountPage() {
   function validateEmail(value: string) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   }
+
+  function passwordStrength(value: string) {
+    let score = 0;
+    if (value.length >= 8) score += 1;
+    if (value.length >= 12) score += 1;
+    if (/[A-Z]/.test(value)) score += 1;
+    if (/[0-9]/.test(value)) score += 1;
+    if (/[^A-Za-z0-9]/.test(value)) score += 1;
+    return score;
+  }
+
+  const strengthLabels = ["Too weak", "Weak", "Fair", "Good", "Strong"];
+  const strengthColors = ["bg-vermilion-400", "bg-vermilion-400", "bg-amber-400", "bg-emerald-400", "bg-emerald-400"];
 
   function clearForm() {
     setEmail("");
@@ -276,12 +294,22 @@ function AccountPage() {
                     id="email"
                     type="email"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => { setEmail(e.target.value); setEmailError(null); }}
+                    onBlur={() => {
+                      setTouched((t) => ({ ...t, email: true }));
+                      if (!validateEmail(email)) setEmailError("Enter a valid email address.");
+                    }}
                     autoComplete={mode === "signin" ? "email" : "email"}
-                    className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
+                    className={cn(
+                      "w-full px-4 py-3 rounded-2xl bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:ring-1 focus:ring-amber-500/50",
+                      emailError && touched.email ? "border-vermilion-400 focus:border-vermilion-400" : "border-neutral-700 focus:border-amber-500/50",
+                    )}
                     required
                     disabled={loading}
                   />
+                  {touched.email && emailError && (
+                    <p role="alert" className="mt-1 text-xs text-vermilion-300">{emailError}</p>
+                  )}
                 </div>
 
                 <div>
@@ -292,13 +320,36 @@ function AccountPage() {
                     id="password"
                     type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => { setPassword(e.target.value); setPasswordError(null); }}
+                    onBlur={() => {
+                      setTouched((t) => ({ ...t, password: true }));
+                      if (mode === "signup" && password.length < 8) setPasswordError("Password must be at least 8 characters.");
+                    }}
                     autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                    className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
+                    className={cn(
+                      "w-full px-4 py-3 rounded-2xl bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:ring-1 focus:ring-amber-500/50",
+                      passwordError && touched.password ? "border-vermilion-400 focus:border-vermilion-400" : "border-neutral-700 focus:border-amber-500/50",
+                    )}
                     required
                     disabled={loading}
                     minLength={8}
                   />
+                  {mode === "signup" && (
+                    <div className="mt-2">
+                      <div className="flex justify-between text-[10px] mb-1">
+                        <span className="text-neutral-500">Strength</span>
+                        <span className={cn("text-xs font-medium", password ? strengthColors[Math.min(passwordStrength(password), 4)] : "text-neutral-500")}>
+                          {password ? strengthLabels[Math.min(passwordStrength(password), 4)] : ""}
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-neutral-700 overflow-hidden">
+                        <div className={cn("h-full transition-all duration-300", password ? strengthColors[Math.min(passwordStrength(password), 4)] : "bg-neutral-800", "w-0")} style={{ width: `${Math.min(passwordStrength(password) * 20, 100)}%` }} />
+                      </div>
+                    </div>
+                  )}
+                  {touched.password && passwordError && (
+                    <p role="alert" className="mt-1 text-xs text-vermilion-300">{passwordError}</p>
+                  )}
                 </div>
 
                 {mode === "signup" && (
@@ -310,12 +361,22 @@ function AccountPage() {
                       id="confirmPassword"
                       type="password"
                       value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      onChange={(e) => { setConfirmPassword(e.target.value); setConfirmPasswordError(null); }}
+                      onBlur={() => {
+                        setTouched((t) => ({ ...t, confirmPassword: true }));
+                        if (mode === "signup" && password !== confirmPassword) setConfirmPasswordError("Passwords don't match.");
+                      }}
                       autoComplete="new-password"
-                      className="w-full px-4 py-3 rounded-2xl border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/50"
+                      className={cn(
+                        "w-full px-4 py-3 rounded-2xl bg-neutral-800 text-neutral-100 placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold focus:ring-1 focus:ring-amber-500/50",
+                        confirmPasswordError && touched.confirmPassword ? "border-vermilion-400 focus:border-vermilion-400" : "border-neutral-700 focus:border-amber-500/50",
+                      )}
                       required
                       disabled={loading}
                     />
+                    {touched.confirmPassword && confirmPasswordError && (
+                      <p role="alert" className="mt-1 text-xs text-vermilion-300">{confirmPasswordError}</p>
+                    )}
                   </div>
                 )}
 

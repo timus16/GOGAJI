@@ -356,7 +356,7 @@ export const generateWallpaper = createServerFn({ method: 'POST' })
   .validator((d: WallpaperRequest) => d)
   .handler(async ({ data }): Promise<WallpaperResponse> => {
     const { checkRateLimit } = await import('../server/rate-limit.server');
-    const limited = checkRateLimit();
+    const limited = await checkRateLimit();
     if (limited) return rateLimitedResponse(data, limited);
     return buildWallpaperResponse(data, syncedEnv());
   });
