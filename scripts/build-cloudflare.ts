@@ -1,4 +1,4 @@
-import { $ } from "bun";
+﻿import { $ } from "bun";
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync, cpSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CSP_HEADER } from "./csp";
@@ -53,6 +53,7 @@ import { processWallpaperJob } from "./server.js";
 
 
 import { JobsDurableObject } from "./server.js";
+import { RateLimiterDO } from "./server.js";
 
 interface AssetsBinding {
   fetch: (input: Request) => Promise<Response>;
@@ -216,7 +217,7 @@ const baseHandler = {
 
 export default baseHandler;
 
-export { JobsDurableObject };
+export { JobsDurableObject, RateLimiterDO };
 `;
 
 const workerTsPath = resolve(OUT_DIR, "worker.ts");

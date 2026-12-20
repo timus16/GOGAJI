@@ -17,7 +17,7 @@
     {
       "binding": "DB",
       "database_name": "gogaji-db",
-      "database_id": "${D1_DATABASE_ID}"
+      "database_id": "75cfc31e-bbef-4cb7-93c0-aa43253013a3"
     }
   ],
   "queues": {

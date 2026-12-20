@@ -82,7 +82,7 @@ export function ReviewsList({ pageSize = 20 }: ReviewsListProps) {
             </div>
           </div>
           <div className="md:col-span-8 space-y-4">
-            {loading && <p className="mono text-xs text-mute">Loading reviews…</p>}
+            {loading && <p className="mono text-xs text-mute">Loading reviews...</p>}
             {reviews.length === 0 && !loading && (
               <p className="mono text-xs text-mute">
                 No reviews yet. Be the first to share your experience.

@@ -1,5 +1,7 @@
-import handler from "./dist/server/server.js";
+﻿import handler from "./dist/server/server.js";
 import { CSP_HEADER } from "./scripts/csp";
+export { JobsDurableObject } from "./src/server/jobs-do";
+export { RateLimiterDO } from "./src/server/rate-limiter-do";
 
 interface AssetsBinding {
   fetch: (input: Request) => Promise<Response>;

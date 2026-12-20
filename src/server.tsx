@@ -1,4 +1,4 @@
-/// <reference types="@cloudflare/workers-types" />
+﻿/// <reference types="@cloudflare/workers-types" />
 import {
   createStartHandler,
   createServerEntry as createCoreServerEntry,
@@ -11,6 +11,7 @@ import { defineHandlerCallback } from "@tanstack/router-core/ssr/server";
 import { env as cloudflareEnv } from "cloudflare:workers";
 import { processWallpaperJob } from "~/server/queue-consumer";
 import { JobsDurableObject } from "~/server/jobs-do";
+import { RateLimiterDO } from "~/server/rate-limiter-do";
 import { syncEnv, type WorkerEnv } from "~/server/env-sync";
 
 const fetch = createStartHandler(
@@ -61,6 +62,6 @@ export type ServerEntry = { fetch: RequestHandler<Register> };
 export const createServerEntry: (entry: ServerEntry) => ServerEntry =
   createCoreServerEntry<Register>;
 
-export { processWallpaperJob, JobsDurableObject };
+export { processWallpaperJob, JobsDurableObject, RateLimiterDO };
 
 export default createServerEntry({ fetch });

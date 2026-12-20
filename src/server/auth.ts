@@ -104,7 +104,7 @@ let warnedAboutMissingSecret = false;
  * request fails closed instead of signing tokens with a throwaway key.
  * Development: an ephemeral per-process key is used, with ONE warning.
  */
-function sessionSecret(): Uint8Array<ArrayBuffer> {
+export function sessionSecret(): Uint8Array<ArrayBuffer> {
   const configured = process.env.SESSION_SECRET?.trim();
   if (configured) return new TextEncoder().encode(configured);
   const isCfWorker = process.env.CF_WORKER === "true" || process.env.CF_PAGES === "true";

@@ -50,7 +50,7 @@ export function FeedbackForm() {
       });
       const json = await res.json() as { ok?: boolean; id?: string; error?: string };
       if (res.ok && json.ok) {
-        toast.success("Feedback received", "Thank you — it helps us improve.");
+        toast.success("Feedback received", "Thank you â€” it helps us improve.");
         setSubject("");
         setMessage("");
         setRating(undefined);
@@ -110,7 +110,7 @@ export function FeedbackForm() {
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={5}
-          placeholder="Tell us more…"
+          placeholder="Tell us more..."
           required
           className="w-full px-4 py-3 rounded-xl border border-gold/30 bg-void/60 text-bone placeholder-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold disabled:opacity-60"
           disabled={loading}
@@ -144,7 +144,7 @@ export function FeedbackForm() {
         disabled={loading}
         className="w-full px-4 py-3 rounded-xl border border-gold/30 bg-gold/10 text-gold font-medium hover:bg-gold/20 disabled:opacity-40 disabled:cursor-not-allowed"
       >
-        {loading ? "Sending…" : "Send feedback"}
+        {loading ? "Sending..." : "Send feedback"}
       </button>
     </form>
   );

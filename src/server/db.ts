@@ -87,7 +87,7 @@ function getD1Binding(): any {
   return typeof globalThis !== "undefined" ? (globalThis as any).__D1_DB__ : null;
 }
 
-async function d1Runner(): Promise<D1Runner> {
+export async function d1Runner(): Promise<D1Runner> {
   if (cachedD1Runner) return cachedD1Runner;
   const db = getD1Binding();
   if (!db) throw new Error("D1 binding not available");
@@ -131,6 +131,11 @@ const D1_SCHEMA_STATEMENTS: string[] = [
   "CREATE INDEX IF NOT EXISTS idx_reviews_user_id ON reviews(user_id);",
   "CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status);",
   "CREATE INDEX IF NOT EXISTS idx_reviews_created_at ON reviews(created_at);",
+  "CREATE TABLE IF NOT EXISTS credit_ledger (id text PRIMARY KEY, user_id text NOT NULL, amount integer NOT NULL, type text NOT NULL, reference_id text, created_at text NOT NULL DEFAULT (datetime('now')));",
+  "CREATE INDEX IF NOT EXISTS idx_credit_ledger_user_id ON credit_ledger(user_id);",
+  "CREATE TABLE IF NOT EXISTS password_resets (id text PRIMARY KEY, email text NOT NULL, token text UNIQUE NOT NULL, expires_at text NOT NULL, created_at text NOT NULL DEFAULT (datetime('now')));",
+  "CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);",
+  "CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token);",
 ];
 
 async function ensureD1WallpaperSkuColumn(runner: D1Runner): Promise<void> {
@@ -153,7 +158,7 @@ async function ensureD1WallpaperSkuColumn(runner: D1Runner): Promise<void> {
 let d1SchemaPromise: Promise<void> | null = null;
 
 /** Create the schema once per process. Idempotent, and retried after a failure. */
-function ensureD1Schema(): Promise<void> {
+export function ensureD1Schema(): Promise<void> {
   if (!d1SchemaPromise) {
     d1SchemaPromise = (async () => {
       const runner = await d1Runner();
@@ -179,7 +184,7 @@ interface SqlRunner {
 
 let cachedRunner: { url: string; runner: SqlRunner } | null = null;
 
-async function neonRunner(): Promise<SqlRunner> {
+export async function neonRunner(): Promise<SqlRunner> {
   const url = process.env.DATABASE_URL?.trim() ?? "";
   if (!url) throw new Error("DATABASE_URL is not set");
   if (cachedRunner && cachedRunner.url === url) return cachedRunner.runner;
@@ -282,12 +287,17 @@ const SCHEMA_STATEMENTS: string[] = [
    `CREATE INDEX IF NOT EXISTS idx_reviews_user_id ON reviews(user_id)`,
    `CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status)`,
    `CREATE INDEX IF NOT EXISTS idx_reviews_created_at ON reviews(created_at)`,
+   `CREATE TABLE IF NOT EXISTS credit_ledger (id text PRIMARY KEY, user_id text NOT NULL, amount integer NOT NULL, type text NOT NULL, reference_id text, created_at timestamptz NOT NULL DEFAULT now())`,
+   `CREATE INDEX IF NOT EXISTS idx_credit_ledger_user_id ON credit_ledger(user_id)`,
+   `CREATE TABLE IF NOT EXISTS password_resets (id text PRIMARY KEY, email text NOT NULL, token text UNIQUE NOT NULL, expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
+   `CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id)`,
+   `CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token)`,
 ];
 
 let schemaPromise: Promise<void> | null = null;
 
 /** Create the schema once per process. Idempotent, and retried after a failure. */
-function ensureSchema(): Promise<void> {
+export function ensureSchema(): Promise<void> {
   if (!schemaPromise) {
     schemaPromise = (async () => {
       const runner = await neonRunner();
@@ -387,7 +397,7 @@ interface MemoryReview {
   created_at: string;
   updated_at: string;
 }
-const memoryStore = {
+export const memoryStore = {
   users: new Map<string, MemoryUser>(),
   emails: new Map<string, string>(),
   generations: [] as MemoryGeneration[],
@@ -395,6 +405,7 @@ const memoryStore = {
         paymentEvents: new Map<string, MemoryPaymentEvent>(),
   feedback: [] as MemoryFeedback[],
   reviews: [] as MemoryReview[],
+  memoryPasswordResets: new Map<string, { email: string; expiresAt: number }>(),
 };
 
 /** Drop every in-memory row. Used by tests; a no-op on the Neon/D1 driver. */
@@ -406,7 +417,10 @@ export function resetMemoryStore(): void {
   memoryStore.paymentEvents.clear();
   memoryStore.feedback.length = 0;
   memoryStore.reviews.length = 0;
+  memoryStore.memoryPasswordResets.clear();
 }
+
+export const memoryPasswordResets = memoryStore.memoryPasswordResets;
 
 /*
  * ----------------------------------------------------------------- Public API
@@ -1392,3 +1406,137 @@ function toShareTokenRow(row: Record<string, unknown>): ShareTokenRow {
     createdAt: createdAt instanceof Date ? createdAt.toISOString() : String(createdAt ?? ""),
   };
 }
+
+export interface LedgerEntryInput {
+  userId: string;
+  amount: number;
+  type: string;
+  referenceId?: string;
+}
+
+export async function recordLedgerEntry(input: LedgerEntryInput): Promise<DbResult<{ id: string }>> {
+  const id = crypto.randomUUID();
+  const userId = input.userId.trim();
+  const amount = input.amount;
+  const type = input.type.trim();
+  const referenceId = input.referenceId?.trim() || null;
+  const now = new Date().toISOString();
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      await runner.query(
+        "INSERT INTO credit_ledger (id, user_id, amount, type, reference_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        [id, userId, amount, type, referenceId, now],
+      );
+      return ok({ id });
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      await runner.query(
+        "INSERT INTO credit_ledger (id, user_id, amount, type, reference_id, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
+        [id, userId, amount, type, referenceId, now],
+      );
+      return ok({ id });
+    }
+    const store = (memoryStore as any).creditLedger ??= [];
+    store.push({ id, userId, amount, type, referenceId, createdAt: now });
+    return ok({ id });
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export async function updateUserPasswordHash(userId: string, newHash: string): Promise<DbResult<void>> {
+  const id = userId.trim();
+  if (!id) return fail("user id is required", "invalid");
+  if (!newHash) return fail("password hash is required", "invalid");
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const rows = await runner.query(
+        "UPDATE users SET password_hash = ? WHERE id = ? RETURNING id",
+        [newHash, id],
+      );
+      if (!rows.length) return fail("user not found", "invalid");
+      return ok(undefined);
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const rows = await runner.query(
+        "UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING id",
+        [id, newHash],
+      );
+      if (!rows.length) return fail("user not found", "invalid");
+      return ok(undefined);
+    }
+    const user = memoryStore.users.get(id);
+    if (!user) return fail("user not found", "invalid");
+    user.password_hash = newHash;
+    return ok(undefined);
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export interface WallpaperListItem {
+  id: string;
+  userId: string;
+  status: string;
+  createdAt: string;
+  presetId: string | null;
+  nakshatra: string | null;
+  imageData: string | null;
+}
+
+export async function listWallpapersForUser(userId: string): Promise<DbResult<WallpaperListItem[]>> {
+  const id = userId.trim();
+  if (!id) return fail("user id is required", "invalid");
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const rows = await runner.query(
+        "SELECT id, user_id, status, created_at, preset_id, nakshatra, image_data FROM wallpapers WHERE user_id = ? ORDER BY created_at DESC",
+        [id],
+      );
+      return ok(rows.map(toWallpaperListItem));
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const rows = await runner.query(
+        "SELECT id, user_id, status, created_at, preset_id, nakshatra, image_data FROM wallpapers WHERE user_id = $1 ORDER BY created_at DESC",
+        [id],
+      );
+      return ok(rows.map(toWallpaperListItem));
+    }
+    const all = (memoryStore as any).wallpapers ?? [];
+    const filtered = all.filter((w: any) => w.user_id === id).sort((a: any, b: any) => {
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+    return ok(filtered.map(toWallpaperListItem));
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+function toWallpaperListItem(row: Record<string, unknown>): WallpaperListItem {
+  return {
+    id: String(row.id ?? ""),
+    userId: String(row.user_id ?? ""),
+    status: String(row.status ?? ""),
+    createdAt: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? ""),
+    presetId: (row.preset_id ?? null) as string | null,
+    nakshatra: (row.nakshatra ?? null) as string | null,
+    imageData: (row.image_data ?? null) as string | null,
+  };
+}
+
+
