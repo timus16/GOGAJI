@@ -12,7 +12,6 @@ interface ReviewsListProps {
 export function ReviewsList({ pageSize = 20 }: ReviewsListProps) {
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
   const [page, setPage] = useState(1);
-  const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loading, setLoading] = useState(false);
 
@@ -34,10 +33,10 @@ export function ReviewsList({ pageSize = 20 }: ReviewsListProps) {
         totalPages: number;
         page: number;
         pageSize: number;
+        error?: string;
       };
       if (!res.ok) throw new Error(json.error ?? "Failed to load reviews");
       setReviews(json.reviews);
-      setTotal(json.total);
       setTotalPages(json.totalPages);
     } catch {
       toast.error("Reviews unavailable", "Could not load reviews right now.");

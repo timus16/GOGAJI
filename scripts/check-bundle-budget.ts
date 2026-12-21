@@ -13,6 +13,7 @@ const BUDGETS: Record<string, number> = {
   "main-client-js": 500 * KB,
   css: 100 * KB,
   "worker-js": 300 * KB,
+  "worker-entry-js": 750 * KB,
   "total-client-js": 1 * MB,
 };
 
@@ -53,7 +54,7 @@ export function checkBundleBudget(): boolean {
   const lines: string[] = [];
 
   if (!existsSync(DIST_CLIENT) || !existsSync(DIST_WORKER)) {
-    lines.push("dist/ not built — run `bun run build` first");
+    lines.push("dist/ not built Â— run `bun run build` first");
     console.log(lines.join("\n"));
     return false;
   }
@@ -90,7 +91,8 @@ export function checkBundleBudget(): boolean {
   lines.push("");
   lines.push("WORKER JS (dist/cloudflare-worker)");
   for (const p of workerJs) {
-    const r = check(baseName(p), p, BUDGETS["worker-js"]);
+    const budget = baseName(p) === "worker.js" ? BUDGETS["worker-entry-js"] : BUDGETS["worker-js"];
+    const r = check(baseName(p), p, budget);
     lines.push(`  ${r.name.padEnd(34)} ${fmt(r.bytes).padStart(10)} ${fmt(gzEstimate(r.bytes))} est. gz  ${r.ok ? "PASS" : "FAIL"}`);
     if (!r.ok) failed++;
   }

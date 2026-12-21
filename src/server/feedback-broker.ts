@@ -6,7 +6,7 @@
 
 type FeedbackEvent =
   | { kind: "feedback"; id: string; userId: string | null; type: string; subject: string; status: string; created_at: string }
-  | { kind: "review"; id: string; userId: string; userName: string; rating: number; status: string; created_at: string };
+  | { kind: "review"; id: string; userId: string; userName: string; rating: number; title?: string; status: string; created_at: string };
 
 type Controller = ReadableStreamDefaultController<Uint8Array>;
 

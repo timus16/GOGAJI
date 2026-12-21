@@ -1,7 +1,7 @@
-﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { computeChart, dms, formatOffset, rashiOf, type BirthInput, type Chart } from "~/lib/astro";
 import { PRESETS, GRAHAS, presetById } from "~/content/vedic-mapping";
-import { LIFE_AREAS, type LifeArea } from "~/content/problems";
+import { AREA_LABELS, LIFE_AREAS } from "~/content/problems";
 import { buildWallpaperSvg, wallpaperFilename, type WallpaperOptions } from "~/lib/wallpaper";
 import {
   DESKTOP, PHONE, downloadBlob, embeddedFontFaceCss, fontDataUris,
@@ -41,6 +41,17 @@ type WallpaperRequestData = BirthInput & {
   keys?: { gemini?: string; nvidia?: string };
   regionalSystem?: RegionalSystem;
 };
+
+/** BYOK keys live in localStorage under this JSON key, masked in the UI. */
+const KEYS_STORAGE = "gogaji.keys";
+
+type AiKeys = { gemini?: string; nvidia?: string };
+
+/** The BYOK fields, in display order. Values are read masked, never echoed. */
+const KEY_FIELDS: { id: keyof AiKeys; label: string }[] = [
+  { id: "gemini", label: "Gemini" },
+  { id: "nvidia", label: "NVIDIA" },
+];
 
 const readSavedKeys = (): AiKeys => {
   try {

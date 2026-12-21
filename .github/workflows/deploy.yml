@@ -1,4 +1,4 @@
-ame: CD Deploy
+name: CD Deploy
 
 on:
   push:
@@ -21,6 +21,9 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Build Cloudflare worker
+        run: bun run build:cloudflare
+
       - name: Typecheck
         run: bunx tsc --noEmit
 
@@ -32,9 +35,6 @@ jobs:
 
       - name: Release gate
         run: bun run release:gate
-
-      - name: Build Cloudflare worker
-        run: bun run build:cloudflare
 
       - name: Deploy to Cloudflare Workers
         run: wrangler deploy

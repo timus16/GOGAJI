@@ -18,7 +18,7 @@ const RootRoute = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { name: 'theme-color', content: '#04060b' },
-      { title: 'Nakshatra Canvas · Your Birth Chart as Living Art' },
+      { title: 'Nakshatra Canvas Â· Your Birth Chart as Living Art' },
       {
         name: 'description',
         content:

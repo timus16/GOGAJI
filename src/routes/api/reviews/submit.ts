@@ -35,7 +35,7 @@ export const Route = createFileRoute("/api/reviews/submit")({
 
           const record = data as Record<string, unknown>;
           const rating = typeof record.rating === "number" ? record.rating : undefined;
-          if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+          if (rating === undefined || !Number.isInteger(rating) || rating < 1 || rating > 5) {
             return new Response(JSON.stringify({ error: "rating must be an integer between 1 and 5" }), {
               status: 400,
               headers: { "Content-Type": "application/json" },

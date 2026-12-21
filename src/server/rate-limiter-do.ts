@@ -48,7 +48,7 @@ export class RateLimiterDO {
       stored = { count: 0, resetAt };
     }
     stored.count += 1;
-    await this.state.storage.put(storageKey, stored, { expirationTtl: windowMs / 1000 });
+    await this.state.storage.put(storageKey, stored);
 
     const allowed = stored.count <= limit;
     const remaining = Math.max(0, limit - stored.count);

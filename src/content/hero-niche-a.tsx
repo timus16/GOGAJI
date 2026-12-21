@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { ChevronRight, Sparkles, Star, Shield, Gem, Crown, Eye, Loader2 } from "lucide-react";
@@ -43,6 +43,11 @@ export default function HeroNicheA() {
     namingSyllable: string;
     namingSyllableDevanagari: string;
   } | null>(null);
+  const [maxDate, setMaxDate] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    setMaxDate(new Date().toISOString().split("T")[0]);
+  }, []);
 
   const generatePreview = useCallback(async () => {
     if (!formData.name.trim() || !formData.date || !formData.time || !formData.place.trim()) return;
@@ -264,7 +269,7 @@ export default function HeroNicheA() {
                     value={formData.date}
                     onChange={(e) => setFormData(prev => ({ ...prev, date: e.target.value }))}
                     className="input"
-                    max={new Date().toISOString().split('T')[0]}
+                    max={maxDate}
                   />
                 </div>
                 <div>
@@ -468,14 +473,18 @@ export default function HeroNicheA() {
 }
 
 function ParticleField({ count = 15 }: { count?: number }) {
-  const particles = Array.from({ length: count }, (_, i) => ({
-    id: i,
-    x: Math.random() * 100,
-    y: Math.random() * 100,
-    size: Math.random() * 3 + 1,
-    delay: Math.random() * 8,
-    duration: 6 + Math.random() * 4,
-  }));
+  const particles = Array.from({ length: count }, (_, i) => {
+    const seed = (i + 1) * 2654435761;
+    const rand = (offset: number) => (((seed ^ (offset * 2246822519)) >>> 0) % 10000) / 10000;
+    return {
+      id: i,
+      x: Number((rand(1) * 100).toFixed(2)),
+      y: Number((rand(2) * 100).toFixed(2)),
+      size: Number((rand(3) * 3 + 1).toFixed(2)),
+      delay: Number((rand(4) * 8).toFixed(2)),
+      duration: Number((6 + rand(5) * 4).toFixed(2)),
+    };
+  });
 
   return (
     <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">

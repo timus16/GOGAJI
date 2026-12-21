@@ -23,7 +23,6 @@ import { hmacHexWith, ipHashSecret } from "./auth";
 import { countGenerationsFor, insertGeneration, UNKNOWN_IP_HASH, type DbResult, deductCredits, recordLedgerEntry } from "./db";
 import type { QuotaIdentity } from "./session-utils.server";
 import { currentUserId, requestIp } from "./session-helpers";
-import { checkRateLimitAsync } from "./rate-limit.server";
 
 export type { QuotaIdentity } from "./session-utils.server";
 export { currentQuotaIdentity } from "./session-utils.server";

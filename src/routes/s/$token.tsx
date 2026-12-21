@@ -1,4 +1,4 @@
-﻿import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { getShareToken, getWallpaperForOwner } from "~/server/db";
 import { checkRateLimit } from "~/server/rate-limit.server";
 
@@ -34,14 +34,11 @@ export const Route = createFileRoute("/s/$token")({
           if (!token) {
             return json({ error: "Missing share token" }, 400);
           }
-          const result = await getShareToken(token);
-          if (!result.ok) {
-            return json({ error: "Share lookup failed" }, 500);
-          }
-          if (!result.value) {
+          const share = await getShareToken(token);
+          if (!share) {
             return json({ error: "Share not found or expired" }, 404);
           }
-          const wallpaper = await getWallpaperForOwner(result.value.wallpaperId, result.value.userId);
+          const wallpaper = await getWallpaperForOwner(share.wallpaperId, share.userId);
           if (!wallpaper) {
             return json({ error: "Wallpaper not found" }, 404);
           }

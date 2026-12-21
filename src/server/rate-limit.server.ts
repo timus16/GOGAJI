@@ -47,7 +47,9 @@ async function checkRateLimitDO(
 ): Promise<{ allowed: boolean; remaining: number; resetAt: number } | null> {
   if (!env?.RATE_LIMITER_DO) return null;
   try {
-    const response = await env.RATE_LIMITER_DO.fetch("https://do/increment", {
+    const id = env.RATE_LIMITER_DO.idFromName(`${scope}:${key}`);
+    const stub = env.RATE_LIMITER_DO.get(id);
+    const response = await stub.fetch("https://do/increment", {
       method: "POST",
       body: JSON.stringify({ scope, key, windowMs, limit }),
     });
@@ -68,7 +70,6 @@ async function checkRateLimitAsync(
   const clientIp = getClientIp(request);
   const customKey = options?.key;
 
-  const now = Date.now();
   const key = customKey
     ?? (options
       ? options.scope + ":" + (clientIp ?? "*global*") + (options.keySuffix ? ":" + options.keySuffix : "")

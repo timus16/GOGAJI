@@ -1,4 +1,4 @@
-﻿import { $ } from "bun";
+import { $ } from "bun";
 import { existsSync, mkdirSync, rmSync, statSync, writeFileSync, cpSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CSP_HEADER } from "./csp";
@@ -10,7 +10,7 @@ const OUT_DIR = "dist/cloudflare-worker";
 const SSR_DIR = "dist/server";
 
 console.log("[1/2] vite build  (client + SSR)");
-await $`bunx vite build`;
+await $`bun x vite build`;
 
 // Post-process server.js to move astro_exports before router dynamic import
 const serverJsPath = resolve(SSR_DIR, "server.js");
@@ -250,6 +250,9 @@ workerJs = workerJs
   .replace(/__require\("react-dom\/server\.node\.js"\)/g, `__require("react-dom/server.edge.js")`)
   .replace(/__require\("react-dom\/server\.node"\)/g, `__require("react-dom/server.edge")`);
 writeFileSync(workerJsPath, workerJs);
+
+console.log("[3/3] minifying worker.js with esbuild");
+await $`npx esbuild ${workerJsPath} --minify --allow-overwrite --outfile=${workerJsPath}`;
 
 const { size } = statSync(resolve(OUT_DIR, "server.js"));
 console.log(`build:cloudflare: OK -> ${resolve(OUT_DIR)} (server.js: ${String(size)} bytes)`);
