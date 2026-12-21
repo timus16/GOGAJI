@@ -36,6 +36,8 @@ const fetch = createStartHandler(
           }
         }
       } catch (e) {
+        console.error("[SSR] router.load failed:", e);
+        return new Response("Internal Server Error", { status: 500 });
       }
     }
 
