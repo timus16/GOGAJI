@@ -9,6 +9,7 @@ import '~/styles/motion.css';
 import { Nav, Footer } from '~/components/Chrome';
 import { ChartProvider } from '~/components/ChartProvider';
 import { MotionProvider } from '~/components/MotionPreference';
+import { StudioErrorBoundary } from '~/components/StudioErrorBoundary';
 import { ToastContainer } from '~/components/ui/Toast';
 
 const RootRoute = createRootRoute({
@@ -17,7 +18,7 @@ const RootRoute = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { name: 'theme-color', content: '#04060b' },
-      { title: 'Nakshatra Canvas Â· Your Birth Chart as Living Art' },
+      { title: 'Nakshatra Canvas · Your Birth Chart as Living Art' },
       {
         name: 'description',
         content:
@@ -48,7 +49,9 @@ const RootRoute = createRootRoute({
             <Nav />
 
             <main id="main-content" className="relative z-10 pt-16 pb-24 md:pt-20 md:pb-32">
-              <Outlet />
+              <StudioErrorBoundary fallback={<div className="panel p-6 text-center"><p>Page failed to load. <button onClick={() => window.location.reload()}>Refresh</button></p></div>}>
+                <Outlet />
+              </StudioErrorBoundary>
             </main>
 
             <Footer />
