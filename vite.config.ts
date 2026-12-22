@@ -1,4 +1,4 @@
-﻿import tailwindcss from "@tailwindcss/vite";
+import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -55,6 +55,18 @@ export default defineConfig({
   resolve: { alias: { "react-dom/server": "react-dom/server.edge" }, conditions: ["browser", "module", "import", "default"] },
   ssr: { resolve: { conditions: ["workerd", "edge", "worker", "browser"] } },
   plugins: [
+    {
+      name: "cloudflare-workers-dev-shim",
+      apply: "serve",
+      resolveId(id) {
+        if (id === "cloudflare:workers") return "\0cloudflare-workers-shim";
+      },
+      load(id) {
+        if (id === "\0cloudflare-workers-shim") {
+          return "export const env = {}; export class DurableObject { constructor(state, env) { this.ctx = state; this.env = env; } }";
+        }
+      },
+    },
     tailwindcss(),
     tsConfigPaths({
       projects: ["./tsconfig.json"],

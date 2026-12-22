@@ -1,4 +1,3 @@
-/// <reference types="@cloudflare/workers-types" />
 import {
   createStartHandler,
   createServerEntry as createCoreServerEntry,
@@ -14,9 +13,19 @@ import { JobsDurableObject } from "~/server/jobs-do";
 import { RateLimiterDO } from "~/server/rate-limiter-do";
 import { syncEnv, type WorkerEnv } from "~/server/env-sync";
 
+function resolveRuntimeEnv(): WorkerEnv {
+  const cf =
+    cloudflareEnv && typeof cloudflareEnv === "object" && Object.keys(cloudflareEnv).length > 0
+      ? cloudflareEnv
+      : undefined;
+  const globalCf = (globalThis as { __CF_ENV__?: WorkerEnv }).__CF_ENV__;
+  const nodeEnv = typeof process !== "undefined" ? process.env : undefined;
+  return (cf ?? globalCf ?? nodeEnv ?? {}) as unknown as WorkerEnv;
+}
+
 const fetch = createStartHandler(
   defineHandlerCallback(async ({ request, router, responseHeaders }) => {
-    syncEnv((cloudflareEnv ?? {}) as unknown as WorkerEnv);
+    syncEnv(resolveRuntimeEnv());
     const url = new URL(request.url);
     const pathname = url.pathname;
 
@@ -97,6 +106,6 @@ export type ServerEntry = { fetch: RequestHandler<Register> };
 export const createServerEntry: (entry: ServerEntry) => ServerEntry =
   createCoreServerEntry<Register>;
 
-export { processWallpaperJob, JobsDurableObject, RateLimiterDO };
+export { processWallpaperJob, JobsDurableObject, RateLimiterDO, syncEnv };
 
 export default createServerEntry({ fetch });

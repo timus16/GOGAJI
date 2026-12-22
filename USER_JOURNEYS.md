@@ -1,4 +1,4 @@
-# GOGAJI — User Journeys (Phase 11 E2E Verification)
+# GOGAJI ï¿½ User Journeys (Phase 11 E2E Verification)
 
 This document describes every end-to-end user journey covered by the Phase 11
 test suites under `tests/e2e/journeys/`, plus expected outcomes, edge cases,
@@ -67,7 +67,7 @@ Verify with dev server: `bun run scripts/e2e-verify.ts`
 - Share creation returns `ok: true`, `token`, and `url` starting with `/s/`.
 - Public share URL returns `200` with wallpaper data (image, chart summary, focus areas).
 - Public payload excludes the owner's email and password.
-- `expires_at` ˜ now + 7 days.
+- `expires_at` ï¿½ now + 7 days.
 
 **Edge cases**
 - Share creation without auth ? `401`.
@@ -89,7 +89,7 @@ Verify with dev server: `bun run scripts/e2e-verify.ts`
 3. Generate and pay for wallpapers.
 4. Re-open `/gallery`; verify wallpapers appear with prompt and "Purchased" status.
 5. Share from gallery (click "Share"); assert a `/s/` share URL input appears.
-6. Delete — not supported in this release (no delete action).
+6. Delete ï¿½ not supported in this release (no delete action).
 
 **Expected outcomes**
 - Empty gallery renders the EmptyState component.
@@ -157,7 +157,7 @@ Verify with dev server: `bun run scripts/e2e-verify.ts`
 - Duplicate webhook events are idempotent (`duplicate`).
 
 **Accessibility**
-- Razorpay checkout is launched in a modal; the unlock button shows loading states ("Creating order…"/"Verifying…").
+- Razorpay checkout is launched in a modal; the unlock button shows loading states ("Creating orderï¿½"/"Verifyingï¿½").
 
 ---
 
@@ -179,7 +179,7 @@ Verify with dev server: `bun run scripts/e2e-verify.ts`
 
 **Edge cases**
 - Missing type/subject/message/rating ? `400` with a clear error.
-- Review rating must be an integer 1–5.
+- Review rating must be an integer 1ï¿½5.
 - Review submission requires sign in (`401` otherwise).
 - SSE stream degrades if the broker is unavailable (heartbeat only).
 

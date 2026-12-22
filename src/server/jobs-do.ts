@@ -3,8 +3,18 @@
  * Each job gets a unique ID and stores its status/result.
  */
 
-import { DurableObject } from 'cloudflare:workers';
+import { DurableObject } from "cloudflare:workers";
 import { currentUserId } from "./session-helpers";
+
+interface DurableObjectStorageLike {
+  get<T = unknown>(key: string): Promise<T | undefined>;
+  put<T = unknown>(key: string, value: T): Promise<void>;
+}
+
+interface DurableObjectStateLike {
+  storage: DurableObjectStorageLike;
+  blockConcurrencyWhile<T>(cb: () => Promise<T>): Promise<T>;
+}
 
 export interface JobData {
   id: string;
@@ -58,10 +68,10 @@ export async function createJobForRequest(
 }
 
 export class JobsDurableObject extends DurableObject {
-  private state: DurableObjectState;
+  private state: DurableObjectStateLike;
   private jobs: Map<string, JobData> = new Map();
 
-  constructor(state: DurableObjectState, env: any) {
+  constructor(state: DurableObjectStateLike, env: any) {
     super(state, env);
     this.state = state;
     

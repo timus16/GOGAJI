@@ -1,4 +1,9 @@
-import type { DurableObjectState } from "@cloudflare/workers-types";
+interface DurableObjectState {
+  storage: {
+    get<T = unknown>(key: string): Promise<T | undefined>;
+    put<T = unknown>(key: string, value: T): Promise<void>;
+  };
+}
 
 interface RateLimitRequest {
   scope: string;

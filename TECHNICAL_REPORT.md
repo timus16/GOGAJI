@@ -145,8 +145,8 @@ docs/                  PHASES.md, API.md, FEATURES.md, DEPLOYMENT.md, CLOUDFLARE
 **Status:** PARTIAL
 
 **Shipped:**
-- PBKDF2-HMAC-SHA-256 password hashing, 100,000 iterations, versioned `pbkdf2-sha256$v1$…` format (`src/server/auth.ts`)
-- Legacy `pbkdf2$…` hash verification still supported
+- PBKDF2-HMAC-SHA-256 password hashing, 100,000 iterations, versioned `pbkdf2-sha256$v1$ï¿½` format (`src/server/auth.ts`)
+- Legacy `pbkdf2$ï¿½` hash verification still supported
 - Dummy key derivation run on unknown-account paths to equalise timing (anti-enumeration)
 - Constant-time `safeEqual` premium-code comparison
 - Forced reset path: POST `/api/auth/force-reset`, GET `/api/auth/reset-password`
@@ -397,7 +397,7 @@ Persistence via Neon (`DATABASE_URL`) or in-memory store (`src/server/db.ts`, dr
 |--------|------|-------|
 | id | text | primary key |
 | email | text | unique |
-| password_hash | text | PBKDF2 `pbkdf2-sha256$v1$…` |
+| password_hash | text | PBKDF2 `pbkdf2-sha256$v1$ï¿½` |
 | plan | text | `free` / `premium` |
 | credits | integer | default 5 |
 | created_at | timestamp | |
@@ -645,7 +645,7 @@ bunx tsc --noEmit
 # Chart + wallpaper smoke test
 bun run scripts/probe.ts
 
-# Engine, magic-square, regional and pañcha?ga-anchor validator
+# Engine, magic-square, regional and paï¿½cha?ga-anchor validator
 bun run scripts/validate-chart.ts
 
 # End-to-end browser tests (against production Worker)

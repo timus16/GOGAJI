@@ -1,4 +1,4 @@
-﻿import handler from "./dist/server/server.js";
+import handler from "./dist/server/server.js";
 import { CSP_HEADER } from "./scripts/csp";
 export { JobsDurableObject } from "./src/server/jobs-do";
 export { RateLimiterDO } from "./src/server/rate-limiter-do";
@@ -80,6 +80,7 @@ export default {
       }
     }
 
+    (globalThis as Record<string, unknown>).__CF_ENV__ = env;
     const response = await fetchHandler.fetch(request);
     let securedResponse = addSecurityHeaders(response);
     if (isApiRoute || (origin && origin.includes("nakshatra-canvas"))) {

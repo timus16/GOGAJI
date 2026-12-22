@@ -34,8 +34,13 @@ interface RateLimitOptions {
   key?: string;
 }
 
+interface DurableObjectNamespaceLike {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(input: string, init?: RequestInit): Promise<Response> };
+}
+
 interface EnvWithRateLimiter {
-  RATE_LIMITER_DO?: DurableObjectNamespace;
+  RATE_LIMITER_DO?: DurableObjectNamespaceLike;
 }
 
 async function checkRateLimitDO(

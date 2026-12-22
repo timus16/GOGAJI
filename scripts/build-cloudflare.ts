@@ -195,6 +195,7 @@ const baseHandler = {
         return addSecurityHeaders(asset);
       }
     }
+    (globalThis as Record<string, unknown>).__CF_ENV__ = env;
     const response = await fetchHandler.fetch(request);
     let securedResponse = addSecurityHeaders(response);
     if (isApiRoute || (origin && origin.includes("nakshatra-canvas"))) {
@@ -203,6 +204,7 @@ const baseHandler = {
     return securedResponse;
   },
   async queue(batch: MessageBatch<QueueMessage>, env: Env): Promise<void> {
+    (globalThis as Record<string, unknown>).__CF_ENV__ = env;
     for (const message of batch.messages) {
       try {
         await processWallpaperJob(message.body, env);

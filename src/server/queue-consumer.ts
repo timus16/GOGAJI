@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Queue Consumer: Processes wallpaper generation jobs in background.
  * Runs with 15min timeout (Cloudflare Queues default), no 30s limit.
  */
@@ -29,8 +29,13 @@ export interface QueueMessage {
   };
 }
 
+interface DurableObjectNamespaceLike {
+  idFromName(name: string): unknown;
+  get(id: unknown): unknown;
+}
+
 interface QueueEnvLike extends EnvLike {
-  JOBS_DO: DurableObjectNamespace;
+  JOBS_DO: DurableObjectNamespaceLike;
 }
 
 export async function processWallpaperJob(
@@ -43,7 +48,7 @@ export async function processWallpaperJob(
   
   // Get DO stub
   const doId = env.JOBS_DO.idFromName("jobs");
-  const stub = env.JOBS_DO.get(doId) as DurableObjectStub<undefined> & {
+  const stub = env.JOBS_DO.get(doId) as {
     updateJob(jobId: string, updates: Partial<JobData>): Promise<void>;
   };
   
