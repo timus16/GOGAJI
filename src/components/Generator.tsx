@@ -113,7 +113,7 @@ function guessZone(lon: number): string {
 }
 
 async function searchPlaces(q: string): Promise<Place[]> {
-  // 1. Open-Meteo geocoding Â· gives lat/lon AND the IANA zone in one call.
+  // 1. Open-Meteo geocoding · gives lat/lon AND the IANA zone in one call.
   try {
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`, { signal: AbortSignal.timeout(7000) });
     if (r.ok) {
@@ -127,7 +127,7 @@ async function searchPlaces(q: string): Promise<Place[]> {
       if (out.length) return out;
     }
   } catch { /* fall through to the next provider */ }
-  // 2. Photon (Komoot) Â· coordinates only, zone arrives from the next step.
+  // 2. Photon (Komoot) · coordinates only, zone arrives from the next step.
   try {
     const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=6`, { signal: AbortSignal.timeout(7000) });
     if (r.ok) {
@@ -151,7 +151,7 @@ async function searchPlaces(q: string): Promise<Place[]> {
         latitude: Number(x.lat), longitude: Number(x.lon), timezone: null,
       }));
     }
-  } catch { /* give up quietly Â· manual entry stays available */ }
+  } catch { /* give up quietly · manual entry stays available */ }
   return [];
 }
 
@@ -179,7 +179,7 @@ const MONTHS = [
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
-/** Real days in a month for a year Â· leap-year aware; tolerant of partial input. */
+/** Real days in a month for a year · leap-year aware; tolerant of partial input. */
 function dim(year: number, month: number): number {
   if (!Number.isInteger(year) || year < 1 || month < 1 || month > 12) return 31;
   return new Date(year, month, 0).getDate();
@@ -395,7 +395,7 @@ export default function Generator({
     const found = await searchPlaces(query.trim());
     setResults(found);
     setSearching(false);
-    if (!found.length) { setError("No place found Â· enter latitude, longitude and timezone below and you can still continue."); setShowManual(true); }
+    if (!found.length) { setError("No place found · enter latitude, longitude and timezone below and you can still continue."); setShowManual(true); }
   };
 
   /**
@@ -412,9 +412,9 @@ export default function Generator({
     const localZone = p.timezone ?? guessZone(p.longitude);
     setPlace({ label: p.label, latitude: p.latitude, longitude: p.longitude, timezone: localZone });
     setQuery(p.label);
-    setZoneNote(p.timezone ? null : `Timezone estimated as ${localZone} Â· change it under Â·enter coordinates by handÂ· if that is wrong.`);
+    setZoneNote(p.timezone ? null : `Timezone estimated as ${localZone} · change it under “enter coordinates by hand” if that is wrong.`);
     if (!p.timezone) {
-      const t = setTimeout(() => setZoneNote(`Timezone estimated as ${localZone} Â· change it under Â·enter coordinates by handÂ· if that is wrong.`), 4500);
+      const t = setTimeout(() => setZoneNote(`Timezone estimated as ${localZone} · change it under “enter coordinates by hand” if that is wrong.`), 4500);
       void zoneFor(p.latitude, p.longitude).then((tz) => {
         clearTimeout(t);
         if (!tz || tz === localZone) return;
@@ -429,7 +429,7 @@ export default function Generator({
     setNote(null);
     setAiInfo(null);
     setChartLoading(true);
-    if (!name.trim()) { setError("Please add a name Â· it is printed on the wallpaper."); return; }
+    if (!name.trim()) { setError("Please add a name · it is printed on the wallpaper."); return; }
     // The composed strings exist before the original validation runs, so the
     // regexes below still gate the exact values handed to the engine.
     if (dateError) { setError(dateError); return; }
@@ -607,7 +607,7 @@ export default function Generator({
   const providerLabel = providerName(aiProvider);
 
   /**
-   * A "Â· is not set" server error with NO user keys saved means the shared
+   * A "… is not set" server error with NO user keys saved means the shared
    * environment simply has no provider configured: soften that into a friendly
    * one-liner plus a button that opens the BYOK panel. With keys saved (or any
    * other error) the real message is shown, compacted but expandable.
@@ -668,12 +668,12 @@ export default function Generator({
                       className="w-full rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-neutral-100 outline-none focus:border-amber-400/60" />
                     {(aiKeys[f.id] ?? "") !== "" && (
                       <button type="button" onClick={() => clearKey(f.id)} aria-label={`Clear ${f.label} key`}
-                        className="shrink-0 rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-neutral-400 hover:border-amber-400/60 hover:text-amber-200">Â·</button>
+                        className="shrink-0 rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-neutral-400 hover:border-amber-400/60 hover:text-amber-200">×</button>
                     )}
                   </div>
                 ))}
                 <p className="mt-2 text-[0.7rem] leading-relaxed text-neutral-500">
-                  Free keys: Google AI Studio (aistudio.google.com/apikey) for the reading Â·
+                  Free keys: Google AI Studio (aistudio.google.com/apikey) for the reading ·
                   NVIDIA (build.nvidia.com, key starts with nvapi-) for the artwork.
                 </p>
               </div>
@@ -765,7 +765,7 @@ export default function Generator({
               className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-neutral-100 outline-none focus:border-amber-400/60" />
             <button type="button" onClick={() => void doSearch()}
               className="shrink-0 rounded-xl border border-amber-400/40 px-3 py-2 text-xs uppercase tracking-wider text-amber-200 hover:bg-amber-400/10">
-              {searching ? "Â·" : "Find"}
+              {searching ? "…" : "Find"}
             </button>
           </div>
 
@@ -1011,7 +1011,7 @@ export default function Generator({
 
           {aiBusy && (
             <p className="mb-3 text-center text-xs text-amber-200">
-              {aiBusy === "reading" ? "Consulting the JyotishÂ·" : "Painting your premium wallpaperÂ·"}
+              {aiBusy === "reading" ? "Consulting the Jyotish…" : "Painting your premium wallpaper…"}
             </p>
           )}
           {aiError && (
@@ -1054,16 +1054,16 @@ export default function Generator({
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
               <button type="button" onClick={() => void download("phone")} disabled={!!busy}
                 className="rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 hover:bg-amber-400/20 disabled:opacity-50">
-                {busy === "phone" ? "RenderingÂ·" : `Download phone PNG ${PHONE.width}×${PHONE.height}`}
+                {busy === "phone" ? "Rendering…" : `Download phone PNG ${PHONE.width}×${PHONE.height}`}
               </button>
               <button type="button" onClick={() => void download("desktop")} disabled={!!busy}
                 className="rounded-xl border border-white/20 px-4 py-2 text-sm text-neutral-200 hover:bg-white/10 disabled:opacity-50">
-                {busy === "desktop" ? "RenderingÂ·" : `Download desktop PNG ${DESKTOP.width}×${DESKTOP.height}`}
+                {busy === "desktop" ? "Rendering…" : `Download desktop PNG ${DESKTOP.width}×${DESKTOP.height}`}
               </button>
               {aiWallpaper && (
                 <button type="button" onClick={() => void downloadAI()} disabled={!!busy}
                   className="rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 hover:bg-amber-400/20 disabled:opacity-50">
-                  {busy === "ai" ? "SavingÂ·" : "Download AI wallpaper"}
+                  {busy === "ai" ? "Saving…" : "Download AI wallpaper"}
                 </button>
               )}
             </div>

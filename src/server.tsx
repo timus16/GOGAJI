@@ -32,7 +32,20 @@ const fetch = createStartHandler(
 
           if (route?.server?.handlers?.[request.method as keyof typeof route.server.handlers]) {
             const handler = route.server.handlers[request.method as keyof typeof route.server.handlers];
-            return handler({ request, router, responseHeaders });
+            const res = await handler({
+              request,
+              router,
+              responseHeaders,
+              params: matchedRoute.params,
+              next: () =>
+                renderRouterToStream({
+                  request,
+                  router,
+                  responseHeaders,
+                  children: <StartServer router={router} />,
+                }),
+            });
+            if (res instanceof Response) return res;
           }
         }
       } catch (e) {

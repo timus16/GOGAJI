@@ -1,4 +1,4 @@
-﻿/**
+/**
  * ============================================================================
  * PROVISIONAL VEDIC CONTENT — PENDING DOMAIN REVIEW
  * ============================================================================
@@ -351,7 +351,7 @@ export const ASPECT_RULES: AspectRule[] = [
 ];
 
 export const ASPECT_NAMES: Record<AspectType, string> = {
-  conjunction: "conjuction/conjunction",
+  conjunction: "conjunction",
   sextile: "ṣaṣṭi/sextile",
   square: "caturviṃśati/square",
   trine: "trikoṇa/trine",

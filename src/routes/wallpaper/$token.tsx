@@ -32,7 +32,11 @@ export const Route = createFileRoute("/wallpaper/$token")({
   component: WallpaperPage,
   server: {
     handlers: {
-      GET: async ({ request, params }) => {
+      GET: async ({ request, params, next }) => {
+        const accept = request.headers.get("accept") || "";
+        if (!accept.includes("application/json")) {
+          return next();
+        }
         try {
           const limited = await checkRateLimit(request, {
             limit: 60,

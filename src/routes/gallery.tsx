@@ -24,7 +24,11 @@ export const Route = createFileRoute("/gallery")({
   component: GalleryPage,
   server: {
     handlers: {
-      GET: async ({ request }) => {
+      GET: async ({ request, next }) => {
+        const accept = request.headers.get("accept") || "";
+        if (!accept.includes("application/json")) {
+          return next();
+        }
         const sessionToken = await readSessionToken(request);
         const userId = sessionToken ? await currentUserId(request, sessionToken) : null;
         if (!userId) {
@@ -52,6 +56,7 @@ function GalleryPage() {
   const { } = useToast();
   const [wallpapers, setWallpapers] = useState<WallpaperListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [authRequired, setAuthRequired] = useState(false);
   const [shareLoading, setShareLoading] = useState<Set<string>>(new Set());
   const [shareUrls, setShareUrls] = useState<Record<string, string>>({});
 
@@ -61,8 +66,16 @@ function GalleryPage() {
 
   async function loadWallpapers() {
     setLoading(true);
+    setAuthRequired(false);
     try {
-      const res = await fetch("/gallery", { credentials: "include" });
+      const res = await fetch("/gallery", {
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
+      if (res.status === 401) {
+        setAuthRequired(true);
+        return;
+      }
       if (!res.ok) {
         toast.error("Failed to load gallery");
         return;
@@ -105,27 +118,42 @@ function GalleryPage() {
 
   if (loading) {
     return (
-      <main className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100 flex items-center justify-center px-4 py-12">
+      <div className="min-h-[60vh] text-neutral-100 flex items-center justify-center px-4 py-12">
         <div className="flex flex-col items-center gap-3 text-neutral-300">
           <Skeleton variant="circle" className="w-16 h-16" />
           <p className="text-sm">Loading your wallpapers</p>
         </div>
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100 px-4 py-12">
-      <Link to="/" className="inline-block mb-6 text-amber-400 hover:text-amber-300 text-sm font-medium transition-colors">
-        ? Back to generator
-      </Link>
-
+    <div className="min-h-[60vh] text-neutral-100 px-4 py-8">
       <div className="mx-auto max-w-5xl">
+        <Link to="/" className="inline-block mb-6 text-amber-400 hover:text-amber-300 text-sm font-medium transition-colors">
+          ← Back to generator
+        </Link>
         <h1 className="display text-2xl md:text-3xl font-semibold text-bone mb-8">
           Your Wallpapers
         </h1>
 
-        {wallpapers.length === 0 ? (
+        {authRequired ? (
+          <EmptyState
+            title="Sign in to view your gallery"
+            description="Your saved and purchased wallpapers are linked to your account."
+            icon={
+              <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" strokeWidth="1.5" className="mx-auto">
+                <rect x="5" y="11" width="14" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
+            }
+            action={
+              <Link to="/account" className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-6 py-3 font-serif text-base tracking-wide text-void hover:from-gold-light hover:to-gold">
+                Sign in
+              </Link>
+            }
+          />
+        ) : wallpapers.length === 0 ? (
           <EmptyState
             title="No wallpapers yet"
             description="Generate and purchase a wallpaper to see it here."
@@ -210,7 +238,7 @@ function GalleryPage() {
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

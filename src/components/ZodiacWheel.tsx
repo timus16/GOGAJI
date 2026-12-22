@@ -315,7 +315,6 @@ export default function ZodiacWheel({
                 x={x} y={y}
                 fill={meta.colour.glow} fontSize={21}
                 textAnchor="middle" dominantBaseline="middle"
-                transform={p.retrograde ? `scale(-1,1) translate(${-2 * x} 0)` : undefined}
               >
                 {meta.symbol}
               </text>

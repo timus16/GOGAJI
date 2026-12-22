@@ -66,7 +66,7 @@ for (const key of PLANET_ORDER) PLANET_BY_NAME[GRAHAS[key].english.toLowerCase()
 function buildHouseFocus(): Record<number, string[]> {
   const focus: Record<number, string[]> = {};
   for (let house = 1; house <= 12; house += 1) {
-    const themes: string[] = [HOUSE_THEME[house]];
+    const themes: string[] = [];
     for (const profile of Object.values(LIFE_AREA_PROFILES)) {
       if (profile.house === house || profile.secondaryHouse === house) themes.push(profile.theme);
     }

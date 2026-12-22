@@ -675,7 +675,7 @@ function CanvasPage() {
                   </Link>
                   <Link to="/match" className="block rounded-xl border border-gold/30 bg-void/60 p-4 hover:border-gold hover:bg-gold/10 transition-all">
                     <div className="font-semibold text-bone">Matchmaking</div>
-                    <div className="text-sm text-mute mt-1">Aṣṭakoṭu 36-gaṇa compatibility analysis</div>
+                    <div className="text-sm text-mute mt-1">Aṣṭakūṭa 36-guṇa compatibility analysis</div>
                   </Link>
                   <Link to="/atlas" className="block rounded-xl border border-gold/30 bg-void/60 p-4 hover:border-gold hover:bg-gold/10 transition-all">
                     <div className="font-semibold text-bone">Nakshatra Atlas</div>

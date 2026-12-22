@@ -289,10 +289,10 @@ export function PalmReadingStudio() {
               </header>
             </Reveal>
 
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-primary whitespace-nowrap"
                 onClick={() => void startCamera()}
                 disabled={streaming || busy}
               >
@@ -300,7 +300,7 @@ export function PalmReadingStudio() {
               </button>
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-secondary whitespace-nowrap"
                 onClick={() => void captureFrame()}
                 disabled={!streaming || busy}
               >
@@ -308,7 +308,7 @@ export function PalmReadingStudio() {
               </button>
               <label
                 htmlFor="palm-photo"
-                className="btn btn-secondary cursor-pointer focus-within:outline-none focus-within:ring-2 focus-within:ring-gold/70"
+                className="btn btn-secondary whitespace-nowrap cursor-pointer focus-within:outline-none focus-within:ring-2 focus-within:ring-gold/70"
               >
                 Upload a photo
                 <input

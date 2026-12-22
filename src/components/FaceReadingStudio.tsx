@@ -246,7 +246,7 @@ export function FaceReadingStudio() {
                 type="button"
                 onClick={startCamera}
                 disabled={!adult || streaming}
-                className="btn btn-primary"
+                className="btn btn-primary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Use camera
               </button>
@@ -254,11 +254,15 @@ export function FaceReadingStudio() {
                 type="button"
                 onClick={captureFrame}
                 disabled={!adult || !streaming || busy}
-                className="btn btn-secondary"
+                className="btn btn-secondary disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Analyse frame
               </button>
-              <label className="btn btn-secondary cursor-pointer focus-within:outline-none focus-within:ring-2 focus-within:ring-gold/70">
+              <label
+                className={`btn btn-secondary focus-within:outline-none focus-within:ring-2 focus-within:ring-gold/70 ${
+                  adult ? "cursor-pointer" : "cursor-not-allowed opacity-50"
+                }`}
+              >
                 Upload a photo
                 <input
                   type="file"
@@ -281,11 +285,17 @@ export function FaceReadingStudio() {
             {error ? <p className={AMBER}>{error}</p> : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <video ref={videoRef} playsInline muted className="w-full rounded border border-void-border bg-void/60" />
-              <div className="relative w-full overflow-hidden rounded border border-void-border bg-void/60">
-                <canvas ref={canvasRef} className="block w-full" />
-                <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 block w-full" />
-              </div>
+              <figure className="overflow-hidden rounded border border-void-border bg-void/60">
+                <figcaption className="mono px-3 py-2 text-[10px] uppercase tracking-[0.22em] text-mute">Camera preview</figcaption>
+                <video ref={videoRef} playsInline muted className="block w-full bg-void/60" />
+              </figure>
+              <figure className="overflow-hidden rounded border border-void-border bg-void/60">
+                <figcaption className="mono px-3 py-2 text-[10px] uppercase tracking-[0.22em] text-mute">Analysed photo</figcaption>
+                <div className="relative w-full overflow-hidden bg-void/60">
+                  <canvas ref={canvasRef} className="block w-full" />
+                  <canvas ref={overlayRef} className="pointer-events-none absolute inset-0 block w-full" />
+                </div>
+              </figure>
             </div>
           </div>
 

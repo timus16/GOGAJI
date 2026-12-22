@@ -218,7 +218,7 @@ export function Footer() {
               Lāhiri ayanāṃśa · Whole-sign houses · Vimśottarī daśā
             </p>
             <p className="mono text-[10px] text-mute">
-              Built on Cloudflare Workers · TanStack Start · React 19
+              Built on Cloudflare Workers · TanStack Start · <span className="whitespace-nowrap">React 19</span>
             </p>
           </div>
         </div>

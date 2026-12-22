@@ -959,22 +959,24 @@ function calculateAntardashaSequence(mahadashaPlanet: string, sequence: DashaSeq
 }
 
 function buildAntardashaPeriods(mahadasha: DashaPeriod, antardashaSeq: DashaSequenceItem[]): DashaPeriod[] {
-  let currentDate = new Date(mahadasha.startDate)
+  const totalYears = antardashaSeq.reduce((sum, item) => sum + item.years, 0) || 120
+  let currentMs = new Date(`${mahadasha.startDate}T00:00:00Z`).getTime()
   const result: DashaPeriod[] = []
   for (const period of antardashaSeq) {
-    const endDate = new Date(currentDate)
-    endDate.setFullYear(endDate.getFullYear() + period.years)
+    const durationYears = (mahadasha.durationYears * period.years) / totalYears
+    const durationDays = durationYears * 365.25
+    const endMs = currentMs + durationDays * 86_400_000
     result.push({
       planet: period.planet,
       planetSanskrit: period.sanskrit,
-      startDate: currentDate.toISOString().split('T')[0],
-      endDate: endDate.toISOString().split('T')[0],
-      durationYears: period.years,
-      durationDays: period.years * 365.25,
+      startDate: new Date(currentMs).toISOString().split('T')[0],
+      endDate: new Date(endMs).toISOString().split('T')[0],
+      durationYears,
+      durationDays,
       level: 1,
       parent: mahadasha.planet,
     })
-    currentDate = endDate
+    currentMs = endMs
   }
   return result
 }
