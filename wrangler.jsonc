@@ -1,5 +1,5 @@
 {
-  "name": "gogaji",
+  "name": "nakshatra-canvas",
   "main": "./dist/cloudflare-worker/worker.js",
   "compatibility_date": "2026-12-20",
   "compatibility_flags": ["streams_enable_constructors", "nodejs_compat"],
@@ -11,7 +11,7 @@
     "run_worker_first": true
   },
   "vars": {
-    "PUBLIC_SITE_URL": "https://gogaji.timus1666.workers.dev"
+    "PUBLIC_SITE_URL": "https://nakshatra-canvas.timus1666.workers.dev"
   },
   "d1_databases": [
     {
