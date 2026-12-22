@@ -2,9 +2,10 @@ import { useState } from "react";
 import { api } from "~/lib/api-client";
 import { DISPLAY_PRICES } from "~/lib/pricing";
 
-interface RazorpayResponse {
+export interface RazorpayResponse {
   razorpay_payment_id: string;
-  razorpay_order_id: string;
+  razorpay_order_id?: string;
+  razorpay_subscription_id?: string;
   razorpay_signature: string;
 }
 
@@ -12,11 +13,12 @@ interface RazorpayInstance {
   open: () => void;
 }
 
-interface RazorpayOptions {
+export interface RazorpayOptions {
   key: string;
-  order_id: string;
-  amount: number;
-  currency: string;
+  order_id?: string;
+  subscription_id?: string;
+  amount?: number;
+  currency?: string;
   name: string;
   description: string;
   prefill?: { name?: string; email?: string };
@@ -52,7 +54,7 @@ export interface RazorpayCheckoutProps {
 
 let scriptPromise: Promise<void> | null = null;
 
-function loadCheckout(): Promise<void> {
+export function loadRazorpayCheckout(): Promise<void> {
   if (typeof window === "undefined") return Promise.reject(new Error("Payment is unavailable"));
   if (window.Razorpay) return Promise.resolve();
   if (!scriptPromise) {
@@ -111,7 +113,7 @@ export function RazorpayCheckout({
       if (typeof order.price === "string" && order.price.trim()) {
         setOrderPrice(order.price);
       }
-      await loadCheckout();
+      await loadRazorpayCheckout();
       if (!window.Razorpay) throw new Error("The payment window could not be loaded");
       const razorpay = new window.Razorpay({
         key: order.keyId,
@@ -127,7 +129,7 @@ export function RazorpayCheckout({
           try {
             const verify = await api.post("/api/payment/verify", {
               razorpay_payment_id: payment.razorpay_payment_id,
-              razorpay_order_id: payment.razorpay_order_id,
+              razorpay_order_id: payment.razorpay_order_id ?? orderId,
               razorpay_signature: payment.razorpay_signature,
               wallpaperToken: order.wallpaperToken,
             });

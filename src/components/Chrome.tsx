@@ -48,6 +48,7 @@ const READING_LINKS = [
 ] as const;
 
 const FOOTER_EXTRA_LINKS = [
+  { to: '/pricing', label: 'Pricing' },
   { to: '/gallery', label: 'Gallery' },
   { to: '/account', label: 'Account' },
 ] as const;

@@ -20,7 +20,17 @@
  */
 
 import { hmacHexWith, ipHashSecret } from "./auth";
-import { countGenerationsFor, insertGeneration, UNKNOWN_IP_HASH, type DbResult, deductCredits, recordLedgerEntry } from "./db";
+import {
+  countGenerationsFor,
+  insertGeneration,
+  UNKNOWN_IP_HASH,
+  type DbResult,
+  deductCredits,
+  recordLedgerEntry,
+  getActiveSubscriptionForUser,
+  consumeSubscriptionQuota,
+} from "./db";
+import { SUBSCRIPTION_PLANS, isKnownSubscriptionPlan } from "./price-table.server";
 import type { QuotaIdentity } from "./session-utils.server";
 import { currentUserId, requestIp } from "./session-helpers";
 
@@ -219,13 +229,72 @@ export async function deductGenerationCredit(
 /**
  * The gate the paid path calls BEFORE touching a provider.
  *
- * Enforces quota: checks if the identity has remaining allowance.
- * For signed-in users, deducts 1 credit and records a ledger entry.
+ * Enforces quota: checks active subscription monthly allowance first for
+ * signed-in users, falling back to legacy credit deduction if unsubscribed.
  */
 export async function enforceQuota(
   identity: QuotaIdentity,
+  kind: "wallpaper" | "reading" = "wallpaper",
 ): Promise<{ allowed: boolean; reason?: string; result: QuotaResult }> {
   if (identity.userId) {
+    const subResult = await getActiveSubscriptionForUser(identity.userId);
+    if (subResult.ok && subResult.value && isKnownSubscriptionPlan(subResult.value.plan_id)) {
+      const sub = subResult.value;
+      const plan = SUBSCRIPTION_PLANS[sub.plan_id as keyof typeof SUBSCRIPTION_PLANS];
+      const limit = kind === "wallpaper" ? plan.monthlyAiWallpapers : plan.monthlyAiReadings;
+      const consumed = await consumeSubscriptionQuota(sub.id, kind, limit);
+      if (consumed.ok) {
+        return {
+          allowed: true,
+          result: {
+            used: consumed.value.used,
+            limit: consumed.value.limit,
+            remaining: consumed.value.remaining,
+            authRequired: false,
+          },
+        };
+      }
+      if (consumed.code === "quota_exceeded") {
+        const label = kind === "wallpaper" ? "AI wallpaper" : "AI reading";
+        return {
+          allowed: false,
+          reason: `Monthly ${label} quota reached. Upgrade your plan or purchase a single wallpaper for ₹101.`,
+          result: {
+            used: limit,
+            limit,
+            remaining: 0,
+            authRequired: false,
+            error: consumed.error,
+          },
+        };
+      }
+      return {
+        allowed: false,
+        reason: "Unable to verify subscription quota",
+        result: {
+          used: 0,
+          limit,
+          remaining: 0,
+          authRequired: false,
+          error: consumed.error,
+        },
+      };
+    }
+
+    if (!subResult.ok) {
+      return {
+        allowed: false,
+        reason: "Unable to verify subscription status",
+        result: {
+          used: 0,
+          limit: authDailyLimit(),
+          remaining: 0,
+          authRequired: true,
+          error: subResult.error,
+        },
+      };
+    }
+
     const deductResult = await deductCredits(identity.userId, 1);
     if (!deductResult.ok) {
       return {

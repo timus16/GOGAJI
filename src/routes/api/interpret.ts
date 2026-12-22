@@ -418,7 +418,7 @@ export const Route = createFileRoute('/api/interpret')({
 
         const deviceId = typeof body.deviceId === 'string' ? body.deviceId : undefined;
         const identity = await currentQuotaIdentity(request, deviceId);
-        const quota = await enforceQuota(identity);
+        const quota = await enforceQuota(identity, "reading");
         if (!quota.allowed) {
           return new Response(
             JSON.stringify({ error: quota.reason ?? 'Daily limit reached', code: 'QUOTA_EXCEEDED' }),

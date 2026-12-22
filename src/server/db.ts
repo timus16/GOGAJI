@@ -32,7 +32,7 @@ export interface UserRow {
   created_at: string;
 }
 
-export type DbErrorCode = "conflict" | "unavailable" | "invalid";
+export type DbErrorCode = "conflict" | "unavailable" | "invalid" | "quota_exceeded" | "not_found";
 
 export type DbResult<T> =
   | { ok: true; value: T }
@@ -136,6 +136,11 @@ const D1_SCHEMA_STATEMENTS: string[] = [
   "CREATE TABLE IF NOT EXISTS password_resets (id text PRIMARY KEY, email text NOT NULL, token text UNIQUE NOT NULL, expires_at text NOT NULL, created_at text NOT NULL DEFAULT (datetime('now')));",
   "CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);",
   "CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token);",
+  "CREATE TABLE IF NOT EXISTS subscriptions (id text PRIMARY KEY, user_id text NOT NULL, plan_id text NOT NULL, razorpay_subscription_id text NOT NULL UNIQUE, razorpay_plan_id text NOT NULL, status text NOT NULL DEFAULT 'created', current_period_start text, current_period_end text, ai_wallpapers_used integer NOT NULL DEFAULT 0, ai_readings_used integer NOT NULL DEFAULT 0, created_at text NOT NULL DEFAULT (datetime('now')), updated_at text NOT NULL DEFAULT (datetime('now')));",
+  "CREATE INDEX IF NOT EXISTS idx_subscriptions_user_id ON subscriptions(user_id);",
+  "CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status);",
+  "CREATE TABLE IF NOT EXISTS subscription_events (id text PRIMARY KEY, provider_ref text NOT NULL UNIQUE, razorpay_subscription_id text NOT NULL, event_type text NOT NULL, status text NOT NULL, created_at text NOT NULL DEFAULT (datetime('now')));",
+  "CREATE INDEX IF NOT EXISTS idx_subscription_events_sub_id ON subscription_events(razorpay_subscription_id);",
 ];
 
 async function ensureD1WallpaperSkuColumn(runner: D1Runner): Promise<void> {
@@ -292,6 +297,31 @@ const SCHEMA_STATEMENTS: string[] = [
    `CREATE TABLE IF NOT EXISTS password_resets (id text PRIMARY KEY, email text NOT NULL, token text UNIQUE NOT NULL, expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
    `CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id)`,
    `CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token)`,
+   `CREATE TABLE IF NOT EXISTS subscriptions (
+      id text PRIMARY KEY,
+      user_id text NOT NULL,
+      plan_id text NOT NULL,
+      razorpay_subscription_id text NOT NULL UNIQUE,
+      razorpay_plan_id text NOT NULL,
+      status text NOT NULL DEFAULT 'created',
+      current_period_start timestamptz,
+      current_period_end timestamptz,
+      ai_wallpapers_used integer NOT NULL DEFAULT 0,
+      ai_readings_used integer NOT NULL DEFAULT 0,
+      created_at timestamptz NOT NULL DEFAULT now(),
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
+   `CREATE INDEX IF NOT EXISTS idx_subscriptions_user_id ON subscriptions(user_id)`,
+   `CREATE INDEX IF NOT EXISTS idx_subscriptions_status ON subscriptions(status)`,
+   `CREATE TABLE IF NOT EXISTS subscription_events (
+      id text PRIMARY KEY,
+      provider_ref text NOT NULL UNIQUE,
+      razorpay_subscription_id text NOT NULL,
+      event_type text NOT NULL,
+      status text NOT NULL,
+      created_at timestamptz NOT NULL DEFAULT now()
+    )`,
+   `CREATE INDEX IF NOT EXISTS idx_subscription_events_sub_id ON subscription_events(razorpay_subscription_id)`,
 ];
 
 let schemaPromise: Promise<void> | null = null;
@@ -397,6 +427,30 @@ interface MemoryReview {
   created_at: string;
   updated_at: string;
 }
+interface MemorySubscription {
+  id: string;
+  user_id: string;
+  plan_id: string;
+  razorpay_subscription_id: string;
+  razorpay_plan_id: string;
+  status: string;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  ai_wallpapers_used: number;
+  ai_readings_used: number;
+  created_at: string;
+  updated_at: string;
+}
+
+interface MemorySubscriptionEvent {
+  id: string;
+  provider_ref: string;
+  razorpay_subscription_id: string;
+  event_type: string;
+  status: string;
+  created_at: string;
+}
+
 export const memoryStore = {
   users: new Map<string, MemoryUser>(),
   emails: new Map<string, string>(),
@@ -405,6 +459,8 @@ export const memoryStore = {
         paymentEvents: new Map<string, MemoryPaymentEvent>(),
   feedback: [] as MemoryFeedback[],
   reviews: [] as MemoryReview[],
+  subscriptions: new Map<string, MemorySubscription>(),
+  subscriptionEvents: new Map<string, MemorySubscriptionEvent>(),
   memoryPasswordResets: new Map<string, { email: string; expiresAt: number }>(),
 };
 
@@ -417,6 +473,8 @@ export function resetMemoryStore(): void {
   memoryStore.paymentEvents.clear();
   memoryStore.feedback.length = 0;
   memoryStore.reviews.length = 0;
+  memoryStore.subscriptions.clear();
+  memoryStore.subscriptionEvents.clear();
   memoryStore.memoryPasswordResets.clear();
 }
 
@@ -1538,5 +1596,361 @@ function toWallpaperListItem(row: Record<string, unknown>): WallpaperListItem {
     imageData: (row.image_data ?? null) as string | null,
   };
 }
+
+export type SubscriptionStatus =
+  | "created"
+  | "authenticated"
+  | "active"
+  | "pending"
+  | "halted"
+  | "cancelled"
+  | "completed"
+  | "paused"
+  | "expired";
+
+export interface SubscriptionRow {
+  id: string;
+  user_id: string;
+  plan_id: string;
+  razorpay_subscription_id: string;
+  razorpay_plan_id: string;
+  status: SubscriptionStatus;
+  current_period_start: string | null;
+  current_period_end: string | null;
+  ai_wallpapers_used: number;
+  ai_readings_used: number;
+  created_at: string;
+  updated_at: string;
+}
+
+function nullableString(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (value instanceof Date) return value.toISOString();
+  const s = String(value);
+  return s.length > 0 ? s : null;
+}
+
+function toSubscriptionRow(row: Record<string, unknown>): SubscriptionRow {
+  return {
+    id: String(row.id ?? ""),
+    user_id: String(row.user_id ?? ""),
+    plan_id: String(row.plan_id ?? ""),
+    razorpay_subscription_id: String(row.razorpay_subscription_id ?? ""),
+    razorpay_plan_id: String(row.razorpay_plan_id ?? ""),
+    status: String(row.status ?? "created") as SubscriptionStatus,
+    current_period_start: nullableString(row.current_period_start),
+    current_period_end: nullableString(row.current_period_end),
+    ai_wallpapers_used: Number(row.ai_wallpapers_used ?? 0),
+    ai_readings_used: Number(row.ai_readings_used ?? 0),
+    created_at: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at ?? ""),
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at ?? ""),
+  };
+}
+
+function isEntitlementActive(row: SubscriptionRow, nowMs: number = Date.now()): boolean {
+  if (row.status === "active" || row.status === "authenticated") {
+    if (!row.current_period_end) return true;
+    const endMs = new Date(row.current_period_end).getTime();
+    return Number.isNaN(endMs) || endMs > nowMs;
+  }
+  if (row.status === "cancelled" && row.current_period_end) {
+    const endMs = new Date(row.current_period_end).getTime();
+    return !Number.isNaN(endMs) && endMs > nowMs;
+  }
+  return false;
+}
+
+export async function createSubscriptionRecord(input: {
+  id: string;
+  userId: string;
+  planId: string;
+  razorpaySubscriptionId: string;
+  razorpayPlanId: string;
+  status?: SubscriptionStatus;
+  currentPeriodStart?: string | null;
+  currentPeriodEnd?: string | null;
+}): Promise<DbResult<SubscriptionRow>> {
+  const now = new Date().toISOString();
+  const status: SubscriptionStatus = input.status ?? "created";
+  const periodStart = input.currentPeriodStart ?? null;
+  const periodEnd = input.currentPeriodEnd ?? null;
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      await runner.query(
+        "INSERT INTO subscriptions (id, user_id, plan_id, razorpay_subscription_id, razorpay_plan_id, status, current_period_start, current_period_end, ai_wallpapers_used, ai_readings_used, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)",
+        [input.id, input.userId, input.planId, input.razorpaySubscriptionId, input.razorpayPlanId, status, periodStart, periodEnd, now, now],
+      );
+      return ok({
+        id: input.id,
+        user_id: input.userId,
+        plan_id: input.planId,
+        razorpay_subscription_id: input.razorpaySubscriptionId,
+        razorpay_plan_id: input.razorpayPlanId,
+        status,
+        current_period_start: periodStart,
+        current_period_end: periodEnd,
+        ai_wallpapers_used: 0,
+        ai_readings_used: 0,
+        created_at: now,
+        updated_at: now,
+      });
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const rows = await runner.query(
+        "INSERT INTO subscriptions (id, user_id, plan_id, razorpay_subscription_id, razorpay_plan_id, status, current_period_start, current_period_end, ai_wallpapers_used, ai_readings_used, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, 0, $9, $9) RETURNING *",
+        [input.id, input.userId, input.planId, input.razorpaySubscriptionId, input.razorpayPlanId, status, periodStart, periodEnd, now],
+      );
+      return ok(toSubscriptionRow(rows[0]));
+    }
+    const record: MemorySubscription = {
+      id: input.id,
+      user_id: input.userId,
+      plan_id: input.planId,
+      razorpay_subscription_id: input.razorpaySubscriptionId,
+      razorpay_plan_id: input.razorpayPlanId,
+      status,
+      current_period_start: periodStart,
+      current_period_end: periodEnd,
+      ai_wallpapers_used: 0,
+      ai_readings_used: 0,
+      created_at: now,
+      updated_at: now,
+    };
+    memoryStore.subscriptions.set(record.razorpay_subscription_id, record);
+    return ok({ ...record, status });
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export async function getSubscriptionByRazorpayId(
+  razorpaySubscriptionId: string,
+): Promise<DbResult<SubscriptionRow | null>> {
+  const subId = razorpaySubscriptionId.trim();
+  if (!subId) return ok(null);
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const rows = await runner.query(
+        "SELECT * FROM subscriptions WHERE razorpay_subscription_id = ? LIMIT 1",
+        [subId],
+      );
+      return ok(rows[0] ? toSubscriptionRow(rows[0]) : null);
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const rows = await runner.query(
+        "SELECT * FROM subscriptions WHERE razorpay_subscription_id = $1 LIMIT 1",
+        [subId],
+      );
+      return ok(rows[0] ? toSubscriptionRow(rows[0]) : null);
+    }
+    const record = memoryStore.subscriptions.get(subId);
+    return ok(record ? toSubscriptionRow(record as unknown as Record<string, unknown>) : null);
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export async function getActiveSubscriptionForUser(
+  userId: string,
+): Promise<DbResult<SubscriptionRow | null>> {
+  const uid = userId.trim();
+  if (!uid) return ok(null);
+  try {
+    const driver = activeDriver();
+    let rows: SubscriptionRow[] = [];
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const raw = await runner.query(
+        "SELECT * FROM subscriptions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 10",
+        [uid],
+      );
+      rows = raw.map(toSubscriptionRow);
+    } else if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const raw = await runner.query(
+        "SELECT * FROM subscriptions WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 10",
+        [uid],
+      );
+      rows = raw.map(toSubscriptionRow);
+    } else {
+      rows = Array.from(memoryStore.subscriptions.values())
+        .filter((s) => s.user_id === uid)
+        .sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime())
+        .map((s) => toSubscriptionRow(s as unknown as Record<string, unknown>));
+    }
+    const nowMs = Date.now();
+    const active = rows.find((r) => isEntitlementActive(r, nowMs)) ?? null;
+    return ok(active);
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export async function applySubscriptionEvent(input: {
+  providerRef: string;
+  razorpaySubscriptionId: string;
+  eventType: string;
+  status: SubscriptionStatus;
+  currentPeriodStart?: string | null;
+  currentPeriodEnd?: string | null;
+  resetUsage?: boolean;
+}): Promise<DbResult<"updated" | "duplicate" | "not_found">> {
+  const now = new Date().toISOString();
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const existing = await runner.query(
+        "SELECT * FROM subscriptions WHERE razorpay_subscription_id = ? LIMIT 1",
+        [input.razorpaySubscriptionId],
+      );
+      if (!existing.length) return ok("not_found");
+      const sub = toSubscriptionRow(existing[0]);
+      const inserted = await runner.query(
+        "INSERT INTO subscription_events (id, provider_ref, razorpay_subscription_id, event_type, status, created_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (provider_ref) DO NOTHING RETURNING id",
+        [crypto.randomUUID(), input.providerRef, input.razorpaySubscriptionId, input.eventType, input.status, now],
+      );
+      if (!inserted.length) return ok("duplicate");
+      const periodStart = input.currentPeriodStart ?? sub.current_period_start;
+      const periodEnd = input.currentPeriodEnd ?? sub.current_period_end;
+      if (input.resetUsage) {
+        await runner.query(
+          "UPDATE subscriptions SET status = ?, current_period_start = ?, current_period_end = ?, ai_wallpapers_used = 0, ai_readings_used = 0, updated_at = ? WHERE razorpay_subscription_id = ?",
+          [input.status, periodStart, periodEnd, now, input.razorpaySubscriptionId],
+        );
+      } else {
+        await runner.query(
+          "UPDATE subscriptions SET status = ?, current_period_start = ?, current_period_end = ?, updated_at = ? WHERE razorpay_subscription_id = ?",
+          [input.status, periodStart, periodEnd, now, input.razorpaySubscriptionId],
+        );
+      }
+      const nextSub = { ...sub, status: input.status, current_period_end: periodEnd };
+      await runner.query(
+        "UPDATE users SET plan = ? WHERE id = ?",
+        [isEntitlementActive(nextSub) ? "premium" : "free", sub.user_id],
+      );
+      return ok("updated");
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const existing = await runner.query(
+        "SELECT * FROM subscriptions WHERE razorpay_subscription_id = $1 LIMIT 1",
+        [input.razorpaySubscriptionId],
+      );
+      if (!existing.length) return ok("not_found");
+      const sub = toSubscriptionRow(existing[0]);
+      const inserted = await runner.query(
+        "INSERT INTO subscription_events (id, provider_ref, razorpay_subscription_id, event_type, status, created_at) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (provider_ref) DO NOTHING RETURNING id",
+        [crypto.randomUUID(), input.providerRef, input.razorpaySubscriptionId, input.eventType, input.status, now],
+      );
+      if (!inserted.length) return ok("duplicate");
+      const periodStart = input.currentPeriodStart ?? sub.current_period_start;
+      const periodEnd = input.currentPeriodEnd ?? sub.current_period_end;
+      if (input.resetUsage) {
+        await runner.query(
+          "UPDATE subscriptions SET status = $1, current_period_start = $2, current_period_end = $3, ai_wallpapers_used = 0, ai_readings_used = 0, updated_at = $4 WHERE razorpay_subscription_id = $5",
+          [input.status, periodStart, periodEnd, now, input.razorpaySubscriptionId],
+        );
+      } else {
+        await runner.query(
+          "UPDATE subscriptions SET status = $1, current_period_start = $2, current_period_end = $3, updated_at = $4 WHERE razorpay_subscription_id = $5",
+          [input.status, periodStart, periodEnd, now, input.razorpaySubscriptionId],
+        );
+      }
+      const nextSub = { ...sub, status: input.status, current_period_end: periodEnd };
+      await runner.query(
+        "UPDATE users SET plan = $1 WHERE id = $2",
+        [isEntitlementActive(nextSub) ? "premium" : "free", sub.user_id],
+      );
+      return ok("updated");
+    }
+    const sub = memoryStore.subscriptions.get(input.razorpaySubscriptionId);
+    if (!sub) return ok("not_found");
+    if (memoryStore.subscriptionEvents.has(input.providerRef)) return ok("duplicate");
+    memoryStore.subscriptionEvents.set(input.providerRef, {
+      id: crypto.randomUUID(),
+      provider_ref: input.providerRef,
+      razorpay_subscription_id: input.razorpaySubscriptionId,
+      event_type: input.eventType,
+      status: input.status,
+      created_at: now,
+    });
+    sub.status = input.status;
+    if (input.currentPeriodStart !== undefined) sub.current_period_start = input.currentPeriodStart;
+    if (input.currentPeriodEnd !== undefined) sub.current_period_end = input.currentPeriodEnd;
+    if (input.resetUsage) {
+      sub.ai_wallpapers_used = 0;
+      sub.ai_readings_used = 0;
+    }
+    sub.updated_at = now;
+    const user = memoryStore.users.get(sub.user_id);
+    if (user) {
+      user.plan = isEntitlementActive(toSubscriptionRow(sub as unknown as Record<string, unknown>))
+        ? "premium"
+        : "free";
+    }
+    return ok("updated");
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export async function consumeSubscriptionQuota(
+  subscriptionId: string,
+  kind: "wallpaper" | "reading",
+  limit: number,
+): Promise<DbResult<{ used: number; limit: number; remaining: number }>> {
+  const now = new Date().toISOString();
+  const column = kind === "wallpaper" ? "ai_wallpapers_used" : "ai_readings_used";
+  try {
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const rows = await runner.query(
+        `UPDATE subscriptions SET ${column} = ${column} + 1, updated_at = ? WHERE id = ? AND ${column} < ? RETURNING ${column} AS used`,
+        [now, subscriptionId, limit],
+      );
+      if (!rows.length) return fail("Monthly plan quota reached", "quota_exceeded");
+      const used = Number(rows[0].used ?? 0);
+      return ok({ used, limit, remaining: Math.max(0, limit - used) });
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const rows = await runner.query(
+        `UPDATE subscriptions SET ${column} = ${column} + 1, updated_at = $1 WHERE id = $2 AND ${column} < $3 RETURNING ${column} AS used`,
+        [now, subscriptionId, limit],
+      );
+      if (!rows.length) return fail("Monthly plan quota reached", "quota_exceeded");
+      const used = Number(rows[0].used ?? 0);
+      return ok({ used, limit, remaining: Math.max(0, limit - used) });
+    }
+    const sub = Array.from(memoryStore.subscriptions.values()).find((s) => s.id === subscriptionId);
+    if (!sub) return fail("Subscription not found", "not_found");
+    if (sub[column] >= limit) return fail("Monthly plan quota reached", "quota_exceeded");
+    sub[column] += 1;
+    sub.updated_at = now;
+    const used = sub[column];
+    return ok({ used, limit, remaining: Math.max(0, limit - used) });
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
 
 

@@ -105,3 +105,14 @@ export function formatPlanPrice(planId: SubscriptionPlanId): string {
   const rupees = Math.round(plan.amount / 100);
   return plan.interval === "yearly" ? `₹${rupees}/yr` : `₹${rupees}/mo`;
 }
+
+export function razorpayPlanIdEnvKey(planId: SubscriptionPlanId): string {
+  switch (planId) {
+    case "sadhaka_monthly":
+      return "RAZORPAY_PLAN_SADHAKA_MONTHLY";
+    case "pro_monthly":
+      return "RAZORPAY_PLAN_PRO_MONTHLY";
+    case "sadhaka_yearly":
+      return "RAZORPAY_PLAN_SADHAKA_YEARLY";
+  }
+}

@@ -59,7 +59,7 @@ test.describe("Share token journey", () => {
     const order = await orderRes.json() as { orderId?: string; order_id?: string; amount?: number; wallpaperToken?: string };
     const wallpaperToken = order.wallpaperToken || order.wallpaper_id;
     const orderId = order.orderId || order.order_id;
-    const amount = order.amount ?? 9900;
+    const amount = order.amount ?? 10100;
     expect(wallpaperToken).toBeTruthy();
     expect(orderId).toBeTruthy();
 

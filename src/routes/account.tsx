@@ -12,6 +12,17 @@ type AccountSession = Partial<SessionResponse> & {
   plan?: "free" | "premium";
 };
 
+interface AccountSubscription {
+  planId: string;
+  planName: string;
+  status: string;
+  currentPeriodEnd: string | null;
+  wallpapersRemaining: number;
+  wallpapersLimit: number;
+  readingsRemaining: number;
+  readingsLimit: number;
+}
+
 export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
@@ -25,6 +36,7 @@ function AccountPage() {
   const [bypassCode, setBypassCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [session, setSession] = useState<AccountSession | null>(null);
+  const [subscription, setSubscription] = useState<AccountSubscription | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [confirmPasswordError, setConfirmPasswordError] = useState<string | null>(null);
@@ -54,8 +66,26 @@ function AccountPage() {
       const res = await api.post("/api/auth/session", {});
       const sessionData = await res.json() as AccountSession;
       setSession(sessionData);
+      if (sessionData.loggedIn) {
+        try {
+          const subRes = await fetch("/api/subscription/status", {
+            headers: { Accept: "application/json" },
+          });
+          if (subRes.ok) {
+            const subData = (await subRes.json()) as { active?: boolean; subscription?: AccountSubscription | null };
+            setSubscription(subData.active && subData.subscription ? subData.subscription : null);
+          } else {
+            setSubscription(null);
+          }
+        } catch {
+          setSubscription(null);
+        }
+      } else {
+        setSubscription(null);
+      }
     } catch {
       setSession({ loggedIn: false, plan: "free", isPremium: false, quota: { used: 0, limit: 0, remaining: 0, authRequired: true } });
+      setSubscription(null);
     } finally {
       setLoading(false);
     }
@@ -137,6 +167,7 @@ function AccountPage() {
     try {
       await api.post("/api/auth/logout", {});
       setSession({ loggedIn: false, plan: "free", isPremium: false, quota: { used: 0, limit: 0, remaining: 0, authRequired: true } });
+      setSubscription(null);
       toast.success("Signed out", "See you next time!");
     } catch {
       toast.error("Error", "Could not sign out. Please try again.");
@@ -199,39 +230,74 @@ function AccountPage() {
               <div className="flex items-center justify-center gap-2">
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-medium ${
-                    session?.isPremium
+                    session?.isPremium || subscription
                       ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
                       : "bg-neutral-700 text-neutral-400 border border-neutral-600"
                   }`}
                 >
-                  {session?.isPremium ? "Premium" : "Free"}
+                  {subscription ? subscription.planName : session?.isPremium ? "Premium" : "Free"}
                 </span>
               </div>
 
               <div className="border-t border-neutral-800 pt-6 space-y-4">
-                <div className="text-center text-sm text-neutral-500">
-                  Quota: <span className="text-neutral-300 font-mono">{session?.quota?.used}</span> /{" "}
-                  <span className="text-neutral-300 font-mono">{session?.quota?.limit}</span> used
-                </div>
-                <div className="text-center text-sm text-neutral-500">
-                  Resets:{" "}
-                  <span className="text-neutral-300 font-mono">
-                    {"—"}
-                  </span>
-                </div>
+                {subscription ? (
+                  <>
+                    <div className="text-center text-sm text-neutral-500">
+                      AI Wallpapers left:{" "}
+                      <span className="text-neutral-300 font-mono">{subscription.wallpapersRemaining}</span> /{" "}
+                      <span className="text-neutral-300 font-mono">{subscription.wallpapersLimit}</span>
+                    </div>
+                    <div className="text-center text-sm text-neutral-500">
+                      AI Readings left:{" "}
+                      <span className="text-neutral-300 font-mono">{subscription.readingsRemaining}</span> /{" "}
+                      <span className="text-neutral-300 font-mono">{subscription.readingsLimit}</span>
+                    </div>
+                    <div className="text-center text-sm text-neutral-500">
+                      Current period ends:{" "}
+                      <span className="text-neutral-300 font-mono">
+                        {subscription.currentPeriodEnd
+                          ? new Date(subscription.currentPeriodEnd).toLocaleDateString("en-IN", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : "—"}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-center text-sm text-neutral-500">
+                      Quota: <span className="text-neutral-300 font-mono">{session?.quota?.used}</span> /{" "}
+                      <span className="text-neutral-300 font-mono">{session?.quota?.limit}</span> used
+                    </div>
+                    <div className="text-center text-sm text-neutral-500">
+                      Resets:{" "}
+                      <span className="text-neutral-300 font-mono">
+                        {"—"}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
-              {!session?.isPremium && (
-                <div className="border-t border-neutral-800 pt-6 space-y-4">
+              <div className="border-t border-neutral-800 pt-6 space-y-3">
+                <Link
+                  to="/pricing"
+                  className="block w-full text-center px-4 py-3 rounded-2xl border border-amber-500/40 bg-amber-500/15 text-amber-300 font-medium hover:bg-amber-500/25 transition-colors"
+                >
+                  {subscription ? "Manage plan / Upgrade" : "View plans & subscriptions"}
+                </Link>
+                {!session?.isPremium && !subscription && (
                   <button
                     type="button"
                     onClick={() => setShowBypassPrompt(true)}
-                    className="w-full px-4 py-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-400 font-medium hover:bg-amber-500/20 transition-colors"
+                    className="w-full px-4 py-2.5 rounded-2xl border border-neutral-700 bg-neutral-800/60 text-neutral-300 text-sm font-medium hover:bg-neutral-800 transition-colors"
                   >
-                    Activate Premium
+                    Have an activation code?
                   </button>
-                </div>
-              )}
+                )}
+              </div>
 
               <AccountPanel deviceId={deviceId} />
 

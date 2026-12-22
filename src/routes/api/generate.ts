@@ -97,7 +97,7 @@ export const Route = createFileRoute("/api/generate")({
           }
 
           const identity = await currentQuotaIdentity(request, payload.deviceId);
-          const quota = await enforceQuota(identity);
+          const quota = await enforceQuota(identity, "wallpaper");
           if (!quota.allowed) {
             return new Response(
               JSON.stringify({ error: quota.reason ?? "Daily limit reached" }),
