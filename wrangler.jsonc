@@ -13,18 +13,11 @@
   "vars": {
     "PUBLIC_SITE_URL": "https://nakshatra-canvas.timus1666.workers.dev"
   },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "gogaji-db",
-      "database_id": "75cfc31e-bbef-4cb7-93c0-aa43253013a3"
-    }
-  ],
   "queues": {
     "producers": [
       {
         "binding": "WALLPAPER_QUEUE",
-        "queue": "gogaji-wallpaper-queue"
+        "queue": "wallpaper-generation"
       }
     ]
   },
