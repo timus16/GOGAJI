@@ -105,7 +105,10 @@ function WallpaperPage() {
   async function loadWallpaper() {
     setLoading(true);
     try {
-      const res = await fetch("/wallpaper/" + token, { credentials: "include" });
+      const res = await fetch("/wallpaper/" + token, {
+        credentials: "include",
+        headers: { Accept: "application/json" },
+      });
       if (!res.ok) {
         toast.error("Failed to load wallpaper");
         return;
@@ -152,22 +155,24 @@ function WallpaperPage() {
 
   if (loading) {
     return (
-      <main className="min-h-dvh bg-[#0b0805] flex items-center justify-center">
+      <div className="min-h-[60vh] flex items-center justify-center">
         <div className="animate-pulse text-amber-400">Loading wallpaper...</div>
-      </main>
+      </div>
     );
   }
 
   if (!data) {
     return (
-      <main className="min-h-dvh bg-[#0b0805] flex items-center justify-center">
-        <Link to="/" className="text-amber-400 hover:text-amber-300">← Back</Link>
-      </main>
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4 px-4 text-center">
+        <h1 className="display text-2xl text-bone">Wallpaper unavailable</h1>
+        <p className="text-sm text-mute">Sign in to access your purchased wallpaper or create a new one.</p>
+        <Link to="/" className="text-amber-400 hover:text-amber-300 text-sm">← Back to generator</Link>
+      </div>
     );
   }
 
   return (
-    <main className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100 px-4 py-12">
+    <div className="min-h-[60vh] text-neutral-100 px-4 py-12">
       <Link to="/" className="inline-block mb-6 text-amber-400 hover:text-amber-300 text-sm font-medium transition-colors">
         ← Back to generator
       </Link>
@@ -220,7 +225,7 @@ function WallpaperPage() {
         )}
 
       </div>
-    </main>
+    </div>
   );
 }
 

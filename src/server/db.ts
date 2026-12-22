@@ -134,7 +134,7 @@ const D1_SCHEMA_STATEMENTS: string[] = [
   "CREATE TABLE IF NOT EXISTS credit_ledger (id text PRIMARY KEY, user_id text NOT NULL, amount integer NOT NULL, type text NOT NULL, reference_id text, created_at text NOT NULL DEFAULT (datetime('now')));",
   "CREATE INDEX IF NOT EXISTS idx_credit_ledger_user_id ON credit_ledger(user_id);",
   "CREATE TABLE IF NOT EXISTS password_resets (id text PRIMARY KEY, email text NOT NULL, token text UNIQUE NOT NULL, expires_at text NOT NULL, created_at text NOT NULL DEFAULT (datetime('now')));",
-  "CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id);",
+  "CREATE INDEX IF NOT EXISTS idx_password_resets_email ON password_resets(email);",
   "CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token);",
   "CREATE TABLE IF NOT EXISTS subscriptions (id text PRIMARY KEY, user_id text NOT NULL, plan_id text NOT NULL, razorpay_subscription_id text NOT NULL UNIQUE, razorpay_plan_id text NOT NULL, status text NOT NULL DEFAULT 'created', current_period_start text, current_period_end text, ai_wallpapers_used integer NOT NULL DEFAULT 0, ai_readings_used integer NOT NULL DEFAULT 0, created_at text NOT NULL DEFAULT (datetime('now')), updated_at text NOT NULL DEFAULT (datetime('now')));",
   "CREATE INDEX IF NOT EXISTS idx_subscriptions_user_id ON subscriptions(user_id);",
@@ -295,7 +295,7 @@ const SCHEMA_STATEMENTS: string[] = [
    `CREATE TABLE IF NOT EXISTS credit_ledger (id text PRIMARY KEY, user_id text NOT NULL, amount integer NOT NULL, type text NOT NULL, reference_id text, created_at timestamptz NOT NULL DEFAULT now())`,
    `CREATE INDEX IF NOT EXISTS idx_credit_ledger_user_id ON credit_ledger(user_id)`,
    `CREATE TABLE IF NOT EXISTS password_resets (id text PRIMARY KEY, email text NOT NULL, token text UNIQUE NOT NULL, expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`,
-   `CREATE INDEX IF NOT EXISTS idx_password_resets_user_id ON password_resets(user_id)`,
+   `CREATE INDEX IF NOT EXISTS idx_password_resets_email ON password_resets(email)`,
    `CREATE INDEX IF NOT EXISTS idx_password_resets_token ON password_resets(token)`,
    `CREATE TABLE IF NOT EXISTS subscriptions (
       id text PRIMARY KEY,

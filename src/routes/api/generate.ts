@@ -83,7 +83,7 @@ export const Route = createFileRoute("/api/generate")({
     handlers: {
       POST: async ({ request }) => {
         try {
-          const limited = checkGenerationRateLimit(request);
+          const limited = await checkGenerationRateLimit(request);
           if (limited) {
             return new Response(JSON.stringify({ error: limited }), {
               status: 429,

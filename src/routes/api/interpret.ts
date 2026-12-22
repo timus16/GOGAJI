@@ -408,7 +408,7 @@ export const Route = createFileRoute('/api/interpret')({
 
         const keys = isRecord(body.keys) && typeof body.keys.gemini === 'string' ? { gemini: body.keys.gemini } : undefined;
 
-        const limited = checkGenerationRateLimit(request);
+        const limited = await checkGenerationRateLimit(request);
         if (limited) {
           return new Response(JSON.stringify({ error: limited }), {
             status: 429,
