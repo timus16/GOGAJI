@@ -177,7 +177,13 @@ export default function RashifalPage() {
   const moonPlacement = chart.GRAHAS.find((p) => p.key === 'moon') ?? chart.moon;
   const moonRashi = RASHIS[chart.moonSign];
   const lagnaRashi = RASHIS[chart.lagna.signIndex];
-  const currentDasha = dasha.periods[0];
+  const nowMs = Date.now();
+  const currentDasha =
+    dasha.periods.find((p) => {
+      const start = new Date(p.start).getTime();
+      const end = new Date(p.end).getTime();
+      return Number.isFinite(start) && Number.isFinite(end) && start <= nowMs && nowMs < end;
+    }) ?? dasha.periods[0];
   const balance = dasha.balance;
   const moonTransit = transits.find((t) => t.key === 'moon');
   const selected = selectedSign !== null ? RASHIS[selectedSign] : null;

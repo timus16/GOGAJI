@@ -136,12 +136,12 @@ export default function PredictionsTimeline() {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="mono text-[10px] uppercase tracking-[0.22em] text-mute">
-                        {window.kind === "mahadasha" ? "Mahadasa" : "Antardasa"}
+                        {window.kind === "mahadasha" ? "Mahadaśā" : "Antardaśā"}
                       </div>
                       <h2 className="display text-lg font-semibold text-bone mt-1">{window.label}</h2>
                       <p className="text-sm text-mute mt-1">
-                        {formatDate(window.start)} - {formatDate(window.end)}
-                        {durationLabel(window) ? ` . about ${durationLabel(window)}` : ''}
+                        {formatDate(window.start)} – {formatDate(window.end)}
+                        {durationLabel(window) ? ` · about ${durationLabel(window)}` : ''}
                       </p>
                     </div>
                     {window.active ? <Tag tone="gold">Now</Tag> : null}

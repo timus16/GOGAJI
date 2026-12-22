@@ -27,6 +27,11 @@ const RootRoute = createRootRoute({
     ],
     links: [
       { rel: 'stylesheet', href: appCss },
+      {
+        rel: 'icon',
+        type: 'image/svg+xml',
+        href: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%23c9a227' stroke-width='2.5'%3E%3Ccircle cx='24' cy='24' r='20'/%3E%3Cpath d='M24 8v16M24 24l6 4'/%3E%3Ccircle cx='24' cy='24' r='6'/%3E%3C/svg%3E",
+      },
       { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
       {
         rel: 'preconnect',

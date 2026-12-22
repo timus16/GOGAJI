@@ -7,8 +7,8 @@ export const Route = createFileRoute("/child-wallpaper")({
 
 function ChildWallpaperPage() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-5 py-12">
+    <div className="mx-auto w-full max-w-6xl px-5 py-12">
       <ChildWallpaper />
-    </main>
+    </div>
   );
 }

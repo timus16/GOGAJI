@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import Generator from "~/components/Generator";
 import HeroNicheA from "~/content/hero-niche-a";
@@ -34,7 +34,7 @@ function Home() {
   }, []);
 
   return (
-    <main className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100">
+    <div className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100">
       <HeroNicheA />
       <div className="pb-10 pt-12">
         <Generator
@@ -48,9 +48,8 @@ function Home() {
       </div>
       <footer className="mx-auto max-w-6xl px-5 pb-14 text-center text-[0.7rem] leading-relaxed text-neutral-500">
         Wallpapers are an honest derivation of the birth chart: nakshatra, pada, lagna, planetary positions and
-        the classical planetary yantra. Vedic content is compiled from standard jyotiषa references and is
-        marked provisional in <code className="text-neutral-400">src/content/vedic-mapping.ts</code>.
+        the classical planetary yantra. Vedic content is compiled from standard jyotiṣa references.
       </footer>
-    </main>
+    </div>
   );
 }

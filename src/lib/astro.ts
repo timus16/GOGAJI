@@ -923,14 +923,6 @@ const YOGINI_SEQUENCE = [
   { planet: 'Rahu', sanskrit: 'राहु', years: 8, name: 'Sankata' },
 ]
 
-const NAKSHATRAS_DASHA = [
-  'Ashwini', 'Bharani', 'Kritika', 'Rohini', 'Mrigashira', 'Ardra',
-  'Punarvasu', 'Pushya', 'Ashlesha', 'Magha', 'Purva Phalguni', 'Uttara Phalguni',
-  'Hasta', 'Chitra', 'Swati', 'Vishakha', 'Anuradha', 'Jyeshtha',
-  'Mula', 'Purva Ashadha', 'Uttara Ashadha', 'Shravana', 'Dhanishtha', 'Shatabhisha',
-  'Purva Bhadrapada', 'Uttara Bhadrapada', 'Revati'
-]
-
 function buildMahadashaSequence(chart: Chart, sequence: DashaSequenceItem[], startIndex: number): DashaPeriod[] {
   const birthDate = new Date(chart.input.date + 'T' + chart.input.time)
   const ordered = [...sequence.slice(startIndex), ...sequence.slice(0, startIndex)]
@@ -988,7 +980,7 @@ function buildAntardashaPeriods(mahadasha: DashaPeriod, antardashaSeq: DashaSequ
 }
 
 export function calculateVimshottariDasha(chart: Chart): DashaResult {
-  const moonNakIndex = NAKSHATRAS_DASHA.indexOf(chart.moonNakshatra.name)
+  const moonNakIndex = ((chart.moon.nakshatraIndex % 27) + 27) % 27
   const startIndex = moonNakIndex % 9
   const mahadashaSequence = buildMahadashaSequence(chart, VIMSHOTTARI_SEQUENCE, startIndex)
   const { period: currentMahadasha, index: currentIndex } = findCurrentPeriod(mahadashaSequence)
@@ -1008,7 +1000,7 @@ export function calculateVimshottariDasha(chart: Chart): DashaResult {
 }
 
 export function calculateSputaDasha(chart: Chart): DashaResult {
-  const moonNakIndex = NAKSHATRAS_DASHA.indexOf(chart.moonNakshatra.name)
+  const moonNakIndex = ((chart.moon.nakshatraIndex % 27) + 27) % 27
   const startIndex = moonNakIndex % 9
   const mahadashaSequence = buildMahadashaSequence(chart, SPUTA_SEQUENCE, startIndex)
   const { period: currentMahadasha, index: currentIndex } = findCurrentPeriod(mahadashaSequence)
@@ -1028,7 +1020,7 @@ export function calculateSputaDasha(chart: Chart): DashaResult {
 }
 
 export function calculateYoginiDasha(chart: Chart): DashaResult {
-  const moonNakIndex = NAKSHATRAS_DASHA.indexOf(chart.moonNakshatra.name)
+  const moonNakIndex = ((chart.moon.nakshatraIndex % 27) + 27) % 27
   const startIndex = moonNakIndex % 8
   const mahadashaSequence = buildMahadashaSequence(chart, YOGINI_SEQUENCE, startIndex)
   const { period: currentMahadasha, index: currentIndex } = findCurrentPeriod(mahadashaSequence)

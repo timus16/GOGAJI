@@ -263,6 +263,15 @@ export default function ProfilesPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {chart?.input && !profiles.some((p) => profileKey(p) === profileKey(chart.input)) && (
+              <button
+                type="button"
+                onClick={() => handleSave(chart.input)}
+                className="rounded-xl border border-gold/50 bg-gold/15 px-4 py-2 font-serif text-sm tracking-wide text-gold transition-colors hover:bg-gold/25"
+              >
+                Save {chart.input.name || 'active chart'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handleExport}

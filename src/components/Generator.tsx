@@ -461,7 +461,7 @@ export default function Generator({
       } catch (e) {
         console.error("Report generation failed:", e);
       }
-      setNote(`Wallpaper drawn for ${next.moonNakshatra.name} Â· pada ${next.moonPada}.`);
+      setNote(`Wallpaper drawn for ${next.moonNakshatra.name} · pada ${next.moonPada}.`);
       try {
         // The AI opt-in doubles as the storage consent: without it the lead is
         // transient (in memory only, no localStorage, no PII in the console).
@@ -631,7 +631,7 @@ export default function Generator({
         <form onSubmit={generate} noValidate className="rounded-3xl border border-amber-500/25 bg-neutral-900/70 p-6 shadow-2xl backdrop-blur">
           <h2 className="font-serif text-2xl tracking-wide text-amber-200">Your birth details</h2>
           <p className="mt-1 text-xs leading-relaxed text-neutral-400">
-            The chart and the chart-accurate artwork are computed on your device. Nothing is stored unless you opt into the AI step Â· opting in also keeps a local record of your reading.
+            The chart and the chart-accurate artwork are computed on your device. Nothing is stored unless you opt into the AI step · opting in also keeps a local record of your reading.
           </p>
 
           <div className="mt-4 rounded-xl border border-amber-500/25 bg-black/40 p-3">
@@ -754,7 +754,7 @@ export default function Generator({
               </div>
             </div>
             <p className="mt-1.5 text-[11px] text-neutral-500">
-              Sent as 24h <span className="text-amber-200/90">{composedTime}</span> Â· {place.timezone}
+              Sent as 24h <span className="text-amber-200/90">{composedTime}</span> · {place.timezone}
             </p>
           </div>
 
@@ -784,7 +784,7 @@ export default function Generator({
 
           {place.label && (
             <p className="mt-2 text-xs text-emerald-300/90">
-              {place.label} Â· {place.latitude.toFixed(4)}, {place.longitude.toFixed(4)} Â· {place.timezone}
+              {place.label} · {place.latitude.toFixed(4)}, {place.longitude.toFixed(4)} · {place.timezone}
             </p>
           )}
           {zoneNote && <p className="mt-1 text-xs text-amber-300/80">{zoneNote}</p>}
@@ -819,7 +819,7 @@ export default function Generator({
             <p className="text-xs uppercase tracking-widest text-neutral-400">What should this wallpaper help with?</p>
             <label className="mt-2 flex items-center gap-2 text-sm text-neutral-100">
               <input type="checkbox" checked={allAreasSelected} onChange={toggleAllAreas} className="h-4 w-4 accent-amber-400" />
-              All-in-one Â· every area in one wallpaper
+              All-in-one · every area in one wallpaper
             </label>
             <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
               {LIFE_AREAS.map((area) => (
@@ -844,13 +844,13 @@ export default function Generator({
 
           {chart && g && (
             <dl className="mt-5 space-y-1 border-t border-white/10 pt-4 text-xs text-neutral-300">
-              <div className="flex justify-between"><dt className="text-neutral-500">Moon nakshatra</dt><dd>{chart.moonNakshatra.name} Â· pada {chart.moonPada}</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Moon nakshatra</dt><dd>{chart.moonNakshatra.name} · pada {chart.moonPada}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Lagna</dt><dd>{rashiOf(chart.lagna.signIndex).name} ({rashiOf(chart.lagna.signIndex).english}) {dms(chart.lagna.degreeInSign)}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Moon rasi</dt><dd>{rashiOf(chart.moonSign).name}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Ruling planet</dt><dd>{g.name} ({g.devanagari})</dd></div>
-              <div className="flex justify-between"><dt className="text-neutral-500">Yantra</dt><dd>{g.yantra ? `${g.yantra.order}Â·${g.yantra.order}` : "geometric"}</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Yantra</dt><dd>{g.yantra ? `${g.yantra.order}×${g.yantra.order}` : "geometric"}</dd></div>
               <div className="flex justify-between"><dt className="text-neutral-500">Birth instant</dt><dd>{chart.utc.toISOString().replace(".000Z", " UTC")} ({formatOffset(chart.offsetMinutes)})</dd></div>
-              <div className="flex justify-between"><dt className="text-neutral-500">Lahiri ayanÄá¹ƒÅ›</dt><dd>{chart.ayanamsa.toFixed(4)}Â·</dd></div>
+              <div className="flex justify-between"><dt className="text-neutral-500">Lahiri ayanāṃśa</dt><dd>{chart.ayanamsa.toFixed(4)}°</dd></div>
             </dl>
           )}
           {/* Internal Astrology Report */}
@@ -896,7 +896,7 @@ export default function Generator({
                           ? `${internalReport.dasha.current.lord} (${internalReport.dasha.current.lordDevanagari})`
                           : "Not available"}
                       </span>
-                      {" "}({internalReport.dasha.balance.lord} Â· {internalReport.dasha.balance.yearsLeft} years)
+                      {" "}({internalReport.dasha.balance.lord} · {Number(internalReport.dasha.balance.yearsLeft).toFixed(2)} years)
                     </p>
                     <p className="mt-1 text-[10px] text-neutral-500">
                       Next: {internalReport.dasha.next
@@ -1045,7 +1045,7 @@ export default function Generator({
                 ? <div className="flex aspect-[1170/2532] items-center justify-center p-8 text-center text-sm text-red-200">{drawing.error}</div>
                 : (
                   <div className="flex aspect-[1170/2532] items-center justify-center p-8 text-center text-sm text-neutral-500">
-                    Enter the birth details and press <span className="mx-1 text-amber-200">Create my wallpaper</span> Â· the wallpaper is drawn from the chart, here, live.
+                    Enter the birth details and press <span className="mx-1 text-amber-200">Create my wallpaper</span> · the wallpaper is drawn from the chart, here, live.
                   </div>
                 )}
           </div>
@@ -1054,11 +1054,11 @@ export default function Generator({
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
               <button type="button" onClick={() => void download("phone")} disabled={!!busy}
                 className="rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 hover:bg-amber-400/20 disabled:opacity-50">
-                {busy === "phone" ? "RenderingÂ·" : `Download phone PNG ${PHONE.width}Ã—${PHONE.height}`}
+                {busy === "phone" ? "RenderingÂ·" : `Download phone PNG ${PHONE.width}×${PHONE.height}`}
               </button>
               <button type="button" onClick={() => void download("desktop")} disabled={!!busy}
                 className="rounded-xl border border-white/20 px-4 py-2 text-sm text-neutral-200 hover:bg-white/10 disabled:opacity-50">
-                {busy === "desktop" ? "RenderingÂ·" : `Download desktop PNG ${DESKTOP.width}Ã—${DESKTOP.height}`}
+                {busy === "desktop" ? "RenderingÂ·" : `Download desktop PNG ${DESKTOP.width}×${DESKTOP.height}`}
               </button>
               {aiWallpaper && (
                 <button type="button" onClick={() => void downloadAI()} disabled={!!busy}

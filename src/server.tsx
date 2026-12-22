@@ -1,4 +1,4 @@
-﻿/// <reference types="@cloudflare/workers-types" />
+/// <reference types="@cloudflare/workers-types" />
 import {
   createStartHandler,
   createServerEntry as createCoreServerEntry,
@@ -45,10 +45,30 @@ const fetch = createStartHandler(
     if (pathname.startsWith("/api/auth/") || pathname === "/api/preview") {
       routeId = pathname;
     }
-    const route = router.routesById[routeId];
-    if (route?.server?.handlers?.[request.method as keyof typeof route.server.handlers]) {
+    let route = router.routesById[routeId];
+    if (!route && isApiRoute && pathname.startsWith("/api/job/")) {
+      route = router.routesById["/api/job/$id"];
+    }
+    if (route?.server?.handlers) {
       const handler = route.server.handlers[request.method as keyof typeof route.server.handlers];
-      return handler({ request, router, responseHeaders });
+      if (handler) {
+        const params = pathname.startsWith("/api/job/")
+          ? { id: pathname.slice("/api/job/".length) }
+          : undefined;
+        return handler({ request, router, responseHeaders, params });
+      }
+      if (isApiRoute) {
+        const allow = Object.keys(route.server.handlers).join(", ");
+        return new Response(JSON.stringify({ error: "Method not allowed" }), {
+          status: 405,
+          headers: { "Content-Type": "application/json", ...(allow ? { Allow: allow } : {}) },
+        });
+      }
+    } else if (isApiRoute && !pathname.startsWith("/api/job/")) {
+      return new Response(JSON.stringify({ error: "Not found" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
     }
 
     return renderRouterToStream({

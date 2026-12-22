@@ -522,8 +522,7 @@ export default function MatchPage() {
                         key={k.key}
                         className="rounded-xl border border-gold/15 bg-void/50 p-3"
                         initial={{ opacity: 0, y: 12 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true, margin: '-40px' }}
+                        animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.35, delay: i * 0.03 }}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -536,8 +535,7 @@ export default function MatchPage() {
                           <motion.div
                             className="h-full bg-gradient-to-r from-gold to-gold-deep"
                             initial={{ width: 0 }}
-                            whileInView={{ width: `${pct}%` }}
-                            viewport={{ once: true, margin: '-40px' }}
+                            animate={{ width: `${pct}%` }}
                             transition={{ duration: 0.6, delay: 0.1 + i * 0.03, ease: [0.16, 1, 0.3, 1] }}
                           />
                         </div>

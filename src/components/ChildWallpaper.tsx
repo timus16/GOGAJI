@@ -190,7 +190,7 @@ export function ChildWallpaper() {
           style={{ aspectRatio: `${preset.width} / ${preset.height}` }}
         >
           {art ? (
-            <div className="h-full w-full" dangerouslySetInnerHTML={{ __html: art }} />
+            <div className="h-full w-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: art }} />
           ) : (
             <div className="flex h-full items-center justify-center p-6 text-center text-sm text-neutral-500">
               Enter the birth details to draw the wallpaper.

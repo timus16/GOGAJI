@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { createFileRoute } from "@tanstack/react-router";
 import { api } from "~/lib/api-client";
@@ -169,24 +169,23 @@ function AccountPage() {
 
   if (loading && !session) {
     return (
-      <main className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100 flex items-center justify-center">
+      <div className="min-h-[60vh] text-neutral-100 flex items-center justify-center">
         <div className="animate-pulse text-amber-400">Loading…</div>
-      </main>
+      </div>
     );
   }
 
   const isSignedIn = session?.loggedIn;
 
   return (
-    <main className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100 flex items-center justify-center px-4 py-12">
-      <Link
-        to="/"
-        className="absolute left-4 top-4 text-amber-400 hover:text-amber-300 text-sm font-medium transition-colors"
-      >
-        ← Back to generator
-      </Link>
-
+    <div className="min-h-[60vh] text-neutral-100 flex flex-col items-center justify-center px-4 py-8">
       <div className="w-full max-w-md">
+        <Link
+          to="/"
+          className="mb-4 inline-flex items-center gap-1.5 text-amber-400 hover:text-amber-300 text-sm font-medium transition-colors"
+        >
+          ← Back to generator
+        </Link>
         <div className="rounded-3xl border border-amber-500/25 bg-neutral-900/70 backdrop-blur p-8">
           {isSignedIn ? (
             <div className="space-y-6">
@@ -432,6 +431,6 @@ function AccountPage() {
         }
         .animate-fade-in { animation: fade-in 150ms ease-out; }
       `}</style>
-    </main>
+    </div>
   );
 }

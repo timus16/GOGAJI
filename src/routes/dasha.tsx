@@ -12,9 +12,6 @@ const DASHA_SYSTEMS: { id: DashaSystem; label: string }[] = [
   { id: 'vimshottari', label: 'Vimshottari' },
   { id: 'sputa', label: 'Sputa' },
   { id: 'yogini', label: 'Yogini' },
-  { id: 'kalachakra', label: 'Kalachakra' },
-  { id: 'char', label: 'Chara' },
-  { id: 'ashtottari', label: 'Ashtottari' },
 ];
 
 const AI_BANNER = 'border-amber-500/25 bg-amber-500/10 text-amber-100';

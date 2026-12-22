@@ -79,7 +79,12 @@ export default function HeroNicheA() {
       const data = await response.json() as PreviewResponse;
       
       if (data.svg) {
-        setPreviewImage(data.svg);
+        const trimmed = data.svg.trim();
+        setPreviewImage(
+          trimmed.startsWith("data:")
+            ? trimmed
+            : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(trimmed)}`,
+        );
       }
       if (data.chartFacts) {
         setChartData({
@@ -202,7 +207,7 @@ export default function HeroNicheA() {
         <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-start">
           {/* Left: Copy & Form */}
           <div className="space-y-6">
-            <div className="reveal-up">
+            <div>
               <h1 className="hero-title font-heading text-4xl sm:text-5xl lg:text-6xl font-bold text-parchment leading-[1.1] tracking-tight">
                 Your child's <em className="text-saffron not-italic">nakshatra</em>,<br />
                 as consecrated art
@@ -337,10 +342,10 @@ export default function HeroNicheA() {
           </div>
 
           {/* Right: Live Preview */}
-          <div className="relative mx-auto w-full max-w-[320px] lg:max-w-[360px]">
+          <div className="relative mx-auto w-full max-w-[320px] pt-10 lg:max-w-[360px]">
             {/* Floating status chip */}
-            <div className="absolute -top-4 right-0 left-0 mx-auto z-sticky w-fit px-4 py-2 rounded-full glass-gold border-saffron/30 shadow-xl backdrop-blur-xl">
-              <div className="flex items-center gap-2 text-sm">
+            <div className="absolute top-0 right-0 left-0 mx-auto z-20 w-fit px-4 py-1.5 rounded-full glass-gold border-saffron/30 shadow-xl backdrop-blur-xl">
+              <div className="flex items-center gap-2 text-xs sm:text-sm">
                 <div className="w-2 h-2 rounded-full bg-saffron animate-pulse" />
                 <span className="font-semibold text-parchment">Live Preview</span>
                 <span className="text-parchment-dim">·</span>
@@ -450,7 +455,7 @@ export default function HeroNicheA() {
         </div>
 
         {/* Trust indicators */}
-        <div className="mt-10 pt-6 border-t border-void-border reveal-up">
+        <div className="mt-10 pt-6 border-t border-void-border">
           <div className="grid sm:grid-cols-3 gap-6 text-center">
             {[
               { icon: Eye, label: "Deterministic Engine", detail: "Not AI guesswork", color: "saffron" },
