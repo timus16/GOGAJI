@@ -716,7 +716,7 @@ export function buildWallpaperSvg(o: WallpaperOptions): string {
   /* ---- texture */
   let texture = "";
   if (preset.texture === "grain") {
-    texture = `<rect width="${w}" height="${h}" filter="url(#grain)" opacity="0.20"/>`;
+    texture = `<rect width="${w}" height="${h}" fill="url(#grainPattern)" opacity="0.22"/>`;
   } else if (preset.texture === "dots") {
     const step = Math.round(w / 46);
     texture = `<pattern id="dotgrid" width="${step}" height="${step}" patternUnits="userSpaceOnUse">
@@ -1075,17 +1075,24 @@ const cornerMotifs = preset.cornerMotifs
       <stop offset="55%" stop-color="${scrimColour}" stop-opacity="${(preset.artScrim * 0.6).toFixed(3)}"/>
       <stop offset="100%" stop-color="${scrimColour}" stop-opacity="0"/>
     </radialGradient>
-    <filter id="grain" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="3" stitchTiles="stitch"/>
-      <feColorMatrix type="saturate" values="0"/>
-    </filter>
+    <pattern id="grainPattern" width="48" height="48" patternUnits="userSpaceOnUse">
+      <circle cx="7" cy="9" r="0.7" fill="#ffffff" opacity="0.28"/>
+      <circle cx="21" cy="5" r="0.55" fill="#000000" opacity="0.24"/>
+      <circle cx="35" cy="14" r="0.65" fill="#ffffff" opacity="0.22"/>
+      <circle cx="13" cy="24" r="0.6" fill="#000000" opacity="0.20"/>
+      <circle cx="29" cy="28" r="0.75" fill="#ffffff" opacity="0.25"/>
+      <circle cx="43" cy="22" r="0.55" fill="#000000" opacity="0.22"/>
+      <circle cx="9" cy="39" r="0.6" fill="#ffffff" opacity="0.20"/>
+      <circle cx="24" cy="42" r="0.7" fill="#000000" opacity="0.25"/>
+      <circle cx="40" cy="37" r="0.65" fill="#ffffff" opacity="0.24"/>
+    </pattern>
   </defs>
   ${art}${artScrim}${hasArt ? "" : `<rect width="${w}" height="${h}" fill="url(#bg)"/>`}
   <rect width="${w}" height="${h}" fill="url(#aurora)"/>
   <rect width="${w}" height="${h}" fill="url(#glow)"${o.motion ? ` class="nc-motion-pulse"` : ""}/>
   ${o.motion ? `<g class="nc-motion-drift">${stars}</g>` : stars}
   ${texture}
-  ${preset.dark && preset.texture !== "grain" ? `<rect width="${w}" height="${h}" filter="url(#grain)" opacity="0.065"/>` : ""}
+  ${preset.dark && preset.texture !== "grain" ? `<rect width="${w}" height="${h}" fill="url(#grainPattern)" opacity="0.22"/>` : ""}
   ${card}
   ${frame}
   ${filig}

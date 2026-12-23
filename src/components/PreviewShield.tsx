@@ -68,18 +68,9 @@ export function PreviewShield({
       if (document.visibilityState === "hidden") {
         setReason("focus");
         setObscured(true);
-      } else if (document.hasFocus()) {
+      } else {
         setObscured(false);
       }
-    };
-
-    const onBlur = () => {
-      const active = document.activeElement;
-      if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT")) {
-        return;
-      }
-      setReason("focus");
-      setObscured(true);
     };
 
     const onFocus = () => {
@@ -121,7 +112,7 @@ export function PreviewShield({
       setObscured(true);
     };
     const onExternalRecordStop = () => {
-      if (document.hasFocus() && document.visibilityState === "visible") {
+      if (document.visibilityState === "visible") {
         setObscured(false);
       }
     };
@@ -160,7 +151,6 @@ export function PreviewShield({
     };
 
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("keydown", onKeyDown, true);
@@ -171,7 +161,6 @@ export function PreviewShield({
     return () => {
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("keydown", onKeyDown, true);
