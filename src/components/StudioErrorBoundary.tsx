@@ -22,8 +22,7 @@ export class StudioErrorBoundary extends Component<StudioErrorBoundaryProps, Stu
     return { hasError: true, error, errorInfo: null as unknown as ErrorInfo };
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error("[StudioErrorBoundary] Caught error in studio component:", error, errorInfo);
+  componentDidCatch(_error: Error, errorInfo: ErrorInfo) {
     this.setState({ errorInfo });
   }
 

@@ -5,12 +5,25 @@ import { useChart } from "~/components/ChartProvider";
 import { useLanguage } from "~/components/LanguageProvider";
 import { useRegional } from "~/components/RegionalProvider";
 import { UpiCheckout } from "~/components/UpiCheckout";
-import { INDIAN_STATES, REGIONAL_SYSTEM_BY_STATE, type RegionalSystemId } from "~/content/regional";
+import {
+  INDIAN_STATES,
+  REGIONAL_SYSTEM_BY_STATE,
+  STATE_FALLBACK_COORDS,
+  type RegionalSystemId,
+} from "~/content/regional";
 import { GRAHAS, type PlanetKey } from "~/content/vedic-mapping";
 import { computeRegionalPanchanga, REGIONAL_SYSTEMS } from "~/lib/regional-calculations";
-import { validateCoordinates, type BirthInput, type Chart } from "~/lib/astro";
+import {
+  computeVargaChart,
+  dms,
+  validateCoordinates,
+  vimshottariDasha,
+  type BirthInput,
+  type Chart,
+} from "~/lib/astro";
 import { downloadBlob } from "~/lib/exporter";
 import { DISPLAY_PRICES } from "~/lib/pricing";
+import { PreviewShield } from "~/components/PreviewShield";
 
 const DEFAULT_BIRTH: BirthInput = {
   name: "",
@@ -80,126 +93,143 @@ function buildRegionalChartSvg(params: {
   const pad = 42;
   const S = W - pad * 2;
 
-  const planetsInSign = (signIdx: number): string =>
+  const planetsInSign = (signIdx: number): string[] =>
     chart.planets
       .filter((p) => p.signIndex === signIdx)
-      .map((p) => shortPlanetLabel(p.key))
-      .join(" ");
+      .map((p) => `${shortPlanetLabel(p.key)}${p.retrograde ? "(R)" : ""} ${Math.floor(p.degreeInSign)}°`);
 
   const houseSign = (houseNum: number): number =>
     (chart.lagna.signIndex + (houseNum - 1)) % 12;
 
+  const renderLines = (
+    x: number,
+    y: number,
+    items: string[],
+    fontSize: number,
+    lineGap: number,
+    fill = "#f5efe2",
+  ): string => {
+    if (!items.length) return "";
+    const startY = y - ((items.length - 1) * lineGap) / 2;
+    return items
+      .map(
+        (txt, i) =>
+          `<text x="${x}" y="${startY + i * lineGap}" text-anchor="middle" font-size="${fontSize}" font-weight="600" fill="${fill}" font-family="ui-monospace, SFMono-Regular, monospace">${esc(txt)}</text>`,
+      )
+      .join("");
+  };
+
   let grid = "";
   if (style === "south") {
-    // South Indian fixed-Meṣa 4x4 outer ring
     const cell = S / 4;
     const southCoords: [number, number][] = [
-      [1, 0], // 0 Aries/Mesha
-      [2, 0], // 1 Taurus
-      [3, 0], // 2 Gemini
-      [3, 1], // 3 Cancer
-      [3, 2], // 4 Leo
-      [3, 3], // 5 Virgo
-      [2, 3], // 6 Libra
-      [1, 3], // 7 Scorpio
-      [0, 3], // 8 Sagittarius
-      [0, 2], // 9 Capricorn
-      [0, 1], // 10 Aquarius
-      [0, 0], // 11 Pisces
+      [1, 0], [2, 0], [3, 0], [3, 1],
+      [3, 2], [3, 3], [2, 3], [1, 3],
+      [0, 3], [0, 2], [0, 1], [0, 0],
     ];
     grid = southCoords
       .map(([col, row], signIdx) => {
         const x = pad + col * cell;
         const y = pad + row * cell;
         const isLagna = signIdx === chart.lagna.signIndex;
+        const isMoon = signIdx === chart.moonSign;
         const planets = planetsInSign(signIdx);
         return `
-          <rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${isLagna ? "#251c0c" : "#0b0e17"}" stroke="#c99a2e" stroke-width="1.6"/>
-          <text x="${x + 10}" y="${y + 22}" font-size="13" fill="${isLagna ? "#f3cf72" : "#9aa0b0"}" font-family="sans-serif">${esc(rashis[signIdx])}</text>
-          ${isLagna ? `<text x="${x + cell - 10}" y="${y + 22}" text-anchor="end" font-size="11" fill="#f3cf72" font-weight="700">LG</text>` : ""}
-          <text x="${x + cell / 2}" y="${y + cell * 0.62}" text-anchor="middle" font-size="16" font-weight="600" fill="#f5efe2" font-family="monospace">${esc(planets)}</text>`;
+          <rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${isLagna ? "#241b0c" : isMoon ? "#131926" : "#0b0e17"}" stroke="#c99a2e" stroke-width="${isLagna ? "2" : "1.35"}"/>
+          ${isLagna ? `<line x1="${x}" y1="${y + 18}" x2="${x + 18}" y2="${y}" stroke="#f3cf72" stroke-width="1.4"/><line x1="${x}" y1="${y + 24}" x2="${x + 24}" y2="${y}" stroke="#f3cf72" stroke-width="0.9"/>` : ""}
+          <text x="${x + 10}" y="${y + 21}" font-size="12.5" fill="${isLagna ? "#f3cf72" : "#b8bfd0"}" font-family="sans-serif">${esc(rashis[signIdx])}</text>
+          ${isLagna ? `<text x="${x + cell - 9}" y="${y + 20}" text-anchor="end" font-size="10" fill="#f3cf72" font-weight="700">LG</text>` : isMoon ? `<text x="${x + cell - 9}" y="${y + 20}" text-anchor="end" font-size="10" fill="#9bc3ff" font-weight="600">CH</text>` : ""}
+          ${renderLines(x + cell / 2, y + cell * 0.61, planets.slice(0, 4), 11.5, 16)}`;
       })
       .join("");
     grid += `
-      <rect x="${pad + cell}" y="${pad + cell}" width="${cell * 2}" height="${cell * 2}" fill="#07090f" stroke="#c99a2e" stroke-width="1.6"/>
-      <text x="${W / 2}" y="${H / 2 - 8}" text-anchor="middle" font-size="18" fill="#f3cf72" font-family="Georgia, serif">${esc(title)}</text>
-      <text x="${W / 2}" y="${H / 2 + 18}" text-anchor="middle" font-size="12" fill="#9aa0b0" font-family="sans-serif">${esc(subtitle)}</text>`;
+      <rect x="${pad + cell}" y="${pad + cell}" width="${cell * 2}" height="${cell * 2}" fill="#07090f" stroke="#c99a2e" stroke-width="1.5"/>
+      <rect x="${pad + cell + 10}" y="${pad + cell + 10}" width="${cell * 2 - 20}" height="${cell * 2 - 20}" fill="none" stroke="#c99a2e" stroke-width="0.6" opacity="0.45"/>
+      <text x="${W / 2}" y="${H / 2 - 14}" text-anchor="middle" font-size="17" fill="#f3cf72" font-family="Georgia, serif">${esc(title)}</text>
+      <text x="${W / 2}" y="${H / 2 + 10}" text-anchor="middle" font-size="11.5" fill="#aeb5c5" font-family="sans-serif">${esc(subtitle)}</text>
+      <text x="${W / 2}" y="${H / 2 + 30}" text-anchor="middle" font-size="10.5" fill="#c99a2e" font-family="monospace">Lagna ${esc(chart.lagna.degreeInSign.toFixed(1))}° · Lāhiri</text>`;
   } else if (style === "east") {
-    // East Indian / Bengali-Odia 3x3 solar style with corner triangles
     const cell = S / 3;
     grid = `
-      <rect x="${pad}" y="${pad}" width="${S}" height="${S}" fill="#0b0e17" stroke="#c99a2e" stroke-width="2"/>
-      <line x1="${pad + cell}" y1="${pad}" x2="${pad + cell}" y2="${pad + S}" stroke="#c99a2e" stroke-width="1.4"/>
-      <line x1="${pad + cell * 2}" y1="${pad}" x2="${pad + cell * 2}" y2="${pad + S}" stroke="#c99a2e" stroke-width="1.4"/>
-      <line x1="${pad}" y1="${pad + cell}" x2="${pad + S}" y2="${pad + cell}" stroke="#c99a2e" stroke-width="1.4"/>
-      <line x1="${pad}" y1="${pad + cell * 2}" x2="${pad + S}" y2="${pad + cell * 2}" stroke="#c99a2e" stroke-width="1.4"/>
-      <line x1="${pad}" y1="${pad}" x2="${pad + cell}" y2="${pad + cell}" stroke="#c99a2e" stroke-width="1.2"/>
-      <line x1="${pad + S}" y1="${pad}" x2="${pad + cell * 2}" y2="${pad + cell}" stroke="#c99a2e" stroke-width="1.2"/>
-      <line x1="${pad}" y1="${pad + S}" x2="${pad + cell}" y2="${pad + cell * 2}" stroke="#c99a2e" stroke-width="1.2"/>
-      <line x1="${pad + S}" y1="${pad + S}" x2="${pad + cell * 2}" y2="${pad + cell * 2}" stroke="#c99a2e" stroke-width="1.2"/>
-      <text x="${W / 2}" y="${H / 2 - 8}" text-anchor="middle" font-size="18" fill="#f3cf72" font-family="Georgia, serif">${esc(title)}</text>
-      <text x="${W / 2}" y="${H / 2 + 18}" text-anchor="middle" font-size="12" fill="#9aa0b0" font-family="sans-serif">${esc(subtitle)}</text>`;
+      <rect x="${pad}" y="${pad}" width="${S}" height="${S}" fill="#0b0e17" stroke="#c99a2e" stroke-width="1.9"/>
+      <line x1="${pad + cell}" y1="${pad}" x2="${pad + cell}" y2="${pad + S}" stroke="#c99a2e" stroke-width="1.35"/>
+      <line x1="${pad + cell * 2}" y1="${pad}" x2="${pad + cell * 2}" y2="${pad + S}" stroke="#c99a2e" stroke-width="1.35"/>
+      <line x1="${pad}" y1="${pad + cell}" x2="${pad + S}" y2="${pad + cell}" stroke="#c99a2e" stroke-width="1.35"/>
+      <line x1="${pad}" y1="${pad + cell * 2}" x2="${pad + S}" y2="${pad + cell * 2}" stroke="#c99a2e" stroke-width="1.35"/>
+      <line x1="${pad}" y1="${pad}" x2="${pad + cell}" y2="${pad + cell}" stroke="#c99a2e" stroke-width="1.15"/>
+      <line x1="${pad + S}" y1="${pad}" x2="${pad + cell * 2}" y2="${pad + cell}" stroke="#c99a2e" stroke-width="1.15"/>
+      <line x1="${pad}" y1="${pad + S}" x2="${pad + cell}" y2="${pad + cell * 2}" stroke="#c99a2e" stroke-width="1.15"/>
+      <line x1="${pad + S}" y1="${pad + S}" x2="${pad + cell * 2}" y2="${pad + cell * 2}" stroke="#c99a2e" stroke-width="1.15"/>
+      <text x="${W / 2}" y="${H / 2 - 12}" text-anchor="middle" font-size="16" fill="#f3cf72" font-family="Georgia, serif">${esc(title)}</text>
+      <text x="${W / 2}" y="${H / 2 + 10}" text-anchor="middle" font-size="11" fill="#aeb5c5" font-family="sans-serif">${esc(subtitle)}</text>
+      <text x="${W / 2}" y="${H / 2 + 28}" text-anchor="middle" font-size="10" fill="#c99a2e" font-family="monospace">Lagna ${esc(chart.lagna.degreeInSign.toFixed(1))}°</text>`;
     const eastPoints: [number, number][] = [
-      [pad + cell * 1.5, pad + cell * 0.5], // 0 Aries top-center
-      [pad + cell * 0.65, pad + cell * 0.28], // 1
-      [pad + cell * 0.28, pad + cell * 0.65], // 2
-      [pad + cell * 0.5, pad + cell * 1.5], // 3
-      [pad + cell * 0.28, pad + cell * 2.35], // 4
-      [pad + cell * 0.65, pad + cell * 2.72], // 5
-      [pad + cell * 1.5, pad + cell * 2.5], // 6
-      [pad + cell * 2.35, pad + cell * 2.72], // 7
-      [pad + cell * 2.72, pad + cell * 2.35], // 8
-      [pad + cell * 2.5, pad + cell * 1.5], // 9
-      [pad + cell * 2.72, pad + cell * 0.65], // 10
-      [pad + cell * 2.35, pad + cell * 0.28], // 11
+      [pad + cell * 1.5, pad + cell * 0.5],
+      [pad + cell * 0.67, pad + cell * 0.25],
+      [pad + cell * 0.25, pad + cell * 0.67],
+      [pad + cell * 0.5, pad + cell * 1.5],
+      [pad + cell * 0.25, pad + cell * 2.33],
+      [pad + cell * 0.67, pad + cell * 2.75],
+      [pad + cell * 1.5, pad + cell * 2.5],
+      [pad + cell * 2.33, pad + cell * 2.75],
+      [pad + cell * 2.75, pad + cell * 2.33],
+      [pad + cell * 2.5, pad + cell * 1.5],
+      [pad + cell * 2.75, pad + cell * 0.67],
+      [pad + cell * 2.33, pad + cell * 0.25],
     ];
     grid += eastPoints
       .map(([x, y], signIdx) => {
         const isLagna = signIdx === chart.lagna.signIndex;
         const planets = planetsInSign(signIdx);
         return `
-          <text x="${x}" y="${y - 8}" text-anchor="middle" font-size="12" fill="${isLagna ? "#f3cf72" : "#9aa0b0"}" font-family="sans-serif">${esc(rashis[signIdx])}${isLagna ? " (LG)" : ""}</text>
-          <text x="${x}" y="${y + 14}" text-anchor="middle" font-size="14" font-weight="600" fill="#f5efe2" font-family="monospace">${esc(planets)}</text>`;
+          <text x="${x}" y="${y - 16}" text-anchor="middle" font-size="11.5" fill="${isLagna ? "#f3cf72" : "#aeb5c5"}" font-family="sans-serif">${esc(rashis[signIdx])}${isLagna ? " · LG" : ""}</text>
+          ${renderLines(x, y + 10, planets.slice(0, 3), 10.5, 13.5)}`;
       })
       .join("");
   } else {
-    // North Indian Diamond (Lagna fixed at top)
     const mid = W / 2;
     const northCenters: [number, number][] = [
-      [mid, pad + S * 0.26], // H1
-      [pad + S * 0.25, pad + S * 0.12], // H2
-      [pad + S * 0.11, pad + S * 0.25], // H3
-      [pad + S * 0.26, mid], // H4
-      [pad + S * 0.11, pad + S * 0.75], // H5
-      [pad + S * 0.25, pad + S * 0.88], // H6
-      [mid, pad + S * 0.74], // H7
-      [pad + S * 0.75, pad + S * 0.88], // H8
-      [pad + S * 0.89, pad + S * 0.75], // H9
-      [pad + S * 0.74, mid], // H10
-      [pad + S * 0.89, pad + S * 0.25], // H11
-      [pad + S * 0.75, pad + S * 0.12], // H12
+      [mid, pad + S * 0.24],
+      [pad + S * 0.25, pad + S * 0.13],
+      [pad + S * 0.12, pad + S * 0.25],
+      [pad + S * 0.25, mid],
+      [pad + S * 0.12, pad + S * 0.75],
+      [pad + S * 0.25, pad + S * 0.87],
+      [mid, pad + S * 0.76],
+      [pad + S * 0.75, pad + S * 0.87],
+      [pad + S * 0.88, pad + S * 0.75],
+      [pad + S * 0.75, mid],
+      [pad + S * 0.88, pad + S * 0.25],
+      [pad + S * 0.75, pad + S * 0.13],
     ];
     grid = `
-      <rect x="${pad}" y="${pad}" width="${S}" height="${S}" fill="#0b0e17" stroke="#c99a2e" stroke-width="2"/>
-      <polygon points="${mid},${pad} ${pad + S},${mid} ${mid},${pad + S} ${pad},${mid}" fill="none" stroke="#c99a2e" stroke-width="1.6"/>
-      <line x1="${pad}" y1="${pad}" x2="${pad + S}" y2="${pad + S}" stroke="#c99a2e" stroke-width="1.3"/>
-      <line x1="${pad + S}" y1="${pad}" x2="${pad}" y2="${pad + S}" stroke="#c99a2e" stroke-width="1.3"/>`;
+      <rect x="${pad}" y="${pad}" width="${S}" height="${S}" fill="#0b0e17" stroke="#c99a2e" stroke-width="1.9"/>
+      <polygon points="${mid},${pad} ${pad + S},${mid} ${mid},${pad + S} ${pad},${mid}" fill="#0d111d" stroke="#c99a2e" stroke-width="1.5"/>
+      <line x1="${pad}" y1="${pad}" x2="${pad + S}" y2="${pad + S}" stroke="#c99a2e" stroke-width="1.25"/>
+      <line x1="${pad + S}" y1="${pad}" x2="${pad}" y2="${pad + S}" stroke="#c99a2e" stroke-width="1.25"/>`;
     grid += northCenters
       .map(([x, y], idx) => {
         const houseNum = idx + 1;
         const signIdx = houseSign(houseNum);
         const planets = planetsInSign(signIdx);
         return `
-          <text x="${x}" y="${y - 10}" text-anchor="middle" font-size="12" fill="${houseNum === 1 ? "#f3cf72" : "#9aa0b0"}" font-family="sans-serif">${esc(rashis[signIdx])}${houseNum === 1 ? " · LG" : ""}</text>
-          <text x="${x}" y="${y + 12}" text-anchor="middle" font-size="14" font-weight="600" fill="#f5efe2" font-family="monospace">${esc(planets)}</text>`;
+          <text x="${x}" y="${y - 20}" text-anchor="middle" font-size="9.5" fill="#c99a2e" font-family="monospace">H${houseNum}</text>
+          <text x="${x}" y="${y - 7}" text-anchor="middle" font-size="11.5" fill="${houseNum === 1 ? "#f3cf72" : "#b5bccb"}" font-family="sans-serif">${esc(rashis[signIdx])}${houseNum === 1 ? " · LG" : ""}</text>
+          ${renderLines(x, y + 14, planets.slice(0, 3), 10.5, 13.5)}`;
       })
       .join("");
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <rect width="${W}" height="${H}" fill="#06080f"/>
-  <text x="${W / 2}" y="26" text-anchor="middle" font-size="13" fill="#c99a2e" letter-spacing="1.5" font-family="Georgia, serif">${esc(title)} · ${esc(subtitle)}</text>
+  <rect x="10" y="10" width="${W - 20}" height="${H - 20}" rx="12" fill="none" stroke="#c99a2e" stroke-width="1.1" opacity="0.55"/>
+  <rect x="17" y="17" width="${W - 34}" height="${H - 34}" rx="9" fill="none" stroke="#c99a2e" stroke-width="0.6" opacity="0.32"/>
+  <circle cx="24" cy="24" r="3" fill="#c99a2e" opacity="0.65"/>
+  <circle cx="${W - 24}" cy="24" r="3" fill="#c99a2e" opacity="0.65"/>
+  <circle cx="24" cy="${H - 24}" r="3" fill="#c99a2e" opacity="0.65"/>
+  <circle cx="${W - 24}" cy="${H - 24}" r="3" fill="#c99a2e" opacity="0.65"/>
+  <text x="${W / 2}" y="31" text-anchor="middle" font-size="12" fill="#e0be6b" letter-spacing="1.4" font-family="Georgia, serif">${esc(title)} · ${esc(subtitle)}</text>
   ${grid}
 </svg>`;
 }
@@ -226,6 +256,14 @@ export function RegionalStudio() {
 
   const selectedSystem: RegionalSystemId = REGIONAL_SYSTEM_BY_STATE[selectedState] ?? "vedic";
 
+  const fallbackCoord = STATE_FALLBACK_COORDS[selectedState] ?? {
+    city: "Varanasi",
+    latitude: DEFAULT_BIRTH.latitude!,
+    longitude: DEFAULT_BIRTH.longitude!,
+  };
+
+  const hasCustomCoords = Boolean(latitude.trim() && longitude.trim());
+
   const birthPayload = useMemo<BirthInput>(() => {
     try {
       const lat = latitude.trim() ? Number.parseFloat(latitude) : undefined;
@@ -236,25 +274,36 @@ export function RegionalStudio() {
         date,
         time,
         place: selectedState,
-        ...(validated.latitude !== undefined ? { latitude: validated.latitude } : {}),
-        ...(validated.longitude !== undefined ? { longitude: validated.longitude } : {}),
+        latitude: validated.latitude ?? fallbackCoord.latitude,
+        longitude: validated.longitude ?? fallbackCoord.longitude,
         timezone: "Asia/Kolkata",
       };
     } catch {
-      return { ...DEFAULT_BIRTH, place: selectedState };
+      return {
+        ...DEFAULT_BIRTH,
+        date,
+        time,
+        place: selectedState,
+        latitude: fallbackCoord.latitude,
+        longitude: fallbackCoord.longitude,
+      };
     }
-  }, [date, initial.name, latitude, longitude, selectedState, time]);
+  }, [date, fallbackCoord.latitude, fallbackCoord.longitude, initial.name, latitude, longitude, selectedState, time]);
 
   const comparison = useMemo(() => {
     const regional = computeRegionalPanchanga(birthPayload, selectedSystem);
+    // Keep exact same lat/lon so the comparison isolates authentic regional calendar/script/layout differences.
     const standard = computeRegionalPanchanga(
       { ...birthPayload, place: "Uttar Pradesh" },
       "vedic",
     );
-    return { regional, standard };
+    const navamsa = computeVargaChart(regional.chart, "d9");
+    const dasha = vimshottariDasha(regional.chart, 5);
+    return { regional, standard, navamsa, dasha };
   }, [birthPayload, selectedSystem]);
 
-  const { regional, standard } = comparison;
+  const { regional, standard, navamsa, dasha } = comparison;
+  const displayCity = hasCustomCoords ? (place || selectedState) : `${place && place !== DEFAULT_BIRTH.place ? place : fallbackCoord.city} (${selectedState} coord)`;
   const systemMeta = REGIONAL_SYSTEMS.find((s) => s.id === selectedSystem) ?? REGIONAL_SYSTEMS[0];
   const chartStyle = chartStyleForSystem(selectedSystem);
 
@@ -291,28 +340,46 @@ export function RegionalStudio() {
 
   const handleDownloadRegionalReport = () => {
     const rows = regional.chart.planets
-      .map(
-        (p) =>
-          `${GRAHAS[p.key].name}: ${regional.tradition.rashis[p.signIndex]} (${p.degreeInSign.toFixed(1)}°) ${p.retrograde ? "[R]" : ""}`,
-      )
+      .map((p) => {
+        const house = regional.chart.houses.findIndex((h) => h.planets.includes(p.key)) + 1;
+        const d9 = navamsa.placements.find((x) => x.planet === p.key);
+        const d9Name = d9 ? regional.tradition.rashis[d9.signIndex] : "—";
+        return `${GRAHAS[p.key].name.padEnd(10)} | H${String(house).padStart(2)} | ${regional.tradition.rashis[p.signIndex]} ${dms(p.degreeInSign)} | ${regional.tradition.nakshatras[p.nakshatraIndex]} P${p.pada} | D9: ${d9Name}${p.retrograde ? " [R]" : ""}`;
+      })
+      .join("\n");
+    const dashaRows = dasha.periods
+      .map((dp) => `${dp.lord} (${dp.lordDevanagari}): ${dp.start.toISOString().slice(0, 10)} → ${dp.end.toISOString().slice(0, 10)} (${dp.years.toFixed(2)} yrs)`)
       .join("\n");
     const report = [
       `NAKSHATRA CANVAS — REGIONAL VEDIC REPORT`,
       `State / Tradition: ${regional.tradition.state} (${regional.tradition.language})`,
       `System: ${regional.displayName}`,
-      `Birth: ${birthPayload.date} ${birthPayload.time} (${place || selectedState})`,
-      `Ayanāṃśa: ${regional.chart.ayanamsa.toFixed(4)}° Lāhiri`,
+      `Birth: ${birthPayload.date} ${birthPayload.time} (${displayCity})`,
+      `Coordinates: ${birthPayload.latitude?.toFixed(4)}°, ${birthPayload.longitude?.toFixed(4)}° (${birthPayload.timezone})`,
+      `Ayanāṃśa: ${regional.chart.ayanamsa.toFixed(4)}° Lāhiri (Citrāpakṣa)`,
+      ``,
+      `PAÑCHĀṄGA & REGIONAL CALENDAR`,
+      `Tithi: ${regional.panchang.tithiName} (${regional.panchang.paksha} Pakṣa)`,
+      `Vāra: ${regional.panchang.varaName}`,
+      `Yoga: ${regional.panchang.yogaName}`,
+      `Karaṇa: ${regional.panchang.karanaName}`,
       `Lunar Month (${regional.month.reckoning}): ${regional.month.name} (Amānta: ${regional.month.amantaName} | Pūrṇimānta: ${regional.month.purnimantaName})`,
-      `Saṃvat Year (${regional.year.era}): ${regional.year.value} ${regional.year.adjusted ? "(adjusted before regional new year)" : ""}`,
-      `New Year: ${regional.newYear.description}`,
+      `Saṃvat Year (${regional.year.era}): ${regional.year.value}${regional.year.adjusted ? " (adjusted before regional new year)" : ""}`,
+      `60-Year Samvatsara: ${regional.samvatsara}`,
+      ...(regional.secondaryEra ? [`${regional.secondaryEra.label}: ${regional.secondaryEra.value} (${regional.secondaryEra.note})`] : []),
+      `New Year: ${regional.newYear.description} [${regional.newYear.passed ? "passed" : "upcoming"}]`,
       ``,
       `NATIVE-SCRIPT CHART SUMMARY`,
-      `Lagna: ${regional.nativeLagnaRashiName}`,
-      `Moon Rāśi: ${regional.nativeRashiName}`,
+      `Lagna: ${regional.nativeLagnaRashiName} (${dms(regional.chart.lagna.degreeInSign)}) · D9: ${regional.tradition.rashis[navamsa.lagnaSignIndex]}`,
+      `Moon Rāśi: ${regional.nativeRashiName} (${dms(regional.chart.moon.degreeInSign)})`,
       `Moon Nakṣatra: ${regional.nativeNakshatraName} (Pada ${regional.chart.moonPada})`,
       ``,
-      `PLANETARY POSITIONS (SIDEREAL)`,
+      `PLANETARY POSITIONS (SIDEREAL + D9 NAVĀṀŚA)`,
       rows,
+      ``,
+      `VIMŚOTTARĪ DAŚĀ TIMELINE`,
+      `Balance at birth: ${dasha.balance.lord} (${dasha.balance.yearsLeft.toFixed(2)} yrs)`,
+      dashaRows,
       ``,
       `REGIONAL DEITY & LINEAGE`,
       regional.tradition.deityTradition,
@@ -505,25 +572,30 @@ export function RegionalStudio() {
       {/* Live Chart + Side-by-Side Comparison */}
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
         <div className="space-y-4">
-          <div className="overflow-hidden rounded-2xl border border-gold/25 bg-[#06080f] shadow-xl">
+          <PreviewShield protected={!unlockedUrl} tone="light" opacity={0.25} className="rounded-2xl border border-gold/25 bg-[#06080f] shadow-xl">
             <div
               className="w-full [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
               dangerouslySetInnerHTML={{ __html: regionalSvg }}
             />
-          </div>
+          </PreviewShield>
           <p className="text-center text-xs text-mute">
-            Free live regional chart rendered from <code className="text-gold/80">Lāhiri {regional.chart.ayanamsa.toFixed(2)}°</code>
+            Watermarked regional preview from <code className="text-gold/80">Lāhiri {regional.chart.ayanamsa.toFixed(2)}°</code> — unlock removes watermark
           </p>
         </div>
 
         <div className="space-y-6">
           {/* Difference Table: Standard Vedic vs Selected State */}
           <div className="rounded-2xl border border-gold/20 bg-white/[0.02] p-5">
-            <div className="flex items-center gap-2">
-              <Globe2 size={16} className="text-gold" aria-hidden="true" />
-              <h2 className="display text-xl text-bone">
-                Standard Vedic vs {regional.tradition.state} ({regional.tradition.language})
-              </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Globe2 size={16} className="text-gold" aria-hidden="true" />
+                <h2 className="display text-xl text-bone">
+                  Standard Vedic vs {regional.tradition.state} ({regional.tradition.language})
+                </h2>
+              </div>
+              <span className="font-mono text-[11px] text-mute">
+                {birthPayload.latitude?.toFixed(2)}°N, {birthPayload.longitude?.toFixed(2)}°E
+              </span>
             </div>
 
             <div className="mt-4 overflow-x-auto">
@@ -556,30 +628,43 @@ export function RegionalStudio() {
                       {regional.year.adjusted ? " (adjusted)" : ""}
                     </td>
                   </tr>
+                  {regional.secondaryEra ? (
+                    <tr>
+                      <td className="py-2.5 pr-3 text-mute">{regional.secondaryEra.label}</td>
+                      <td className="py-2.5 pr-3 text-mute/70">—</td>
+                      <td className="py-2.5 font-medium text-gold">{regional.secondaryEra.value}</td>
+                    </tr>
+                  ) : null}
                   <tr>
                     <td className="py-2.5 pr-3 text-mute">Regional New Year</td>
                     <td className="py-2.5 pr-3">{standard.newYear.name}</td>
-                    <td className="py-2.5">{regional.newYear.name}</td>
+                    <td className="py-2.5">
+                      {regional.newYear.name}{" "}
+                      <span className="text-[11px] text-mute">
+                        ({regional.newYear.passed ? "passed" : "upcoming"})
+                      </span>
+                    </td>
                   </tr>
                   <tr>
-                    <td className="py-2.5 pr-3 text-mute">Lagna Rāśi</td>
+                    <td className="py-2.5 pr-3 text-mute">Lagna Rāśi · D9</td>
                     <td className="py-2.5 pr-3">{standard.nativeLagnaRashiName}</td>
-                    <td className="py-2.5 text-lg font-medium text-gold">
-                      {regional.nativeLagnaRashiName}
+                    <td className="py-2.5 text-base font-medium text-gold">
+                      {regional.nativeLagnaRashiName} ·{" "}
+                      <span className="text-sm text-bone/85">{regional.tradition.rashis[navamsa.lagnaSignIndex]}</span>
                     </td>
                   </tr>
                   <tr>
                     <td className="py-2.5 pr-3 text-mute">Moon Rāśi</td>
                     <td className="py-2.5 pr-3">{standard.nativeRashiName}</td>
-                    <td className="py-2.5 text-lg font-medium text-bone">
+                    <td className="py-2.5 text-base font-medium text-bone">
                       {regional.nativeRashiName}
                     </td>
                   </tr>
                   <tr>
                     <td className="py-2.5 pr-3 text-mute">Moon Nakṣatra</td>
                     <td className="py-2.5 pr-3">{standard.nativeNakshatraName}</td>
-                    <td className="py-2.5 text-lg font-medium text-bone">
-                      {regional.nativeNakshatraName}
+                    <td className="py-2.5 text-base font-medium text-bone">
+                      {regional.nativeNakshatraName} · Pada {regional.chart.moonPada}
                     </td>
                   </tr>
                   <tr>
@@ -595,6 +680,109 @@ export function RegionalStudio() {
                   </tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          {/* Authentic Five-Limb Pañchāṅga */}
+          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+            <h3 className="text-sm font-medium text-bone">
+              Pañchāṅga (Engine-Derived 5 Limbs)
+            </h3>
+            <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3">
+                <p className="text-[11px] text-mute">Tithi · Pakṣa</p>
+                <p className="mt-1 font-medium text-bone">
+                  {regional.panchang.tithiName} · {regional.panchang.paksha}
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3">
+                <p className="text-[11px] text-mute">Vāra</p>
+                <p className="mt-1 font-medium text-bone">{regional.panchang.varaName}</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3">
+                <p className="text-[11px] text-mute">Yoga</p>
+                <p className="mt-1 font-medium text-bone">{regional.panchang.yogaName}</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3">
+                <p className="text-[11px] text-mute">Karaṇa</p>
+                <p className="mt-1 font-medium text-bone">{regional.panchang.karanaName}</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3">
+                <p className="text-[11px] text-mute">Samvatsara (60-yr)</p>
+                <p className="mt-1 font-medium text-gold">{regional.samvatsara}</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3">
+                <p className="text-[11px] text-mute">Ayanāṃśa (Lāhiri)</p>
+                <p className="mt-1 font-mono tabular-nums text-bone">
+                  {regional.chart.ayanamsa.toFixed(4)}°
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Sidereal Navagraha + D9 Navāṁśa in Native Script */}
+          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+            <h3 className="text-sm font-medium text-bone">
+              Sidereal Navagraha &amp; D9 Navāṁśa ({regional.tradition.language})
+            </h3>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-white/10 text-mute">
+                  <tr>
+                    <th className="py-2 pr-3 font-medium">Graha</th>
+                    <th className="py-2 pr-3 font-medium">H</th>
+                    <th className="py-2 pr-3 font-medium">Rāśi (D1)</th>
+                    <th className="py-2 pr-3 font-medium">Degree</th>
+                    <th className="py-2 pr-3 font-medium">Nakṣatra · Pada</th>
+                    <th className="py-2 font-medium text-gold">D9 Navāṁśa</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5 text-bone/90">
+                  {regional.chart.planets.map((p) => {
+                    const house = regional.chart.houses.findIndex((h) => h.planets.includes(p.key)) + 1;
+                    const d9 = navamsa.placements.find((x) => x.planet === p.key);
+                    const d9Name = d9 ? regional.tradition.rashis[d9.signIndex] : "—";
+                    return (
+                      <tr key={p.key}>
+                        <td className="py-2 pr-3 font-medium text-bone">
+                          {GRAHAS[p.key].name}
+                          {p.retrograde ? <span className="ml-1 text-[10px] text-gold">(R)</span> : null}
+                        </td>
+                        <td className="py-2 pr-3 font-mono tabular-nums text-mute">{house}</td>
+                        <td className="py-2 pr-3">{regional.tradition.rashis[p.signIndex]}</td>
+                        <td className="py-2 pr-3 font-mono tabular-nums text-mute">{dms(p.degreeInSign)}</td>
+                        <td className="py-2 pr-3">
+                          {regional.tradition.nakshatras[p.nakshatraIndex]} · P{p.pada}
+                        </td>
+                        <td className="py-2 text-gold">{d9Name}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Vimśottarī Daśā Timeline */}
+          <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-sm font-medium text-bone">Vimśottarī Daśā (from Birth)</h3>
+              <span className="text-xs text-gold">
+                Balance: {dasha.balance.lord} ({dasha.balance.yearsLeft.toFixed(2)} yrs)
+              </span>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {dasha.periods.map((dp) => (
+                <div key={`${dp.lord}-${dp.start.toISOString()}`} className="rounded-xl border border-white/10 bg-void/50 p-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-bone">{dp.lord}</span>
+                    <span className="text-[11px] text-gold">{dp.lordDevanagari}</span>
+                  </div>
+                  <p className="mt-1 font-mono text-[11px] tabular-nums text-mute">
+                    {dp.start.toISOString().slice(0, 10)} → {dp.end.toISOString().slice(0, 10)}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 

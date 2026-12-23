@@ -6,6 +6,9 @@ import type { SessionResponse } from "~/server/api-auth.server";
 import { toast, useToast } from "~/components/ui/Toast";
 import { cn } from "~/lib/utils";
 import AccountPanel from "~/components/AccountPanel";
+import { useAuth } from "~/hooks/useAuth";
+import { useChart } from "~/components/ChartProvider";
+import { clearAllUserLocalData, syncActiveUserScope } from "~/lib/user-storage";
 
 type AccountSession = Partial<SessionResponse> & {
   loggedIn?: boolean;
@@ -29,6 +32,8 @@ export const Route = createFileRoute("/account")({
 
 function AccountPage() {
   const { dismissAll } = useToast();
+  const { refresh: refreshAuth, signOutLocally } = useAuth();
+  const { clear: clearChart } = useChart();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -126,6 +131,8 @@ function AccountPage() {
       const res = await api.post("/api/auth/login", { email, password });
       const result = await res.json() as { ok: boolean; error?: string };
       if (result.ok) {
+        clearChart();
+        await refreshAuth();
         toast.success("Welcome back", "Signed in successfully.");
         await checkSession();
       } else {
@@ -149,7 +156,10 @@ function AccountPage() {
       const res = await api.post("/api/auth/register", { email, password });
       const result = await res.json() as { ok: boolean; error?: string };
       if (result.ok) {
-        toast.success("Account created", "You are now signed in.");
+        clearAllUserLocalData();
+        clearChart();
+        await refreshAuth();
+        toast.success("Account created", "Your free account is ready.");
         await checkSession();
       } else {
         toast.error("Registration failed", result.error);
@@ -166,9 +176,13 @@ function AccountPage() {
     setLoading(true);
     try {
       await api.post("/api/auth/logout", {});
+      clearAllUserLocalData();
+      syncActiveUserScope(null);
+      clearChart();
+      signOutLocally();
       setSession({ loggedIn: false, plan: "free", isPremium: false, quota: { used: 0, limit: 0, remaining: 0, authRequired: true } });
       setSubscription(null);
-      toast.success("Signed out", "See you next time!");
+      toast.success("Signed out", "Your local data has been cleared from this device.");
     } catch {
       toast.error("Error", "Could not sign out. Please try again.");
     } finally {
@@ -346,9 +360,17 @@ function AccountPage() {
             </div>
           ) : (
             <div className="space-y-6">
-              <h1 className="text-2xl font-bold text-center text-neutral-100">
-                {mode === "signin" ? "Sign in" : "Create account"}
-              </h1>
+              <div className="space-y-1.5 text-center">
+                <p className="text-[11px] font-medium uppercase tracking-widest text-gold">
+                  100% Free Account · No card required
+                </p>
+                <h1 className="display text-3xl font-medium text-bone">
+                  {mode === "signin" ? "Sign in" : "Create free account"}
+                </h1>
+                <p className="text-xs text-mute">
+                  Save your charts privately per account. Other users on this device never see your data.
+                </p>
+              </div>
 
               <form onSubmit={mode === "signin" ? handleSignIn : handleSignUp} className="space-y-4" noValidate>
                 <div>

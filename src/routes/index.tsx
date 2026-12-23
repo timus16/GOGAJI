@@ -44,7 +44,7 @@ function Home() {
   }, []);
 
   return (
-    <div className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100">
+    <div className="min-h-dvh bg-void text-bone transition-colors duration-500">
       <HeroNicheA />
       <section id="generator" aria-label="Birth chart and wallpaper studio" className="scroll-mt-20 pb-16 pt-12">
         <Generator

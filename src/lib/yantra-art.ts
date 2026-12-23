@@ -100,52 +100,61 @@ function bhupura(cx: number, cy: number, half: number, sw: number, colour: strin
 
 function deityIcon(icon: DeityIconId, sw: number): string {
   const st = `fill="none" stroke-width="${sw.toFixed(3)}" stroke-linecap="round" stroke-linejoin="round"`;
+  const fine = `fill="none" stroke-width="${(sw * 0.65).toFixed(3)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"`;
   switch (icon) {
     case "sun": {
       let rays = "";
       for (let i = 0; i < 12; i += 1) {
         const a = (i * 30) * Math.PI / 180;
-        const c0 = Math.cos(a);
-        const s0 = Math.sin(a);
-        rays += `<line x1="${(c0 * 0.28).toFixed(3)}" y1="${(s0 * 0.28).toFixed(3)}" x2="${(c0 * 0.44).toFixed(3)}" y2="${(s0 * 0.44).toFixed(3)}" ${st}/>`;
+        const c0 = Math.cos(a), s0 = Math.sin(a);
+        if (i % 2 === 0) {
+          rays += `<path d="M${(c0 * 0.25).toFixed(3)} ${(s0 * 0.25).toFixed(3)} L${(c0 * 0.45).toFixed(3)} ${(s0 * 0.45).toFixed(3)}" ${st}/>`;
+        } else {
+          rays += `<path d="M${(c0 * 0.25).toFixed(3)} ${(s0 * 0.25).toFixed(3)} L${(c0 * 0.37).toFixed(3)} ${(s0 * 0.37).toFixed(3)}" ${fine}/>`;
+        }
       }
-      return `<circle cx="0" cy="0" r="0.21" ${st}/>${rays}`;
+      return `<circle cx="0" cy="0" r="0.21" ${st}/><circle cx="0" cy="0" r="0.11" ${fine}/><circle cx="0" cy="0" r="0.042" fill="currentColor" stroke="none"/>${rays}`;
     }
     case "crescent":
-      return `<path d="M0.10 -0.34 A0.34 0.34 0 1 0 0.10 0.34 A0.26 0.26 0 1 1 0.10 -0.34 Z" ${st}/>`;
-    case "mace":
-      return `<path d="M0 -0.44 L0 0.46" ${st}/>
-        <circle cx="0" cy="-0.24" r="0.15" ${st}/>
-        <path d="M-0.17 -0.30 A0.20 0.20 0 0 1 0.17 -0.30" ${st}/>
-        <path d="M-0.09 0.28 L0.09 0.28" ${st}/>`;
-    case "trident":
-      return `<path d="M0 -0.42 L0 0.46" ${st}/>
-        <path d="M-0.22 0.06 L-0.22 -0.18 Q-0.22 -0.32 -0.11 -0.37" ${st}/>
-        <path d="M0.22 0.06 L0.22 -0.18 Q0.22 -0.32 0.11 -0.37" ${st}/>
-        <path d="M-0.22 -0.12 L-0.10 -0.34 L0 -0.42 L0.10 -0.34 L0.22 -0.12" ${st}/>
-        <path d="M-0.24 0.06 L0.24 0.06" ${st}/>`;
+      return `<path d="M0.12 -0.36 A0.34 0.34 0 1 0 0.12 0.36 A0.25 0.25 0 1 1 0.12 -0.36 Z" ${st}/>
+        <path d="M0.24 -0.14 L0.27 -0.05 L0.36 -0.02 L0.27 0.01 L0.24 0.10 L0.21 0.01 L0.12 -0.02 L0.21 -0.05 Z" fill="currentColor" stroke="none" opacity="0.9"/>`;
+    case "mace": // Fluted royal Gadā with lotus collar & finial
+      return `<path d="M0 -0.46 L0 -0.36 M0 0.00 L0 0.44 M-0.10 0.44 L0.10 0.44" ${st}/>
+        <ellipse cx="0" cy="-0.19" rx="0.17" ry="0.18" ${st}/>
+        <path d="M0 -0.37 L0 -0.01 M-0.09 -0.34 Q-0.04 -0.19 -0.09 -0.04 M0.09 -0.34 Q0.04 -0.19 0.09 -0.04" ${fine}/>
+        <path d="M-0.12 0.02 Q0 0.08 0.12 0.02 M-0.08 0.26 L0.08 0.26" ${st}/>
+        <circle cx="0" cy="-0.47" r="0.032" fill="currentColor" stroke="none"/>`;
+    case "trident": // Sculptural Triśūla with central flame leaf & ḍamaru tie
+      return `<path d="M0 -0.46 L0 0.46" ${st}/>
+        <path d="M0 -0.46 C0.06 -0.30 0.06 -0.16 0 -0.08 C-0.06 -0.16 -0.06 -0.30 0 -0.46 Z" ${st}/>
+        <path d="M-0.25 -0.30 C-0.30 -0.10 -0.22 0.08 0 0.08 C0.22 0.08 0.30 -0.10 0.25 -0.30" ${st}/>
+        <path d="M-0.16 0.20 L0.16 0.30 L0.16 0.20 L-0.16 0.30 Z" ${fine}/>
+        <circle cx="0" cy="0.08" r="0.04" fill="currentColor" stroke="none"/>`;
     case "lotus": {
-      let bloom = "";
-      for (let i = 0; i < 8; i += 1) {
-        const a = (i * 45) * Math.PI / 180;
-        const px = (Math.cos(a) * 0.21).toFixed(3);
-        const py = (Math.sin(a) * 0.21 - 0.04).toFixed(3);
-        bloom += `<ellipse cx="${px}" cy="${py}" rx="0.09" ry="0.19" transform="rotate(${i * 45} ${px} ${py})" ${st}/>`;
-      }
-      return `${bloom}<circle cx="0" cy="-0.04" r="0.07" fill="currentColor" stroke="none"/>`;
+      const outer = Array.from({ length: 8 }, (_, i) => {
+        const a = i * 45;
+        return `<path d="M0 -0.42 C0.11 -0.26 0.11 -0.10 0 -0.03 C-0.11 -0.10 -0.11 -0.26 0 -0.42 Z" transform="rotate(${a})" ${st}/>`;
+      }).join("");
+      const inner = Array.from({ length: 8 }, (_, i) => {
+        const a = i * 45 + 22.5;
+        return `<path d="M0 -0.30 C0.08 -0.18 0.08 -0.07 0 -0.03 C-0.08 -0.07 -0.08 -0.18 0 -0.30 Z" transform="rotate(${a})" ${fine}/>`;
+      }).join("");
+      return `${outer}${inner}<circle cx="0" cy="0" r="0.08" ${st}/><circle cx="0" cy="0" r="0.035" fill="currentColor" stroke="none"/>`;
     }
-    case "scales":
-      return `<path d="M0 -0.40 L0 0.34" ${st}/>
-        <path d="M-0.36 -0.26 L0.36 -0.26" ${st}/>
-        <path d="M-0.30 -0.26 L-0.38 0.02 L-0.22 0.02 Z" ${st}/>
-        <path d="M0.30 -0.26 L0.22 0.02 L0.38 0.02 Z" ${st}/>
-        <path d="M-0.15 0.38 L0.15 0.38" ${st}/>`;
-    case "spear":
-      return `<path d="M0 -0.46 L0.10 -0.25 L0.05 -0.08 L-0.05 -0.08 L-0.10 -0.25 Z" ${st}/>
-        <path d="M0 -0.08 L0 0.46" ${st}/>
-        <path d="M-0.10 0.06 L0.10 0.06" ${st}/>`;
-    case "shield":
-      return `<path d="M0 -0.40 L0.32 -0.26 L0.32 0.04 Q0.32 0.30 0 0.42 Q-0.32 0.30 -0.32 0.04 L-0.32 -0.26 Z" ${st}/>`;
+    case "scales": // Ornate temple Tulā with hanging lotus pans
+      return `<path d="M0 -0.42 L0 0.38 M-0.18 0.40 L0.18 0.40 M-0.38 -0.24 Q0 -0.34 0.38 -0.24" ${st}/>
+        <path d="M-0.34 -0.24 L-0.42 0.06 M-0.34 -0.24 L-0.26 0.06 M-0.44 0.06 Q-0.34 0.18 -0.24 0.06 Z" ${fine}/>
+        <path d="M0.34 -0.24 L0.26 0.06 M0.34 -0.24 L0.42 0.06 M0.24 0.06 Q0.34 0.18 0.44 0.06 Z" ${fine}/>
+        <circle cx="0" cy="-0.30" r="0.04" fill="currentColor" stroke="none"/>`;
+    case "spear": // Murugan's sacred Vel leaf-blade with lotus collar
+      return `<path d="M0 -0.46 C0.12 -0.26 0.16 -0.12 0.08 -0.02 L0 0.04 L-0.08 -0.02 C-0.16 -0.12 -0.12 -0.26 0 -0.46 Z" ${st}/>
+        <line x1="0" y1="-0.36" x2="0" y2="0.46" ${st}/>
+        <path d="M-0.12 0.04 Q0 0.10 0.12 0.04" ${fine}/>
+        <circle cx="0" cy="-0.16" r="0.032" fill="currentColor" stroke="none"/>`;
+    case "shield": // Kavacha emblem with inner sacred diamond
+      return `<path d="M0 -0.42 L0.34 -0.26 L0.30 0.08 Q0.24 0.30 0 0.44 Q-0.24 0.30 -0.30 0.08 L-0.34 -0.26 Z" ${st}/>
+        <path d="M0 -0.22 L0.16 0 L0 0.22 L-0.16 0 Z" ${fine}/>
+        <circle cx="0" cy="0" r="0.038" fill="currentColor" stroke="none"/>`;
     case "none":
     default:
       return "";

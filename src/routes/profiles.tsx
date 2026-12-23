@@ -8,6 +8,7 @@ import { computeChart, type Chart, type BirthInput } from '~/lib/astro';
 import { GRAHAS, NAKSHATRAS, RASHIS } from '~/content/vedic-mapping';
 import { useChart } from '~/components/ChartProvider';
 import { downloadBlob } from '~/lib/exporter';
+import { userScopedKey } from '~/lib/user-storage';
 
 const STORAGE_KEY = 'gogaji.profiles';
 
@@ -44,7 +45,7 @@ function profileKey(input: BirthInput): string {
 function readProfiles(): BirthInput[] {
   try {
     if (typeof localStorage === 'undefined') return [];
-    const data = localStorage.getItem(STORAGE_KEY);
+    const data = localStorage.getItem(userScopedKey(STORAGE_KEY));
     if (!data) return [];
     const parsed = JSON.parse(data);
     return Array.isArray(parsed) ? parsed : [];
@@ -56,7 +57,7 @@ function readProfiles(): BirthInput[] {
 function writeProfiles(profiles: BirthInput[]) {
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(profiles));
+      localStorage.setItem(userScopedKey(STORAGE_KEY), JSON.stringify(profiles));
     }
   } catch { }
 }
@@ -119,6 +120,14 @@ export default function ProfilesPage() {
 
   useEffect(() => {
     setProfiles(readProfiles());
+    const onClear = () => setProfiles([]);
+    const onScope = () => setProfiles(readProfiles());
+    window.addEventListener('nc:user-data-cleared', onClear);
+    window.addEventListener('nc:user-scope-changed', onScope);
+    return () => {
+      window.removeEventListener('nc:user-data-cleared', onClear);
+      window.removeEventListener('nc:user-scope-changed', onScope);
+    };
   }, []);
 
   useEffect(() => {

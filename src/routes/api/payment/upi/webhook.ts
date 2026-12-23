@@ -136,8 +136,10 @@ export const Route = createFileRoute("/api/payment/upi/webhook")({
           }
 
           const expected = wallpaperPriceForSku(sku);
-          if (reportedPaise !== null && reportedPaise < expected.amount) {
-            return json({ ok: false, error: "Amount mismatch" }, 400);
+          if (status !== "failed") {
+            if (reportedPaise === null || !Number.isFinite(reportedPaise) || reportedPaise < expected.amount) {
+              return json({ ok: false, error: "Amount mismatch or missing amount" }, 400);
+            }
           }
 
           const settled = await settleWallpaperPayment({

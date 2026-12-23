@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, createContext, useContext } from "react";
+import { useState, useEffect, createContext, useContext, useCallback } from "react";
 import type { ReactNode } from "react";
-import { getSession } from "./auth-server";
+import { syncActiveUserScope } from "~/lib/user-storage";
 
-interface User {
+export interface AuthUser {
   id: string;
   email: string;
   plan: "free" | "premium";
@@ -13,40 +13,60 @@ interface User {
 }
 
 interface AuthContextType {
-  user: User | null;
+  user: AuthUser | null;
   loading: boolean;
   refresh: () => Promise<void>;
+  signOutLocally: () => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     try {
-      const response = await getSession();
-      if (response.ok && response.user) {
-        setUser(response.user);
+      const res = await fetch("/api/auth/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+        credentials: "same-origin",
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          loggedIn?: boolean;
+          user?: AuthUser;
+        };
+        if (data.loggedIn && data.user) {
+          syncActiveUserScope(data.user.id);
+          setUser(data.user);
+        } else {
+          syncActiveUserScope(null);
+          setUser(null);
+        }
       } else {
         setUser(null);
       }
-    } catch (err) {
-      console.error("Auth refresh failed:", err);
+    } catch {
       setUser(null);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    refresh();
   }, []);
 
-  const value = { user, loading, refresh };
+  const signOutLocally = useCallback(() => {
+    syncActiveUserScope(null);
+    setUser(null);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
   return (
-    <AuthContext.Provider value={value}>
+    <AuthContext.Provider value={{ user, loading, refresh, signOutLocally }}>
       {children}
     </AuthContext.Provider>
   );

@@ -101,132 +101,247 @@ export interface WallpaperOptions {
 
 /* ------------------------------------------------------------------ motifs */
 
-/** Each motif is drawn inside a unit box: x,y in [-0.5, 0.5]. */
+/**
+ * Classical Vedic nakshatra motifs drawn inside a unit box: x,y in [-0.5, 0.5].
+ * Crafted as refined temple-relief / illuminated-manuscript line-art with
+ * double-contour grace, lotus collars, and sacred bindus.
+ */
 function motifShape(m: MotifKey, sw: number): string | undefined {
   const st = `fill="none" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"`;
+  const fine = `fill="none" stroke-width="${(sw * 0.65).toFixed(4)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"`;
   switch (m) {
-    case "horse":
-      return `<path d="M-0.34 0.5 L-0.30 -0.02 Q-0.36 -0.30 -0.10 -0.34 L0.06 -0.46 L0.16 -0.30 Q0.34 -0.16 0.24 0.06 L0.30 0.5" ${st}/>
-        <circle cx="-0.16" cy="-0.20" r="0.035" fill="currentColor" stroke="none"/>
-        <path d="M-0.10 -0.34 Q-0.02 -0.52 0.06 -0.46" ${st}/>`;
-    case "yoni":
-      return `<circle cx="0" cy="-0.06" r="0.34" ${st}/>
-        <path d="M-0.26 0.04 L0.26 0.04 L0 0.40 Z" ${st}/>
-        <circle cx="0" cy="-0.06" r="0.07" fill="currentColor" stroke="none"/>`;
-    case "flame":
-      return `<path d="M0 0.46 Q-0.34 0.14 -0.22 -0.10 Q-0.14 -0.30 0 -0.46 Q0.14 -0.30 0.22 -0.10 Q0.34 0.14 0 0.46 Z" ${st}/>
-        <path d="M0 0.26 Q-0.16 0.10 -0.10 -0.04 Q-0.04 -0.16 0 -0.24 Q0.04 -0.16 0.10 -0.04 Q0.16 0.10 0 0.26 Z" ${st}/>`;
-    case "chariot":
-      return `<circle cx="0" cy="0.14" r="0.30" ${st}/>
-        <circle cx="0" cy="0.14" r="0.07" ${st}/>
-        <path d="M0 0.14 L0 -0.16 M0 0.14 L0.26 0.28 M0 0.14 L-0.26 0.28 M0 0.14 L0.16 -0.12 M0 0.14 L-0.16 -0.12" ${st}/>`;
-    case "deer":
-      return `<path d="M-0.20 0.50 L-0.16 0.02 Q-0.24 -0.20 -0.06 -0.24 L0.06 -0.32 L0.16 -0.20 Q0.30 -0.08 0.22 0.06 L0.26 0.50" ${st}/>
-        <path d="M0.02 -0.30 L-0.06 -0.50 M-0.06 -0.50 L-0.20 -0.44 M-0.06 -0.50 L-0.12 -0.34 M0.14 -0.32 L0.30 -0.48 M0.30 -0.48 L0.18 -0.46" ${st}/>`;
-    case "drop":
-      return `<path d="M0 -0.46 Q0.30 -0.06 0.24 0.14 A0.24 0.24 0 1 1 -0.24 0.14 Q-0.30 -0.06 0 -0.46 Z" ${st}/>`;
-    case "bow":
-      return `<path d="M-0.30 -0.44 Q0.24 0 0.30 0.44" ${st}/>
-        <path d="M-0.30 -0.44 L0.30 0.44 M-0.24 0.20 L0.24 -0.20" ${st}/>
-        <path d="M0.30 0.44 L0.14 0.34 M0.30 0.44 L0.20 0.28" ${st}/>`;
-    case "lotus":
+    case "horse": // Aśvinī: regal twin-crested Aśva head with flowing mane & jewel bridle
+      return `<path d="M-0.28 0.48 C-0.30 0.22 -0.34 -0.02 -0.22 -0.20 C-0.16 -0.30 -0.06 -0.38 0.04 -0.44 L0.12 -0.32 C0.26 -0.26 0.34 -0.14 0.32 -0.02 C0.30 0.06 0.22 0.10 0.14 0.06 C0.06 0.02 0.02 -0.04 -0.02 -0.02 C-0.08 0.04 -0.02 0.24 0.08 0.48" ${st}/>
+        <path d="M-0.22 -0.20 C-0.34 -0.14 -0.38 0.02 -0.32 0.18 M-0.16 -0.28 C-0.28 -0.26 -0.36 -0.16 -0.36 -0.04 M-0.06 -0.38 C-0.18 -0.40 -0.26 -0.34 -0.28 -0.26" ${fine}/>
+        <path d="M0.12 -0.32 L0.18 -0.45 L0.06 -0.38" ${fine}/>
+        <path d="M0.02 -0.02 L0.22 0.02 M-0.06 0.18 C0.00 0.24 0.08 0.24 0.14 0.20" ${fine}/>
+        <circle cx="0.10" cy="-0.17" r="0.032" fill="currentColor" stroke="none"/>
+        <circle cx="0.04" cy="-0.46" r="0.024" fill="currentColor" stroke="none"/>`;
+    case "yoni": // Bharaṇī: sacred Śakti lotus-chalice mandala with radiant bindu
+      return `<circle cx="0" cy="0" r="0.40" ${fine}/>
+        <circle cx="0" cy="0" r="0.33" ${st}/>
+        <path d="M-0.28 -0.14 L0.28 -0.14 L0 0.34 Z" ${st}/>
+        <path d="M-0.16 -0.14 Q0 -0.28 0.16 -0.14" ${fine}/>
+        <path d="M0 -0.46 L0.05 -0.36 L0 -0.30 L-0.05 -0.36 Z M0 0.46 L0.05 0.36 L0 0.30 L-0.05 0.36 Z" fill="currentColor" stroke="none" opacity="0.85"/>
+        <circle cx="0" cy="0.00" r="0.065" ${st}/>
+        <circle cx="0" cy="0.00" r="0.028" fill="currentColor" stroke="none"/>`;
+    case "flame": // Kṛttikā: Agni triple-tongue sacred havan-kuṇḍa flame on crescent
+      return `<path d="M0 0.38 C-0.30 0.34 -0.38 0.04 -0.20 -0.18 C-0.16 -0.06 -0.10 -0.10 -0.12 -0.22 C-0.14 -0.32 -0.06 -0.40 0 -0.48 C0.08 -0.38 0.14 -0.28 0.10 -0.18 C0.16 -0.12 0.20 -0.20 0.22 -0.24 C0.38 -0.02 0.30 0.34 0 0.38 Z" ${st}/>
+        <path d="M0 0.28 C-0.14 0.24 -0.18 0.04 -0.08 -0.10 C-0.04 -0.16 -0.02 -0.24 0 -0.30 C0.02 -0.24 0.06 -0.16 0.08 -0.10 C0.18 0.04 0.14 0.24 0 0.28 Z" ${fine}/>
+        <path d="M-0.28 0.44 Q0 0.36 0.28 0.44" ${st}/>
+        <circle cx="0" cy="0.14" r="0.042" fill="currentColor" stroke="none"/>`;
+    case "chariot": // Rohiṇī: Konark-style 12-spoke temple chariot wheel (Ratha Chakra)
+      return `<circle cx="0" cy="0" r="0.41" ${st}/>
+        <circle cx="0" cy="0" r="0.33" ${fine}/>
+        <circle cx="0" cy="0" r="0.12" ${st}/>
+        <circle cx="0" cy="0" r="0.045" fill="currentColor" stroke="none"/>` +
+        Array.from({ length: 12 }, (_, i) => {
+          const a = (i * 30 * Math.PI) / 180;
+          const x1 = Math.cos(a) * 0.12, y1 = Math.sin(a) * 0.12;
+          const x2 = Math.cos(a) * 0.33, y2 = Math.sin(a) * 0.33;
+          const bx = Math.cos(a) * 0.37, by = Math.sin(a) * 0.37;
+          return `<line x1="${x1.toFixed(3)}" y1="${y1.toFixed(3)}" x2="${x2.toFixed(3)}" y2="${y2.toFixed(3)}" ${fine}/>` +
+            `<circle cx="${bx.toFixed(3)}" cy="${by.toFixed(3)}" r="0.018" fill="currentColor" stroke="none" opacity="0.85"/>`;
+        }).join("");
+    case "deer": // Mṛgaśīrṣā: graceful royal antelope head crowned with crescent & branching antlers
+      return `<path d="M-0.14 0.46 C-0.14 0.24 -0.18 0.06 -0.10 -0.06 L0 -0.14 L0.10 -0.06 C0.18 0.06 0.14 0.24 0.14 0.46" ${st}/>
+        <path d="M-0.10 -0.06 C-0.22 -0.02 -0.28 -0.10 -0.26 -0.16 C-0.18 -0.18 -0.12 -0.14 -0.10 -0.06 Z" ${fine}/>
+        <path d="M0.10 -0.06 C0.22 -0.02 0.28 -0.10 0.26 -0.16 C0.18 -0.18 0.12 -0.14 0.10 -0.06 Z" ${fine}/>
+        <path d="M-0.06 -0.12 C-0.18 -0.24 -0.28 -0.34 -0.24 -0.46 M-0.17 -0.27 L-0.30 -0.28 M-0.14 -0.34 L-0.10 -0.44" ${st}/>
+        <path d="M0.06 -0.12 C0.18 -0.24 0.28 -0.34 0.24 -0.46 M0.17 -0.27 L0.30 -0.28 M0.14 -0.34 L0.10 -0.44" ${st}/>
+        <circle cx="-0.055" cy="0.06" r="0.022" fill="currentColor" stroke="none"/>
+        <circle cx="0.055" cy="0.06" r="0.022" fill="currentColor" stroke="none"/>
+        <circle cx="0" cy="-0.02" r="0.024" fill="currentColor" stroke="none" opacity="0.9"/>`;
+    case "drop": // Ārdrā: Rudra's sacred teardrop gem (Maṇi) with radiant halo & inner crescent
+      return `<path d="M0 -0.42 C0.08 -0.22 0.28 -0.04 0.26 0.16 C0.24 0.34 0.12 0.42 0 0.42 C-0.12 0.42 -0.24 0.34 -0.26 0.16 C-0.28 -0.04 -0.08 -0.22 0 -0.42 Z" ${st}/>
+        <path d="M0 -0.24 C0.06 -0.10 0.15 0.02 0.14 0.14 C0.13 0.26 0.06 0.32 0 0.32 C-0.06 0.32 -0.13 0.26 -0.14 0.14" ${fine}/>
+        <circle cx="0" cy="0.16" r="0.055" ${fine}/>
+        <path d="M-0.34 -0.10 Q-0.32 -0.32 -0.16 -0.38 M0.34 -0.10 Q0.32 -0.32 0.16 -0.38" ${fine}/>
+        <circle cx="0" cy="-0.48" r="0.026" fill="currentColor" stroke="none"/>`;
+    case "bow": // Punarvasu: recurved temple Kodanda bow with fletched sacred arrow
+      return `<path d="M-0.22 -0.40 C-0.06 -0.28 -0.20 -0.10 -0.06 0.00 C-0.20 0.10 -0.06 0.28 -0.22 0.40" ${st}/>
+        <line x1="-0.22" y1="-0.40" x2="-0.22" y2="0.40" ${fine}/>
+        <line x1="-0.32" y1="0" x2="0.34" y2="0" ${st}/>
+        <path d="M0.38 0 L0.22 -0.09 L0.26 0 L0.22 0.09 Z" fill="currentColor" stroke="none"/>
+        <path d="M-0.24 0 L-0.36 -0.08 M-0.24 0 L-0.36 0.08 M-0.18 0 L-0.28 -0.07 M-0.18 0 L-0.28 0.07" ${fine}/>
+        <path d="M-0.06 -0.08 L0.02 0 L-0.06 0.08" ${fine}/>`;
+    case "lotus": // Puṣya: double-layered 12-petal sacred Padma with seed-pod bindu
       return Array.from({ length: 8 }, (_, i) => {
-        const a = (i * 45) * Math.PI / 180;
-        return `<ellipse cx="${(Math.cos(a) * 0.22).toFixed(3)}" cy="${(Math.sin(a) * 0.22 - 0.06).toFixed(3)}" rx="0.10" ry="0.22" transform="rotate(${i * 45} ${(Math.cos(a) * 0.22).toFixed(3)} ${(Math.sin(a) * 0.22 - 0.06).toFixed(3)})" ${st}/>`;
-      }).join("") + `<circle cx="0" cy="-0.06" r="0.06" fill="currentColor" stroke="none"/>`;
-    case "serpent":
-      return `<path d="M-0.34 0.36 Q-0.34 0.06 0 0.06 Q0.34 0.06 0.34 -0.16 Q0.34 -0.36 0.02 -0.36 Q-0.22 -0.36 -0.22 -0.20" ${st}/>
-        <circle cx="-0.22" cy="-0.20" r="0.045" fill="currentColor" stroke="none"/>`;
-    case "throne":
-      return `<path d="M-0.30 0.44 L-0.30 -0.20 Q0 -0.46 0.30 -0.20 L0.30 0.44" ${st}/>
-        <path d="M-0.36 0.44 L0.36 0.44 M-0.18 -0.16 L-0.18 0.30 M0.18 -0.16 L0.18 0.30" ${st}/>`;
-    case "cot":
-      return `<path d="M-0.38 -0.10 L0.38 -0.10 M-0.38 0.28 L0.38 0.28" ${st}/>
-        <path d="M-0.30 0.28 L-0.34 0.48 M0.30 0.28 L0.34 0.48" ${st}/>
-        <path d="M-0.38 -0.10 L-0.38 0.28 M0.38 -0.10 L0.38 0.28" ${st}/>`;
-    case "hand":
-      return `<path d="M-0.26 0.46 L-0.26 -0.04 Q-0.26 -0.20 -0.08 -0.20 L0.20 -0.20 Q0.30 -0.20 0.30 -0.06 L0.30 0.46" ${st}/>
-        <path d="M-0.08 -0.20 L-0.08 -0.42 M0.06 -0.20 L0.06 -0.46 M0.20 -0.20 L0.20 -0.40" ${st}/>`;
-    case "jewel":
-      return `<path d="M0 -0.44 L0.32 -0.14 L0 0.46 L-0.32 -0.14 Z" ${st}/>
-        <path d="M-0.32 -0.14 L0.32 -0.14 M0 -0.44 L-0.16 -0.14 L0 0.46 M0 -0.44 L0.16 -0.14 L0 0.46" ${st}/>`;
-    case "sprout":
-      return `<path d="M0 0.46 L0 -0.10" ${st}/>
-        <path d="M0 0.06 Q-0.34 -0.02 -0.36 -0.34 Q-0.04 -0.30 0 0.06 Z" ${st}/>
-        <path d="M0 -0.04 Q0.32 -0.14 0.30 -0.44 Q0.02 -0.36 0 -0.04 Z" ${st}/>`;
-    case "arch":
-      return `<path d="M-0.34 0.46 L-0.34 -0.06 Q0 -0.50 0.34 -0.06 L0.34 0.46" ${st}/>
-        <path d="M-0.34 0.46 L0.34 0.46 M-0.16 0.46 L-0.16 -0.02 Q0 -0.28 0.16 -0.02 L0.16 0.46" ${st}/>`;
-    case "ear": // Śravaṇa's symbol: three footprints
-      return [0, 1, 2].map((i) => {
-        const y = -0.30 + i * 0.30;
-        return `<ellipse cx="${i % 2 === 0 ? -0.10 : 0.10}" cy="${y}" rx="0.10" ry="0.15" ${st}/>
-          <circle cx="${i % 2 === 0 ? -0.10 : 0.10}" cy="${y - 0.20}" r="0.045" fill="currentColor" stroke="none"/>`;
+        const a = i * 45;
+        return `<path d="M0 -0.44 C0.12 -0.28 0.12 -0.10 0 -0.04 C-0.12 -0.10 -0.12 -0.28 0 -0.44 Z" transform="rotate(${a})" ${st}/>`;
+      }).join("") +
+        Array.from({ length: 8 }, (_, i) => {
+          const a = i * 45 + 22.5;
+          return `<path d="M0 -0.32 C0.08 -0.20 0.08 -0.08 0 -0.04 C-0.08 -0.08 -0.08 -0.20 0 -0.32 Z" transform="rotate(${a})" ${fine}/>`;
+        }).join("") +
+        `<circle cx="0" cy="0" r="0.095" ${st}/>
+        <circle cx="0" cy="0" r="0.038" fill="currentColor" stroke="none"/>`;
+    case "serpent": // Āśleṣā: royal hooded Nāga (Kuṇḍalinī) with crest jewel & coiled base
+      return `<path d="M0 -0.40 C0.22 -0.38 0.30 -0.18 0.18 -0.02 C0.10 0.06 0.02 0.08 0.02 0.16 C0.02 0.24 0.22 0.22 0.22 0.32 C0.22 0.42 -0.22 0.44 -0.22 0.32 C-0.22 0.22 -0.04 0.24 -0.04 0.16 C-0.04 0.08 -0.10 0.06 -0.18 -0.02 C-0.30 -0.18 -0.22 -0.38 0 -0.40 Z" ${st}/>
+        <path d="M-0.12 -0.22 Q-0.06 -0.28 0 -0.20 Q0.06 -0.28 0.12 -0.22" ${fine}/>
+        <path d="M-0.28 0.38 C-0.36 0.42 -0.32 0.48 -0.16 0.48 L0.18 0.48 C0.32 0.48 0.36 0.42 0.28 0.38" ${fine}/>
+        <circle cx="-0.08" cy="-0.16" r="0.022" fill="currentColor" stroke="none"/>
+        <circle cx="0.08" cy="-0.16" r="0.022" fill="currentColor" stroke="none"/>
+        <circle cx="0" cy="-0.32" r="0.036" fill="currentColor" stroke="none"/>`;
+    case "throne": // Maghā: carved royal Siṃhāsana sanctum arch (Toraṇa) with kalasha spire
+      return `<path d="M-0.38 0.44 L0.38 0.44 M-0.32 0.36 L0.32 0.36" ${st}/>
+        <path d="M-0.28 0.36 L-0.28 -0.02 C-0.28 -0.16 -0.16 -0.24 -0.08 -0.28 C-0.04 -0.32 -0.02 -0.38 0 -0.44 C0.02 -0.38 0.04 -0.32 0.08 -0.28 C0.16 -0.24 0.28 -0.16 0.28 -0.02 L0.28 0.36" ${st}/>
+        <path d="M-0.18 0.36 L-0.18 0.02 C-0.18 -0.10 -0.08 -0.18 0 -0.22 C0.08 -0.18 0.18 -0.10 0.18 0.02 L0.18 0.36" ${fine}/>
+        <path d="M-0.36 -0.02 L-0.22 -0.02 M0.22 -0.02 L0.36 -0.02" ${fine}/>
+        <circle cx="0" cy="-0.46" r="0.03" fill="currentColor" stroke="none"/>
+        <circle cx="0" cy="0.08" r="0.045" ${fine}/>`;
+    case "cot": // Phalgunī: royal ornate ceremonial Mañca dais with draped garland & bolsters
+      return `<path d="M-0.38 -0.02 Q0 0.10 0.38 -0.02 L0.36 0.14 Q0 0.22 -0.36 0.14 Z" ${st}/>
+        <path d="M-0.30 -0.02 Q-0.15 -0.16 0 -0.02 Q0.15 -0.16 0.30 -0.02" ${fine}/>
+        <path d="M-0.34 0.14 C-0.38 0.24 -0.28 0.32 -0.36 0.44 M0.34 0.14 C0.38 0.24 0.28 0.32 0.36 0.44" ${st}/>
+        <circle cx="-0.32" cy="-0.06" r="0.042" ${fine}/>
+        <circle cx="0.32" cy="-0.06" r="0.042" ${fine}/>
+        <path d="M-0.22 -0.24 Q0 -0.36 0.22 -0.24" ${fine}/>
+        <circle cx="0" cy="-0.34" r="0.028" fill="currentColor" stroke="none"/>`;
+    case "hand": // Hasta: serene Abhaya Mudrā palm with solar chakra in center & lotus bangle
+      return `<path d="M-0.18 0.36 L-0.20 0.04 L-0.28 -0.04 C-0.32 -0.10 -0.26 -0.16 -0.20 -0.10 L-0.15 -0.02 L-0.16 -0.28 C-0.16 -0.34 -0.08 -0.34 -0.08 -0.28 L-0.07 -0.12 L-0.05 -0.38 C-0.05 -0.44 0.03 -0.44 0.03 -0.38 L0.03 -0.12 L0.06 -0.36 C0.06 -0.42 0.14 -0.42 0.14 -0.35 L0.13 -0.10 L0.17 -0.26 C0.18 -0.32 0.25 -0.30 0.24 -0.22 L0.18 0.06 C0.18 0.20 0.14 0.30 0.12 0.36" ${st}/>
+        <path d="M-0.22 0.38 Q0 0.44 0.16 0.38 M-0.20 0.46 Q0 0.50 0.14 0.46" ${st}/>
+        <circle cx="-0.01" cy="0.12" r="0.08" ${fine}/>
+        <circle cx="-0.01" cy="0.12" r="0.026" fill="currentColor" stroke="none"/>`;
+    case "jewel": // Citrā: octagonal celestial Kaustubha gem with star-flare & bezel
+      return `<path d="M0 -0.42 L0.22 -0.26 L0.32 0 L0.22 0.26 L0 0.42 L-0.22 0.26 L-0.32 0 L-0.22 -0.26 Z" ${st}/>
+        <path d="M0 -0.26 L0.14 -0.14 L0.19 0 L0.14 0.14 L0 0.26 L-0.14 0.14 L-0.19 0 L-0.14 -0.14 Z" ${fine}/>
+        <path d="M0 -0.42 L0 -0.26 M0 0.26 L0 0.42 M-0.32 0 L-0.19 0 M0.19 0 L0.32 0" ${fine}/>
+        <path d="M0 -0.12 L0.03 -0.03 L0.12 0 L0.03 0.03 L0 0.12 L-0.03 0.03 L-0.12 0 L-0.03 -0.03 Z" fill="currentColor" stroke="none"/>
+        <circle cx="0" cy="-0.48" r="0.022" fill="currentColor" stroke="none"/>`;
+    case "sprout": // Svātī: Vāyu's swaying coral shoot with veined leaves & wind spiral
+      return `<path d="M-0.02 0.46 C-0.08 0.20 0.08 0.02 0.00 -0.22 C-0.02 -0.30 -0.06 -0.36 -0.08 -0.42" ${st}/>
+        <path d="M0.02 0.14 C-0.26 0.12 -0.38 -0.06 -0.34 -0.22 C-0.16 -0.22 -0.02 -0.08 0.02 0.14 Z" ${st}/>
+        <path d="M-0.01 -0.02 C0.28 -0.04 0.38 -0.24 0.32 -0.40 C0.14 -0.38 0.02 -0.22 -0.01 -0.02 Z" ${st}/>
+        <path d="M-0.04 0.06 L-0.24 -0.12 M0.02 -0.12 L0.22 -0.28" ${fine}/>
+        <path d="M-0.28 0.36 C-0.12 0.32 0.16 0.34 0.30 0.24 C0.38 0.18 0.36 0.08 0.28 0.08" ${fine}/>
+        <circle cx="-0.08" cy="-0.44" r="0.028" fill="currentColor" stroke="none"/>`;
+    case "arch": // Viśākhā: grand carved Vedic Toraṇa gateway with hanging temple bell
+      return `<path d="M-0.42 0.46 L0.42 0.46 M-0.34 0.46 L-0.34 -0.06 M0.34 0.46 L0.34 -0.06 M-0.24 0.46 L-0.24 0.00 M0.24 0.46 L0.24 0.00" ${st}/>
+        <path d="M-0.40 -0.06 C-0.34 -0.22 -0.18 -0.26 -0.10 -0.32 C-0.04 -0.36 -0.02 -0.42 0 -0.46 C0.02 -0.42 0.04 -0.36 0.10 -0.32 C0.18 -0.26 0.34 -0.22 0.40 -0.06 Z" ${st}/>
+        <path d="M-0.24 0.00 C-0.18 -0.14 -0.08 -0.18 0 -0.22 C0.08 -0.18 0.18 -0.14 0.24 0.00" ${fine}/>
+        <line x1="0" y1="-0.22" x2="0" y2="0.02" ${fine}/>
+        <path d="M-0.07 0.16 C-0.06 0.04 0.06 0.04 0.07 0.16 Z" ${st}/>
+        <circle cx="0" cy="0.19" r="0.022" fill="currentColor" stroke="none"/>`;
+    case "ear": // Śravaṇa: three ascending sacred Viṣṇu-Pādukā footprints
+      return [[-0.22, 0.26], [0.02, -0.02], [0.22, -0.28]].map(([ox, oy]) => {
+        return `<g transform="translate(${ox.toFixed(2)} ${oy.toFixed(2)}) rotate(-12)">
+          <ellipse cx="0" cy="0.02" rx="0.075" ry="0.12" ${st}/>
+          <ellipse cx="0" cy="-0.02" rx="0.032" ry="0.045" ${fine}/>
+          <circle cx="-0.055" cy="-0.145" r="0.017" fill="currentColor" stroke="none"/>
+          <circle cx="-0.02" cy="-0.165" r="0.019" fill="currentColor" stroke="none"/>
+          <circle cx="0.02" cy="-0.16" r="0.017" fill="currentColor" stroke="none"/>
+          <circle cx="0.055" cy="-0.14" r="0.014" fill="currentColor" stroke="none"/>
+        </g>`;
       }).join("");
-    case "roots":
-      return `<path d="M0 0.30 Q0.22 0.34 0.24 0.46 Q-0.22 0.46 -0.24 0.34 Q-0.20 0.30 0 0.30 Z" ${st}/>
-        <path d="M0 0.30 Q-0.08 0.02 -0.30 -0.06 M0 0.30 Q0.02 -0.06 -0.06 -0.34 M0 0.30 Q0.14 0.00 0.32 -0.02 M0 0.30 Q0.06 -0.10 0.22 -0.36" ${st}/>`;
-    case "fan":
-      return `<path d="M-0.34 0.30 A0.34 0.34 0 0 1 0.34 0.30 Z" ${st}/>
-        <path d="M0 0.30 L0 -0.04 M0 0.30 L-0.24 0.06 M0 0.30 L0.24 0.06 M0 0.30 L-0.12 -0.02 M0 0.30 L0.12 -0.02" ${st}/>
-        <path d="M-0.06 0.30 L-0.06 0.48 L0.06 0.48 L0.06 0.30" ${st}/>`;
-    case "tusk":
-      return `<path d="M0.26 -0.44 Q-0.34 -0.24 -0.30 0.42 Q-0.10 0.26 0.06 0.06 Q0.24 -0.14 0.26 -0.44 Z" ${st}/>`;
-    case "drum":
-      return `<path d="M-0.30 -0.40 L0.30 -0.40 L-0.30 0.40 L0.30 0.40 Z" ${st}/>
-        <path d="M-0.30 -0.40 L0.30 -0.40" ${st}/>
-        <path d="M-0.36 -0.48 L0.36 -0.48 M-0.30 -0.40 L-0.36 -0.48 M0.30 -0.40 L0.36 -0.48" ${st}/>`;
-    case "circle":
-      return `<circle cx="0" cy="0" r="0.34" ${st}/>
-        <circle cx="0" cy="0" r="0.06" fill="currentColor" stroke="none"/>`;
-    case "sword":
-      return `<path d="M0 -0.48 L0 0.20" ${st}/>
-        <path d="M-0.24 0.20 L0.24 0.20 M0 0.20 L0 0.46 M-0.10 0.46 L0.10 0.46" ${st}/>`;
-    case "twins":
-      return `<path d="M-0.20 -0.14 A0.10 0.10 0 1 1 -0.20 -0.15 M0.20 -0.14 A0.10 0.10 0 1 1 0.20 -0.15" ${st}/>
-        <path d="M-0.30 0.44 L-0.20 0.02 L-0.08 0.44 M0.08 0.44 L0.20 0.02 L0.30 0.44" ${st}/>`;
-    case "fish":
-      return `<path d="M-0.10 -0.34 Q-0.36 -0.10 -0.10 0.34 Q0.16 -0.10 -0.10 -0.34 Z" ${st}/>
-        <path d="M0.14 -0.34 Q0.40 -0.10 0.14 0.34 Q-0.12 -0.10 0.14 -0.34 Z" ${st}/>
-        <circle cx="-0.18" cy="-0.14" r="0.035" fill="currentColor" stroke="none"/>
-        <circle cx="0.22" cy="-0.14" r="0.035" fill="currentColor" stroke="none"/>`;
+    case "roots": // Mūla: sacred bound Banyan/lotus roots with cosmic bindu knot
+      return `<ellipse cx="0" cy="-0.08" rx="0.16" ry="0.075" ${st}/>
+        <circle cx="0" cy="-0.08" r="0.032" fill="currentColor" stroke="none"/>
+        <path d="M0 -0.16 C-0.04 -0.30 -0.08 -0.38 -0.02 -0.46 M0 -0.16 C0.06 -0.28 0.16 -0.32 0.22 -0.42 M0 -0.16 C-0.14 -0.22 -0.24 -0.28 -0.26 -0.38" ${st}/>
+        <path d="M-0.12 -0.04 C-0.24 0.10 -0.32 0.26 -0.28 0.44 M-0.04 -0.01 C-0.10 0.16 -0.12 0.30 -0.08 0.46 M0.04 -0.01 C0.10 0.16 0.12 0.30 0.08 0.46 M0.12 -0.04 C0.24 0.10 0.32 0.26 0.28 0.44" ${st}/>
+        <path d="M-0.22 0.22 Q0 0.34 0.22 0.22" ${fine}/>`;
+    case "fan": // Pūrva Āṣāḍhā: scalloped royal Vedic palm-fan (Vījana) with lotus ribs
+      return `<path d="M-0.38 0.10 C-0.38 -0.24 -0.18 -0.38 0 -0.38 C0.18 -0.38 0.38 -0.24 0.38 0.10 C0.24 0.06 0.12 0.14 0 0.18 C-0.12 0.14 -0.24 0.06 -0.38 0.10 Z" ${st}/>` +
+        [-55, -35, -17, 0, 17, 35, 55].map((deg) => {
+          const r = ((deg - 90) * Math.PI) / 180;
+          return `<line x1="0" y1="0.16" x2="${(Math.cos(r) * 0.48).toFixed(3)}" y2="${(0.16 + Math.sin(r) * 0.48).toFixed(3)}" ${fine}/>`;
+        }).join("") +
+        `<path d="M-0.05 0.18 L-0.04 0.44 L0.04 0.44 L0.05 0.18" ${st}/>
+        <circle cx="0" cy="0.46" r="0.03" fill="currentColor" stroke="none"/>`;
+    case "tusk": // Uttara Āṣāḍhā: Airāvata's curved ivory tusk with golden temple bands
+      return `<path d="M0.30 -0.44 C-0.06 -0.32 -0.34 -0.02 -0.28 0.40 C-0.08 0.32 0.10 0.14 0.20 -0.06 C0.28 -0.22 0.32 -0.34 0.30 -0.44 Z" ${st}/>
+        <path d="M-0.27 0.24 Q-0.08 0.20 0.02 0.26 M-0.21 0.08 Q-0.02 0.05 0.10 0.12 M-0.10 -0.10 Q0.06 -0.12 0.18 -0.04" ${fine}/>
+        <circle cx="0.30" cy="-0.44" r="0.028" fill="currentColor" stroke="none"/>
+        <circle cx="-0.28" cy="0.40" r="0.032" ${fine}/>`;
+    case "drum": // Dhaniṣṭhā: sculpted Śiva Ḍamaru hourglass drum with lacing & bead-cords
+      return `<path d="M-0.28 -0.36 C-0.28 -0.14 -0.08 -0.06 0 0 C0.08 -0.06 0.28 -0.14 0.28 -0.36" ${st}/>
+        <path d="M-0.28 0.36 C-0.28 0.14 -0.08 0.06 0 0 C0.08 0.06 0.28 0.14 0.28 0.36" ${st}/>
+        <ellipse cx="0" cy="-0.36" rx="0.28" ry="0.065" ${st}/>
+        <ellipse cx="0" cy="0.36" rx="0.28" ry="0.065" ${st}/>
+        <path d="M-0.22 -0.30 L0.22 0.30 M0.22 -0.30 L-0.22 0.30 M-0.10 -0.30 L0.10 0.30 M0.10 -0.30 L-0.10 0.30" ${fine}/>
+        <path d="M-0.04 0 C-0.22 0.04 -0.34 -0.04 -0.38 -0.12 M0.04 0 C0.22 -0.04 0.34 0.04 0.38 0.12" ${fine}/>
+        <circle cx="-0.38" cy="-0.12" r="0.032" fill="currentColor" stroke="none"/>
+        <circle cx="0.38" cy="0.12" r="0.032" fill="currentColor" stroke="none"/>`;
+    case "circle": // Śatabhiṣā: healing circle of 100 stars (concentric sacred mandala)
+      return `<circle cx="0" cy="0" r="0.41" ${st}/>
+        <circle cx="0" cy="0" r="0.29" ${fine}/>
+        <circle cx="0" cy="0" r="0.12" ${st}/>
+        <circle cx="0" cy="0" r="0.038" fill="currentColor" stroke="none"/>` +
+        Array.from({ length: 12 }, (_, i) => {
+          const a = (i * 30 * Math.PI) / 180;
+          return `<circle cx="${(Math.cos(a) * 0.35).toFixed(3)}" cy="${(Math.sin(a) * 0.35).toFixed(3)}" r="0.022" fill="currentColor" stroke="none"/>`;
+        }).join("") +
+        `<path d="M0 -0.47 L0 -0.39 M0 0.39 L0 0.47 M-0.47 0 L-0.39 0 M0.39 0 L0.47 0" ${st}/>`;
+    case "sword": // Bhādrapadā: ceremonial Khaḍga ritual blade with lotus guard & pommel
+      return `<path d="M0 -0.48 L0.08 -0.24 L0.06 0.14 L0 0.18 L-0.06 0.14 L-0.08 -0.24 Z" ${st}/>
+        <line x1="0" y1="-0.38" x2="0" y2="0.14" ${fine}/>
+        <path d="M-0.24 0.16 C-0.16 0.10 -0.06 0.16 0 0.18 C0.06 0.16 0.16 0.10 0.24 0.16 C0.18 0.24 0.08 0.22 0 0.22 C-0.08 0.22 -0.18 0.24 -0.24 0.16 Z" ${st}/>
+        <path d="M-0.04 0.22 L-0.04 0.38 L0.04 0.38 L0.04 0.22 M-0.04 0.28 L0.04 0.28 M-0.04 0.33 L0.04 0.33" ${fine}/>
+        <circle cx="0" cy="0.44" r="0.045" ${st}/>`;
+    case "twins": // Twin sacred Aśvin lotus-flames linked by a cosmic crescent arc
+      return `<path d="M-0.34 0.32 Q0 0.50 0.34 0.32" ${st}/>
+        <circle cx="0" cy="0.41" r="0.028" fill="currentColor" stroke="none"/>
+        <path d="M-0.20 0.28 C-0.34 0.16 -0.34 -0.08 -0.20 -0.32 C-0.06 -0.08 -0.06 0.16 -0.20 0.28 Z" ${st}/>
+        <path d="M0.20 0.28 C0.06 0.16 0.06 -0.08 0.20 -0.32 C0.34 -0.08 0.34 0.16 0.20 0.28 Z" ${st}/>
+        <circle cx="-0.20" cy="-0.02" r="0.032" fill="currentColor" stroke="none"/>
+        <circle cx="0.20" cy="-0.02" r="0.032" fill="currentColor" stroke="none"/>
+        <path d="M-0.20 -0.42 L-0.16 -0.36 M0.20 -0.42 L0.16 -0.36 M0 -0.44 L0 -0.30" ${fine}/>`;
+    case "fish": // Revatī: Aṣṭamaṅgala Matsyayugma (paired sacred curving Vedic fish)
+      return `<path d="M-0.04 -0.38 C-0.34 -0.28 -0.42 0.08 -0.22 0.34 C-0.16 0.24 -0.10 0.18 -0.08 0.10 C-0.20 -0.02 -0.18 -0.22 -0.04 -0.38 Z" ${st}/>
+        <path d="M0.04 0.38 C0.34 0.28 0.42 -0.08 0.22 -0.34 C0.16 -0.24 0.10 -0.18 0.08 -0.10 C0.20 0.02 0.18 0.22 0.04 0.38 Z" ${st}/>
+        <path d="M-0.28 -0.06 Q-0.36 0.02 -0.30 0.10 M0.28 0.06 Q0.36 -0.02 0.30 -0.10" ${fine}/>
+        <circle cx="-0.15" cy="-0.22" r="0.024" fill="currentColor" stroke="none"/>
+        <circle cx="0.15" cy="0.22" r="0.024" fill="currentColor" stroke="none"/>
+        <circle cx="0" cy="0" r="0.048" ${fine}/>
+        <circle cx="0" cy="0" r="0.020" fill="currentColor" stroke="none"/>`;
   }
 }
 
 /* ------------------------------------------------------------- life areas */
 
 /**
- * The emblem of a life area, drawn in the same unit box as `motifShape`
- * (x,y in [-0.5, 0.5]). These are NOT nakshatra motifs: the nakshatra motif
- * belongs to the chart, the emblem belongs to the question the querent asked.
+ * Sacred Vedic Aṣṭamaṅgala-inspired focus-area emblems in a unit box [-0.5, 0.5].
  */
 function emblemShape(e: EmblemKey, sw: number): string {
   const st = `fill="none" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"`;
+  const fine = `fill="none" stroke-width="${(sw * 0.65).toFixed(4)}" stroke-linecap="round" stroke-linejoin="round" opacity="0.82"`;
   switch (e) {
-    case "coin":
-      return `<circle cx="0" cy="0" r="0.36" ${st}/>
-        <circle cx="0" cy="0" r="0.17" ${st}/>
-        <path d="M-0.12 0 L0.12 0" ${st}/>`;
-    case "rings":
-      return `<circle cx="-0.15" cy="0" r="0.27" ${st}/>
-        <circle cx="0.15" cy="0" r="0.27" ${st}/>`;
-    case "ladder":
-      return `<path d="M-0.26 -0.34 L-0.26 0.34 M0.26 -0.34 L0.26 0.34" ${st}/>
-        <path d="M-0.26 -0.20 L0.26 -0.20 M-0.26 0 L0.26 0 M-0.26 0.20 L0.26 0.20" ${st}/>`;
-    case "shield":
-      return `<path d="M0 -0.38 L0.32 -0.24 L0.32 0.04 Q0.32 0.28 0 0.42 Q-0.32 0.28 -0.32 0.04 L-0.32 -0.24 Z" ${st}/>`;
-    case "lamp":
-      return `<path d="M0 -0.40 Q0.17 -0.14 0.10 0.06 Q0 0.20 -0.10 0.06 Q-0.17 -0.14 0 -0.40 Z" ${st}/>
-        <path d="M-0.30 0.30 L0.30 0.30" ${st}/>`;
-    case "lotus-heart":
-      return `<path d="M0 0.10 Q-0.32 -0.08 -0.20 -0.30 Q-0.08 -0.44 0 -0.26 Q0.08 -0.44 0.20 -0.30 Q0.32 -0.08 0 0.10 Z" ${st}/>
-        <path d="M0 0.10 L0 0.32 M-0.20 0.36 L0.20 0.36" ${st}/>`;
-    case "hearth":
-      return `<path d="M-0.34 -0.02 L0 -0.34 L0.34 -0.02 L0.34 0.34 L-0.34 0.34 Z" ${st}/>
-        <path d="M-0.10 0.34 L-0.10 0.10 L0.10 0.10 L0.10 0.34" ${st}/>`;
-    case "ascending-path":
-      return `<path d="M-0.36 0.34 L-0.36 0.10 L-0.12 0.10 L-0.12 -0.12 L0.12 -0.12 L0.12 -0.34 L0.36 -0.34" ${st}/>
-        <circle cx="0.30" cy="-0.30" r="0.06" fill="currentColor" stroke="none"/>`;
+    case "coin": // Wealth: Śrī-Lakṣmī Padma Mudrā coin
+      return `<circle cx="0" cy="0" r="0.40" ${st}/>
+        <circle cx="0" cy="0" r="0.28" ${fine}/>
+        <path d="M0 -0.18 L0.18 0 L0 0.18 L-0.18 0 Z" ${st}/>
+        <circle cx="0" cy="0" r="0.045" fill="currentColor" stroke="none"/>`;
+    case "rings": // Relationships: interlocked sacred rings crowned with a lotus spark
+      return `<circle cx="-0.14" cy="0.04" r="0.24" ${st}/>
+        <circle cx="0.14" cy="0.04" r="0.24" ${st}/>
+        <path d="M0 -0.36 L0.05 -0.26 L0 -0.18 L-0.05 -0.26 Z" fill="currentColor" stroke="none"/>`;
+    case "ladder": // Career: ascending temple Śikhara spire with kalasha crown
+      return `<path d="M-0.36 0.36 L0.36 0.36 M-0.28 0.36 L-0.28 0.18 L-0.18 0.18 L-0.18 0.00 L-0.08 0.00 L-0.08 -0.20 L0 -0.36 L0.08 -0.20 L0.08 0.00 L0.18 0.00 L0.18 0.18 L0.28 0.18 L0.28 0.36" ${st}/>
+        <circle cx="0" cy="-0.42" r="0.032" fill="currentColor" stroke="none"/>
+        <path d="M-0.08 0.36 L-0.08 0.18 Q0 0.10 0.08 0.18 L0.08 0.36" ${fine}/>`;
+    case "shield": // Protection: temple Kavacha shield with sacred inner diamond
+      return `<path d="M0 -0.42 L0.34 -0.26 L0.30 0.08 Q0.24 0.30 0 0.44 Q-0.24 0.30 -0.30 0.08 L-0.34 -0.26 Z" ${st}/>
+        <path d="M0 -0.22 L0.16 0.00 L0 0.22 L-0.16 0.00 Z" ${fine}/>
+        <circle cx="0" cy="0" r="0.035" fill="currentColor" stroke="none"/>`;
+    case "lamp": // Spiritual: sacred Dīpa oil lamp with double-tongue flame
+      return `<path d="M0 -0.42 C0.12 -0.24 0.12 -0.06 0 0.06 C-0.12 -0.06 -0.12 -0.24 0 -0.42 Z" ${st}/>
+        <path d="M-0.32 0.14 Q0 0.34 0.32 0.14 L0.20 0.34 L-0.20 0.34 Z" ${st}/>
+        <line x1="-0.28" y1="0.42" x2="0.28" y2="0.42" ${fine}/>
+        <circle cx="0" cy="-0.14" r="0.032" fill="currentColor" stroke="none"/>`;
+    case "lotus-heart": // Health: blooming Āyurvedic lotus chalice
+      return `<path d="M0 0.24 C-0.16 0.12 -0.18 -0.18 0 -0.34 C0.18 -0.18 0.16 0.12 0 0.24 Z" ${st}/>
+        <path d="M-0.06 0.24 C-0.34 0.20 -0.40 -0.02 -0.26 -0.16 C-0.18 -0.04 -0.12 0.12 -0.06 0.24 Z" ${fine}/>
+        <path d="M0.06 0.24 C0.34 0.20 0.40 -0.02 0.26 -0.16 C0.18 -0.04 0.12 0.12 0.06 0.24 Z" ${fine}/>
+        <path d="M-0.24 0.36 Q0 0.42 0.24 0.36" ${st}/>`;
+    case "hearth": // Family: sacred Pūrṇa-Kalaśa (urn with mango leaves & coconut crest)
+      return `<path d="M-0.16 -0.06 C-0.32 0.06 -0.30 0.36 0 0.42 C0.30 0.36 0.32 0.06 0.16 -0.06 Z" ${st}/>
+        <path d="M-0.18 -0.06 L0.18 -0.06 M-0.16 -0.16 L0.16 -0.16" ${st}/>
+        <circle cx="0" cy="-0.28" r="0.11" ${st}/>
+        <path d="M-0.12 -0.16 C-0.28 -0.22 -0.34 -0.12 -0.36 -0.04 M0.12 -0.16 C0.28 -0.22 0.34 -0.12 0.36 -0.04" ${fine}/>`;
+    case "ascending-path": // Education: sacred open palm-leaf Pustaka with rising spark
+      return `<path d="M0 -0.06 C-0.14 -0.14 -0.28 -0.14 -0.38 -0.06 L-0.38 0.30 C-0.26 0.22 -0.12 0.22 0 0.30 C0.12 0.22 0.26 0.22 0.38 0.30 L0.38 -0.06 C0.28 -0.14 0.14 -0.14 0 -0.06 Z" ${st}/>
+        <line x1="0" y1="-0.06" x2="0" y2="0.30" ${fine}/>
+        <path d="M0 -0.44 L0.05 -0.30 L0 -0.20 L-0.05 -0.30 Z" fill="currentColor" stroke="none"/>`;
   }
 }
 
@@ -579,14 +694,22 @@ export function buildWallpaperSvg(o: WallpaperOptions): string {
   /* the nakshatra motif is placed AFTER the name has been measured - see the
      motif box below, which is derived from the real text geometry. */
 
-  /* ---- star field */
+  /* ---- refined star field with twinkling 4-point nakṣatra stars */
   let stars = "";
   if (preset.starField > 0) {
     let seed = 20260814;
     const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
     for (let i = 0; i < preset.starField; i++) {
       const x = rnd() * w, y = rnd() * h, r = rnd() * sw * 1.4 + sw * 0.3;
-      stars += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(2)}" fill="${preset.dark ? "#ffffff" : c.deep}" opacity="${(0.10 + rnd() * 0.30).toFixed(2)}"/>`;
+      const roll = rnd();
+      const fillCol = roll > 0.72 && preset.dark ? c.glow : preset.dark ? "#fffaf0" : c.deep;
+      const op = (0.14 + rnd() * 0.36).toFixed(2);
+      if (i % 9 === 0) {
+        const sr = r * 3.1;
+        stars += `<path d="M${x.toFixed(0)} ${(y - sr).toFixed(1)} L${(x + sr * 0.24).toFixed(1)} ${(y - sr * 0.24).toFixed(1)} L${(x + sr).toFixed(1)} ${y.toFixed(0)} L${(x + sr * 0.24).toFixed(1)} ${(y + sr * 0.24).toFixed(1)} L${x.toFixed(0)} ${(y + sr).toFixed(1)} L${(x - sr * 0.24).toFixed(1)} ${(y + sr * 0.24).toFixed(1)} L${(x - sr).toFixed(1)} ${y.toFixed(0)} L${(x - sr * 0.24).toFixed(1)} ${(y - sr * 0.24).toFixed(1)} Z" fill="${fillCol}" opacity="${op}"/>`;
+      } else {
+        stars += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(2)}" fill="${fillCol}" opacity="${op}"/>`;
+      }
     }
   }
 
@@ -909,7 +1032,7 @@ const cornerMotifs = preset.cornerMotifs
     return `${n((w - vw) / 2)} ${n((h - vh) / 2)} ${n(vw)} ${n(vh)}`;
   })() : `0 0 ${w} ${h}`;
   const xlinkNs = hasArt ? ` xmlns:xlink="http://www.w3.org/1999/xlink"` : "";
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg"${xlinkNs} width="${outW}" height="${outH}" viewBox="${viewBox}" class="${o.className ?? ""}">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg"${xlinkNs} width="${outW}" height="${outH}" viewBox="${viewBox}" shape-rendering="geometricPrecision" text-rendering="geometricPrecision" class="${o.className ?? ""}">
   <defs>
     <style>${o.fontFaceCss ?? ""}${motionCss}</style>
     <linearGradient id="bg" gradientTransform="rotate(${preset.bg.angle - 90} 0.5 0.5)">
@@ -918,30 +1041,34 @@ const cornerMotifs = preset.cornerMotifs
       <stop offset="100%" stop-color="${preset.bg.to}"/>
     </linearGradient>
     <radialGradient id="aurora" cx="28%" cy="16%" r="86%">
-      <stop offset="0%" stop-color="${c.accent}" stop-opacity="${preset.dark ? 0.26 : 0.14}"/>
-      <stop offset="46%" stop-color="${c.accent}" stop-opacity="${preset.dark ? 0.08 : 0.05}"/>
+      <stop offset="0%" stop-color="${c.accent}" stop-opacity="${preset.dark ? 0.28 : 0.14}"/>
+      <stop offset="46%" stop-color="${c.accent}" stop-opacity="${preset.dark ? 0.09 : 0.05}"/>
       <stop offset="100%" stop-color="${c.accent}" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="glow" cx="50%" cy="35%" r="70%">
-      <stop offset="0%" stop-color="${c.accent}" stop-opacity="${preset.dark ? 0.30 : 0.20}"/>
+      <stop offset="0%" stop-color="${c.accent}" stop-opacity="${preset.dark ? 0.32 : 0.20}"/>
       <stop offset="60%" stop-color="${c.accent}" stop-opacity="${preset.dark ? 0.10 : 0.06}"/>
       <stop offset="100%" stop-color="${c.accent}" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="halo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="${c.glow}" stop-opacity="${preset.dark ? 0.50 : 0.34}"/>
+      <stop offset="0%" stop-color="${c.glow}" stop-opacity="${preset.dark ? 0.54 : 0.34}"/>
       <stop offset="45%" stop-color="${c.glow}" stop-opacity="${preset.dark ? 0.20 : 0.12}"/>
       <stop offset="100%" stop-color="${c.glow}" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="foil" gradientTransform="rotate(38 0.5 0.5)">
-      <stop offset="0%" stop-color="${rule}" stop-opacity="0.85"/>
-      <stop offset="30%" stop-color="${c.glow}" stop-opacity="1"/>
-      <stop offset="55%" stop-color="${rule}" stop-opacity="0.7"/>
-      <stop offset="80%" stop-color="${c.glow}" stop-opacity="0.95"/>
-      <stop offset="100%" stop-color="${rule}" stop-opacity="0.8"/>
+      <stop offset="0%" stop-color="${rule}" stop-opacity="0.88"/>
+      <stop offset="22%" stop-color="${c.glow}" stop-opacity="1"/>
+      <stop offset="48%" stop-color="#fff4d6" stop-opacity="0.96"/>
+      <stop offset="72%" stop-color="${rule}" stop-opacity="0.78"/>
+      <stop offset="100%" stop-color="${c.glow}" stop-opacity="0.94"/>
     </linearGradient>
+    <filter id="softGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="${(sw * 1.6).toFixed(2)}" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
     <radialGradient id="vig" cx="50%" cy="45%" r="78%">
-      <stop offset="58%" stop-color="${preset.bg.vignette}" stop-opacity="0"/>
-      <stop offset="100%" stop-color="${preset.bg.vignette}" stop-opacity="${preset.dark ? 0.6 : 0.2}"/>
+      <stop offset="56%" stop-color="${preset.bg.vignette}" stop-opacity="0"/>
+      <stop offset="100%" stop-color="${preset.bg.vignette}" stop-opacity="${preset.dark ? 0.64 : 0.2}"/>
     </radialGradient>
     <radialGradient id="artScrimCol" cx="${portrait ? "50%" : "80%"}" cy="${portrait ? "68%" : "58%"}" r="${portrait ? "62%" : "46%"}">
       <stop offset="0%" stop-color="${scrimColour}" stop-opacity="${preset.artScrim}"/>
@@ -958,6 +1085,7 @@ const cornerMotifs = preset.cornerMotifs
   <rect width="${w}" height="${h}" fill="url(#glow)"${o.motion ? ` class="nc-motion-pulse"` : ""}/>
   ${o.motion ? `<g class="nc-motion-drift">${stars}</g>` : stars}
   ${texture}
+  ${preset.dark && preset.texture !== "grain" ? `<rect width="${w}" height="${h}" filter="url(#grain)" opacity="0.065"/>` : ""}
   ${card}
   ${frame}
   ${filig}
@@ -972,7 +1100,7 @@ const cornerMotifs = preset.cornerMotifs
   ${nameHalo}
   ${motif}
   <text x="${nameText.x}" y="${nameText.y}" fill="${ink}" font-size="${nameText.size}" text-anchor="${nameText.anchor}"
-    font-family="${display}" style="font-optical-sizing: auto" letter-spacing="${ls}" font-weight="600">${name}</text>
+    font-family="${display}" style="font-optical-sizing: auto" letter-spacing="${ls}" font-weight="600" filter="url(#softGlow)">${name}</text>
   ${body}
   <rect width="${w}" height="${h}" fill="url(#vig)"/>
 </svg>`;

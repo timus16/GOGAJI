@@ -88,10 +88,10 @@
   --color-warning-foreground: var(--color-void);
 
   /* === Typography === */
-  --font-display: "Cinzel", "Times New Roman", serif;
-  --font-body: "Space Grotesk", system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", "Cinzel", Georgia, serif;
+  --font-body: "Plus Jakarta Sans", "Geist Variable", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
-  --font-sans: "Geist Variable", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Geist Variable", system-ui, sans-serif;
   --font-heading: var(--font-display);
   --font-devanagari: "Noto Sans Devanagari", sans-serif;
 
@@ -150,6 +150,84 @@
 
 html {
   scroll-behavior: smooth;
+}
+
+/* ---------- Calm Authentic Sacred Studio Palettes ---------- */
+:root,
+html[data-studio-theme="sandalwood"] {
+  --color-void: #0b0907;
+  --color-abyss: #120e0a;
+  --color-ink: #17120d;
+  --color-slate2: #241c15;
+  --color-bone: #f2ece1;
+  --color-mute: #a89c8a;
+  --color-gold: #dfbe80;
+  --color-gold-deep: #be944d;
+  --color-saffron: #dfbe80;
+  --color-saffron-light: #ecd19d;
+  --color-saffron-dim: #b48a45;
+  --color-void-elevated: #14100c;
+  --color-void-card: #18130e;
+  --color-void-border: #2c231a;
+  --studio-aura-1: rgba(223, 190, 128, 0.12);
+  --studio-aura-2: rgba(180, 114, 72, 0.08);
+}
+
+html[data-studio-theme="indigo"] {
+  --color-void: #060913;
+  --color-abyss: #0a1020;
+  --color-ink: #0f162b;
+  --color-slate2: #1c2642;
+  --color-bone: #edf0f7;
+  --color-mute: #94a1bd;
+  --color-gold: #d6bc8a;
+  --color-gold-deep: #b09159;
+  --color-saffron: #d6bc8a;
+  --color-saffron-light: #e5d0a5;
+  --color-saffron-dim: #9e814d;
+  --color-void-elevated: #0c1224;
+  --color-void-card: #11182e;
+  --color-void-border: #222d4d;
+  --studio-aura-1: rgba(126, 152, 224, 0.15);
+  --studio-aura-2: rgba(214, 188, 138, 0.08);
+}
+
+html[data-studio-theme="emerald"] {
+  --color-void: #060f0c;
+  --color-abyss: #0a1712;
+  --color-ink: #0e2019;
+  --color-slate2: #193128;
+  --color-bone: #e8f0eb;
+  --color-mute: #8fa699;
+  --color-gold: #d8c083;
+  --color-gold-deep: #ae9350;
+  --color-saffron: #d8c083;
+  --color-saffron-light: #e8d5a1;
+  --color-saffron-dim: #9e8445;
+  --color-void-elevated: #0b1914;
+  --color-void-card: #10211b;
+  --color-void-border: #1e382e;
+  --studio-aura-1: rgba(114, 186, 148, 0.13);
+  --studio-aura-2: rgba(216, 192, 131, 0.07);
+}
+
+html[data-studio-theme="lotus"] {
+  --color-void: #10080c;
+  --color-abyss: #180d13;
+  --color-ink: #201219;
+  --color-slate2: #311d27;
+  --color-bone: #f4eaee;
+  --color-mute: #b098a3;
+  --color-gold: #e4c2a3;
+  --color-gold-deep: #bf926d;
+  --color-saffron: #e4c2a3;
+  --color-saffron-light: #f0d6bc;
+  --color-saffron-dim: #ad805b;
+  --color-void-elevated: #190e14;
+  --color-void-card: #21131a;
+  --color-void-border: #3a232e;
+  --studio-aura-1: rgba(224, 152, 168, 0.14);
+  --studio-aura-2: rgba(228, 194, 163, 0.09);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -234,11 +312,11 @@ html, body {
 /* ---------- Type Utilities ---------- */
 .display {
   font-family: var(--font-display);
-  letter-spacing: 0.08em;
-  line-height: 1.05;
+  letter-spacing: 0.015em;
+  line-height: 1.08;
 }
 .mono { font-family: var(--font-mono); }
-.tracking-cinema { letter-spacing: 0.42em; }
+.tracking-cinema { letter-spacing: 0.34em; }
 
 /* ---------- Glow Helpers ---------- */
 .glow-gold { text-shadow: 0 0 26px rgba(232, 181, 102, 0.55), 0 0 60px rgba(232, 181, 102, 0.22); }
@@ -785,3 +863,46 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .font-heading { font-family: var(--font-heading); font-optical-sizing: auto; }
 .font-devanagari { font-family: var(--font-devanagari); font-optical-sizing: auto; }
 .font-mono { font-family: var(--font-mono); }
+
+/* ---------- Unpaid Preview Protection (anti-recording drift & print blank) ---------- */
+@keyframes nc-wm-drift {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-12px, -8px, 0); }
+}
+
+.nc-wm-drift {
+  animation: nc-wm-drift 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.nc-protected-preview img,
+.nc-protected-preview svg {
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+@media print {
+  .nc-protected-preview {
+    background: #04060b !important;
+    min-height: 240px !important;
+  }
+  .nc-protected-preview > * {
+    visibility: hidden !important;
+    opacity: 0 !important;
+  }
+  .nc-protected-preview::after {
+    content: "Protected preview — unlock Ultra-HD edition to print or save.";
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    font-family: Georgia, serif;
+    font-size: 14px;
+    color: #e8b566;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+}

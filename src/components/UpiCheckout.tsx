@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { api } from "~/lib/api-client";
 import { DISPLAY_PRICES } from "~/lib/pricing";
 
-export type CheckoutSku = "standard" | "yantra" | "child_glass" | "deity_mantra" | "regional_pack";
+export type CheckoutSku = "standard" | "chart_hd" | "yantra" | "child_glass" | "deity_mantra" | "regional_pack" | "samudrika_report";
 
 export interface CheckoutPurchase {
   chartSummary: string;
@@ -163,7 +163,7 @@ export function UpiCheckout({
       setOrder({
         orderRef: data.orderRef,
         wallpaperToken: data.wallpaperToken,
-        amountRupees: data.amountRupees ?? (sku === "standard" ? 99 : 199),
+        amountRupees: data.amountRupees ?? (sku === "standard" || sku === "samudrika_report" ? 99 : 199),
         price: data.price ?? displayPrice,
         merchantVpa: data.merchantVpa ?? MERCHANT_UPI_ID,
         merchantName: data.merchantName ?? MERCHANT_UPI_NAME,

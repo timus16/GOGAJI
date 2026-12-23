@@ -1,4 +1,5 @@
 import type { BirthInput, Chart } from '~/lib/astro';
+import { userScopedKey } from '~/lib/user-storage';
 
 export const ACTIVE_CHART_KEY = 'gogaji.activeChart.v1';
 
@@ -19,11 +20,15 @@ function reviveChart(raw: unknown): Chart | null {
   return { ...value, utc };
 }
 
+function scopedChartKey(): string {
+  return userScopedKey(ACTIVE_CHART_KEY);
+}
+
 export function saveActiveChart(chart: Chart, birthInput: BirthInput): void {
   if (typeof localStorage === 'undefined') return;
   const payload: StoredChart = { chart, birthInput, savedAt: Date.now() };
   try {
-    localStorage.setItem(ACTIVE_CHART_KEY, JSON.stringify(payload));
+    localStorage.setItem(scopedChartKey(), JSON.stringify(payload));
   } catch {
     return;
   }
@@ -32,7 +37,7 @@ export function saveActiveChart(chart: Chart, birthInput: BirthInput): void {
 export function loadActiveChart(): StoredChart | null {
   if (typeof localStorage === 'undefined') return null;
   try {
-    const raw = localStorage.getItem(ACTIVE_CHART_KEY);
+    const raw = localStorage.getItem(scopedChartKey());
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredChart;
     const chart = reviveChart(parsed.chart);
@@ -47,6 +52,7 @@ export function clearActiveChart(): void {
   if (typeof localStorage === 'undefined') return;
   try {
     localStorage.removeItem(ACTIVE_CHART_KEY);
+    localStorage.removeItem(scopedChartKey());
   } catch {
     return;
   }

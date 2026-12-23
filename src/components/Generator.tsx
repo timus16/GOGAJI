@@ -2,11 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { computeChart, dms, formatOffset, rashiOf, type BirthInput, type Chart } from "~/lib/astro";
 import { PRESETS, GRAHAS, presetById } from "~/content/vedic-mapping";
 import { AREA_LABELS, LIFE_AREAS } from "~/content/problems";
-import { buildWallpaperSvg, wallpaperFilename, type WallpaperOptions } from "~/lib/wallpaper";
-import {
-  DESKTOP, PHONE, downloadBlob, embeddedFontFaceCss, fontDataUris,
-  previewFontFaceCss, svgToPngBlob,
-} from "~/lib/exporter";
+import { buildWallpaperSvg, type WallpaperOptions } from "~/lib/wallpaper";
+import { DESKTOP, PHONE, downloadBlob, previewFontFaceCss } from "~/lib/exporter";
 import { generateWallpaper, type Reading } from "~/server/ai";
 import AiReading from "./AiReading";
 import Skeleton from "./Skeleton";
@@ -15,9 +12,20 @@ import { captureSubmit } from "~/lib/crm";
 import { REGIONAL_SYSTEMS, type RegionalSystem } from "~/lib/regional-calculations";
 import { generateInternalReport, type InternalAstrologyReport } from "~/lib/astrology-pipeline";
 import { useChart } from "~/components/ChartProvider";
+import { useRegional } from "~/components/RegionalProvider";
 import { Link } from "@tanstack/react-router";
 import { UpiCheckout } from "~/components/UpiCheckout";
 import { DISPLAY_PRICES } from "~/lib/pricing";
+import { useLanguage } from "~/components/LanguageProvider";
+import {
+  AESTHETIC_CATEGORIES,
+  filterPresetsByCategory,
+  presetSwatchStyle,
+  previewSilhouetteColors,
+  type AestheticCategory,
+} from "~/lib/wallpaper-catalog";
+import { PreviewShield } from "~/components/PreviewShield";
+import { userScopedKey } from "~/lib/user-storage";
 
 interface Place {
   label: string;
@@ -59,7 +67,7 @@ const KEY_FIELDS: { id: keyof AiKeys; label: string }[] = [
 const readSavedKeys = (): AiKeys => {
   try {
     if (typeof localStorage === "undefined") return {};
-    const parsed = JSON.parse(localStorage.getItem(KEYS_STORAGE) ?? "{}") as AiKeys;
+    const parsed = JSON.parse(localStorage.getItem(userScopedKey(KEYS_STORAGE)) ?? "{}") as AiKeys;
     return {
       gemini: typeof parsed.gemini === "string" ? parsed.gemini : "",
       nvidia: typeof parsed.nvidia === "string" ? parsed.nvidia : "",
@@ -68,7 +76,7 @@ const readSavedKeys = (): AiKeys => {
 };
 
 const persistKeys = (k: AiKeys) => {
-  try { if (typeof localStorage !== "undefined") localStorage.setItem(KEYS_STORAGE, JSON.stringify(k)); }
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(userScopedKey(KEYS_STORAGE), JSON.stringify(k)); }
   catch { /* storage blocked: keys stay in memory for this session only */ }
 };
 
@@ -240,6 +248,9 @@ export default function Generator({
   initialPlace = "",
 }: GeneratorProps) {
   const { setChart: setStoredChart } = useChart();
+  const { t } = useLanguage();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [aestheticCategory, setAestheticCategory] = useState<AestheticCategory>("all");
   const [name, setName] = useState(initialName);
   const initialDateParts = parseInitialDate(initialDate);
   const initialTimeParts = parseInitialTime(initialTime);
@@ -273,7 +284,6 @@ export default function Generator({
   const [preset, setPreset] = useState(PRESETS[0].id);
   const [chart, setChart] = useState<Chart | null>(null);
   const [chartLoading, setChartLoading] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [zoneNote, setZoneNote] = useState<string | null>(null);
@@ -293,12 +303,39 @@ export default function Generator({
   // BYOK: provider keys typed by the user, persisted in localStorage
   // (KEYS_STORAGE) and hydrated after mount so SSR and the first client render
   // agree. Masked inputs only; values are never logged.
+  const { system: globalRegionalSystem, stateName: globalStateName, isCustom: hasCustomRegion } = useRegional();
   const [aiKeys, setAiKeys] = useState<AiKeys>({ gemini: "", nvidia: "" });
-  const [regionalSystem, setRegionalSystem] = useState<RegionalSystem>("vedic");
+  const [regionalSystem, setRegionalSystem] = useState<RegionalSystem>(hasCustomRegion ? globalRegionalSystem : "vedic");
   const [internalReport, setInternalReport] = useState<InternalAstrologyReport | null>(null);
   const [showReport, setShowReport] = useState(false);
+  const [unlockedUrl, setUnlockedUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (hasCustomRegion) setRegionalSystem(globalRegionalSystem);
+  }, [hasCustomRegion, globalRegionalSystem]);
   const [byokOpen, setByokOpen] = useState(false);
-  useEffect(() => { setAiKeys(readSavedKeys()); }, []);
+  useEffect(() => {
+    setAiKeys(readSavedKeys());
+    const onScopeReset = () => {
+      setAiKeys({ gemini: "", nvidia: "" });
+      setChart(null);
+      setAiReading(null);
+      setAiWallpaper(null);
+      setInternalReport(null);
+    };
+    const onScopeChanged = () => {
+      setAiKeys(readSavedKeys());
+      setChart(null);
+      setAiReading(null);
+      setAiWallpaper(null);
+      setInternalReport(null);
+    };
+    window.addEventListener("nc:user-data-cleared", onScopeReset);
+    window.addEventListener("nc:user-scope-changed", onScopeChanged);
+    return () => {
+      window.removeEventListener("nc:user-data-cleared", onScopeReset);
+      window.removeEventListener("nc:user-scope-changed", onScopeChanged);
+    };
+  }, []);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const autoGeneratedRef = useRef(false);
   const lastInitialNameRef = useRef(initialName);
@@ -373,13 +410,9 @@ export default function Generator({
     setYearClampingDay(String(Math.min(currentYear, Math.max(1900, base + delta))));
   };
 
-  // --- focus-area checklist wiring -----------------------------------------
-  const allAreasSelected = focusAreas.length === LIFE_AREAS.length;
+  // --- single-select focus-area wiring (one problem area at a time) --------
   const toggleArea = (area: string) => {
-    setFocusAreas((cur) => (cur.includes(area) ? cur.filter((a) => a !== area) : [...cur, area]));
-  };
-  const toggleAllAreas = () => {
-    setFocusAreas(allAreasSelected ? [] : [...LIFE_AREAS]);
+    setFocusAreas((cur) => (cur[0] === area ? [] : [area]));
   };
 
   // --- BYOK wiring -----------------------------------------------------------
@@ -432,12 +465,12 @@ export default function Generator({
     setNote(null);
     setAiInfo(null);
     setChartLoading(true);
-    if (!name.trim()) { setError("Please add a name · it is printed on the wallpaper."); return; }
+    if (!name.trim()) { setChartLoading(false); setError("Please add a name · it is printed on the wallpaper."); return; }
     // The composed strings exist before the original validation runs, so the
     // regexes below still gate the exact values handed to the engine.
-    if (dateError) { setError(dateError); return; }
-    if (ss !== "" && Number(ss) > 59) { setError("Seconds must be between 0 and 59."); return; }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(composedDate) || !/^\d{1,2}:\d{2}(:\d{2})?$/.test(composedTime)) { setError("Birth date and time look incomplete."); return; }
+    if (dateError) { setChartLoading(false); setError(dateError); return; }
+    if (ss !== "" && Number(ss) > 59) { setChartLoading(false); setError("Seconds must be between 0 and 59."); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(composedDate) || !/^\d{1,2}:\d{2}(:\d{2})?$/.test(composedTime)) { setChartLoading(false); setError("Birth date and time look incomplete."); return; }
     const input: BirthInput = {
       name, date: composedDate, time: composedTime,
       place: place.label || `${place.latitude.toFixed(3)}, ${place.longitude.toFixed(3)}`,
@@ -461,8 +494,8 @@ export default function Generator({
           regionalSystem
         );
         setInternalReport(report);
-      } catch (e) {
-        console.error("Report generation failed:", e);
+      } catch {
+        setInternalReport(null);
       }
       setNote(`Wallpaper drawn for ${next.moonNakshatra.name} · pada ${next.moonPada}.`);
       try {
@@ -578,34 +611,6 @@ export default function Generator({
   }, [chart, preset, aiBgUrl, focusAreas]);
   const svg = drawing.svg;
 
-  const download = async (which: "phone" | "desktop") => {
-    if (!chart) return;
-    const size = which === "phone" ? PHONE : DESKTOP;
-    setBusy(which); setError(null);
-    try {
-      const uris = await fontDataUris();
-      // Same composite inputs as the preview, so the PNG is exactly the
-      // wallpaper on screen - AI backdrop and chart overlay included.
-      const full = buildWallpaperSvg(renderOpts(chart, size.width, size.height, embeddedFontFaceCss(uris)));
-      const blob = await svgToPngBlob(full, size.width, size.height);
-      downloadBlob(blob, wallpaperFilename(chart, size.width, size.height));
-    } catch (err) {
-      setError(`Export failed: ${String(err)}`);
-    } finally { setBusy(null); }
-  };
-
-  /** Saves the AI-generated art background (the model image) as a PNG. */
-  const downloadAI = async () => {
-    if (!aiWallpaper) return;
-    setBusy("ai"); setError(null);
-    try {
-      const blob = await (await fetch(aiWallpaper.dataUrl)).blob();
-      const safe = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "wallpaper";
-      downloadBlob(blob, `nakshatra-canvas-ai-${safe}-${aiWallpaper.width}x${aiWallpaper.height}.png`);
-    } catch (err) {
-      setError(`Download failed: ${String(err)}`);
-    } finally { setBusy(null); }
-  };
   const g = chart ? GRAHAS[chart.rulingPlanet] : null;
   const providerLabel = providerName(aiProvider);
 
@@ -631,42 +636,31 @@ export default function Generator({
     <section id="create" className="mx-auto w-full max-w-6xl px-5 pb-24">
       <div className="grid gap-10 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] lg:items-start">
         {/* ---------------------------------------------------------- form */}
-        <form onSubmit={generate} noValidate className="rounded-3xl border border-amber-500/25 bg-neutral-900/70 p-6 shadow-2xl backdrop-blur">
+        <form ref={formRef} onSubmit={generate} noValidate className="rounded-3xl border border-amber-500/25 bg-neutral-900/70 p-6 shadow-2xl backdrop-blur">
           <h2 className="font-serif text-2xl tracking-wide text-amber-200">Your birth details</h2>
           <p className="mt-1 text-xs leading-relaxed text-neutral-400">
             The chart and the chart-accurate artwork are computed on your device. Nothing is stored unless you opt into the AI step · opting in also keeps a local record of your reading.
           </p>
 
-          <div className="mt-4 rounded-xl border border-amber-500/25 bg-black/40 p-3">
-            <div className="flex items-center gap-2">
-              <input id="use-ai" type="checkbox" checked={useAI} onChange={(e) => setUseAI(e.target.checked)}
-                className="h-4 w-4 accent-amber-400" />
-              <label htmlFor="use-ai" className="text-sm text-neutral-100">AI reading & premium wallpaper</label>
-            </div>
-            <p className="mt-1 text-xs leading-relaxed text-neutral-500">
-              Optional. The AI step calls an external model and sends your chart facts to it. Without it everything stays on your device.
-            </p>
-          </div>
-
-          <div className="mt-3 rounded-xl border border-white/10 bg-black/30">
+          <div className="mt-4 rounded-xl border border-white/10 bg-black/30">
             <button type="button" aria-expanded={byokOpen} onClick={() => setByokOpen((o) => !o)}
-              className="flex w-full items-center justify-between px-3 py-2 text-left text-xs text-neutral-300 hover:text-amber-200">
-              <span>AI keys (bring your own)</span>
+              className="flex w-full items-center justify-between px-3 py-2.5 text-left text-xs text-neutral-300 hover:text-amber-200">
+              <span>AI keys (bring your own · {DISPLAY_PRICES.standard} HD unlock)</span>
               <span className="ml-2 shrink-0 text-[11px]">
-                {keysSaved ? <span className="text-emerald-300">keys saved ?</span> : <span className="text-neutral-500">not set</span>}
-                <span aria-hidden className="ml-1.5 text-neutral-500">{byokOpen ? "?" : "?"}</span>
+                {keysSaved ? <span className="text-emerald-300">keys saved ✓</span> : <span className="text-neutral-500">not set</span>}
+                <span aria-hidden className="ml-1.5 text-neutral-400">{byokOpen ? "▴" : "▾"}</span>
               </span>
             </button>
             {byokOpen && (
               <div className="grid gap-2 px-3 pb-3">
-                <p className="text-[11px] leading-relaxed text-neutral-500">
-                  Optional. Stored only in this browser (masked, never logged, never rendered as text) and sent only to the provider you choose. Leave blank to let the server use its own keys.
+                <p className="text-[11px] leading-relaxed text-neutral-400">
+                  Optional. Stored only in this browser (masked, never logged) and sent only to your chosen provider. Unlocking clean HD download of any generated or BYOK wallpaper is {DISPLAY_PRICES.standard}.
                 </p>
                 {KEY_FIELDS.map((f) => (
                   <div key={f.id} className="flex items-center gap-1.5">
                     <input id={`byok-${f.id}`} type="password" autoComplete="off"
                       aria-label={`${f.label} API key`}
-                      value={aiKeys[f.id] ?? ""} onChange={(e) => updateKey(f.id, e.target.value)}
+                      value={aiKeys[f.id] ?? ""} onChange={(e) => { updateKey(f.id, e.target.value); setUseAI(Boolean(e.target.value.trim() || (f.id === "gemini" ? aiKeys.nvidia : aiKeys.gemini))); }}
                       placeholder={`${f.label} API key`}
                       className="w-full rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs text-neutral-100 outline-none focus:border-amber-400/60" />
                     {(aiKeys[f.id] ?? "") !== "" && (
@@ -676,9 +670,41 @@ export default function Generator({
                   </div>
                 ))}
                 <p className="mt-2 text-[0.7rem] leading-relaxed text-neutral-500">
-                  Free keys: Google AI Studio (aistudio.google.com/apikey) for the reading ·
-                  NVIDIA (build.nvidia.com, key starts with nvapi-) for the artwork.
+                  Free keys: Google AI Studio (aistudio.google.com/apikey) for reading ·
+                  NVIDIA (build.nvidia.com, key starts with nvapi-) for artwork.
                 </p>
+                <div className="mt-2 rounded-lg border border-gold/25 bg-gold/[0.06] p-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-[11px] font-medium text-amber-100">BYOK Clean Ultra-HD Unlock</span>
+                    <span className="font-mono text-xs text-gold">{DISPLAY_PRICES.standard}</span>
+                  </div>
+                  <p className="mt-1 text-[10px] leading-relaxed text-neutral-400">
+                    Previewing with your own key is free. Pay once via UPI to remove the watermark &amp; download clean {PHONE.width}×{PHONE.height} / {DESKTOP.width}×{DESKTOP.height} artwork.
+                  </p>
+                  <div className="mt-2">
+                    <UpiCheckout
+                      purchase={{
+                        chartSummary: name.trim() ? `${name.trim()}'s BYOK kundli` : "BYOK Vedic kundli wallpaper",
+                        conditions: aiReading?.condition ?? "",
+                        reading: aiReading?.reading ?? "",
+                        wallpaperPrompt: `${name.trim() || "Birth chart"} ${preset} BYOK nakshatra wallpaper`,
+                        image: aiWallpaper
+                          ? {
+                              dataUrl: aiWallpaper.dataUrl,
+                              mime: aiWallpaper.mime,
+                              width: aiWallpaper.width,
+                              height: aiWallpaper.height,
+                            }
+                          : undefined,
+                        presetId: preset,
+                        focusAreas,
+                        sku: "standard",
+                      }}
+                      name={name.trim()}
+                      label={`Unlock BYOK HD — ${DISPLAY_PRICES.standard}`}
+                    />
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -690,11 +716,11 @@ export default function Generator({
 
           <div className="mt-4">
             <label htmlFor="birth-date" className="block text-xs uppercase tracking-widest text-neutral-400">Birth date</label>
-            <div className="mt-1 grid grid-cols-[minmax(0,1fr)_4.5rem_7.5rem] gap-2">
+            <div className="mt-1 grid grid-cols-[minmax(0,1.35fr)_3.6rem_6.75rem] gap-2">
               <div>
                 <span className="block text-[10px] uppercase tracking-widest text-neutral-500">Month</span>
                 <select id="birth-date" name="birthMonth" aria-label="Birth month" value={month} onChange={(e) => setMonthClampingDay(Number(e.target.value))}
-                  className="w-full rounded-xl border border-white/10 bg-black/40 px-2 py-2 text-sm text-neutral-100 outline-none focus:border-amber-400/60">
+                  className="w-full rounded-xl border border-white/10 bg-black/40 pl-2.5 pr-6 py-2 text-sm text-neutral-100 outline-none focus:border-amber-400/60">
                   {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                 </select>
               </div>
@@ -818,23 +844,53 @@ export default function Generator({
             </div>
           )}
 
-          <div className="mt-5 rounded-xl border border-amber-500/25 bg-black/40 p-3">
-            <p className="text-xs uppercase tracking-widest text-neutral-400">What should this wallpaper help with?</p>
-            <label className="mt-2 flex items-center gap-2 text-sm text-neutral-100">
-              <input type="checkbox" checked={allAreasSelected} onChange={toggleAllAreas} className="h-4 w-4 accent-amber-400" />
-              All-in-one · every area in one wallpaper
-            </label>
-            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
-              {LIFE_AREAS.map((area) => (
-                <label key={area} className="flex items-center gap-2 text-sm text-neutral-200">
-                  <input type="checkbox" id={"focus-" + area} checked={focusAreas.includes(area)} onChange={() => toggleArea(area)}
-                    className="h-4 w-4 accent-amber-400" />
-                  {AREA_LABELS[area]}
-                </label>
-              ))}
+          <div className="mt-5 rounded-xl border border-amber-500/25 bg-black/40 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs uppercase tracking-widest text-neutral-400">
+                Primary focus area <span className="normal-case tracking-normal text-amber-200/80">(select one)</span>
+              </p>
+              {focusAreas.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFocusAreas([])}
+                  className="text-[11px] text-neutral-400 underline-offset-4 hover:text-amber-200 hover:underline"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div className="mt-2.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Primary focus area">
+              {LIFE_AREAS.map((area) => {
+                const selected = focusAreas[0] === area;
+                return (
+                  <button
+                    key={area}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    id={"focus-" + area}
+                    onClick={() => toggleArea(area)}
+                    className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
+                      selected
+                        ? "border-amber-300 bg-amber-400/15 font-medium text-amber-100 shadow-[0_0_0_1px_rgba(252,211,77,0.25)]"
+                        : "border-white/10 bg-black/35 text-neutral-300 hover:border-amber-400/40 hover:text-white"
+                    }`}
+                  >
+                    <span className="truncate">{AREA_LABELS[area]}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`ml-2 h-3 w-3 shrink-0 rounded-full border ${
+                        selected ? "border-amber-200 bg-amber-300" : "border-white/25"
+                      }`}
+                    />
+                  </button>
+                );
+              })}
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-neutral-500">
-              The AI reading and the artwork will weight toward the areas you select.
+              {focusAreas[0]
+                ? `Focusing artwork & reading exclusively on ${AREA_LABELS[focusAreas[0] as keyof typeof AREA_LABELS]}. Tap again to reset.`
+                : "Choose one area of life for focused Vedic symbolism, or leave blank for a balanced general chart."}
             </p>
           </div>
 
@@ -935,12 +991,37 @@ export default function Generator({
                     </div>
                   </div>
                   
-                  {/* Regional variant notice */}
-                  {internalReport.regional.displayName !== "Standard Vedic" && (
-                    <div className="rounded bg-purple-500/10 p-3">
-                      <span className="text-[10px] font-medium text-purple-300">Regional: {internalReport.regional.displayName}</span>
+                  {/* Regional calculation details */}
+                  <div className="rounded border border-amber-500/20 bg-amber-500/[0.06] p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="font-medium text-amber-200">
+                        {internalReport.regional.displayName} · {internalReport.regional.state}
+                      </span>
+                      <span className="font-mono text-[10px] text-amber-300/90">
+                        {internalReport.regional.reckoning} · {internalReport.regional.era} {internalReport.regional.year}
+                      </span>
                     </div>
-                  )}
+                    <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                      <div>
+                        <span className="text-neutral-500">Lagna</span>
+                        <p className="font-medium text-neutral-100">{internalReport.regional.nativeLagnaRashiName}</p>
+                      </div>
+                      <div>
+                        <span className="text-neutral-500">Moon Rāśi</span>
+                        <p className="font-medium text-neutral-100">{internalReport.regional.nativeRashiName}</p>
+                      </div>
+                      <div>
+                        <span className="text-neutral-500">Nakṣatra</span>
+                        <p className="font-medium text-neutral-100">{internalReport.regional.nativeNakshatraName}</p>
+                      </div>
+                    </div>
+                    <p className="mt-2 text-[10px] text-neutral-400">
+                      Month: {internalReport.regional.monthName} · Samvatsara: {internalReport.regional.samvatsara}
+                      {internalReport.regional.secondaryEra
+                        ? ` · ${internalReport.regional.secondaryEra.label}: ${internalReport.regional.secondaryEra.value}`
+                        : ""}
+                    </p>
+                  </div>
                 </div>
               )}
             </div>
@@ -963,15 +1044,65 @@ export default function Generator({
 
         {/* ------------------------------------------------------- preview */}
         <div>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            {PRESETS.map((p) => (
-              <button key={p.id} type="button" onClick={() => setPreset(p.id)}
-                className={`rounded-full border px-3 py-1.5 text-xs tracking-wider transition ${preset === p.id ? "border-amber-300 bg-amber-300/15 text-amber-100" : "border-white/15 text-neutral-300 hover:border-white/35"}`}>
-                {p.name}
-              </button>
-            ))}
+          <div className="mb-3 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] uppercase tracking-[0.18em] text-neutral-400">
+                {t("gen.stylesLabel")} ({PRESETS.length})
+              </span>
+              <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Aesthetic style categories">
+                {AESTHETIC_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={aestheticCategory === cat.id}
+                    onClick={() => setAestheticCategory(cat.id)}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] transition ${
+                      aestheticCategory === cat.id
+                        ? "border-amber-300/70 bg-amber-300/15 text-amber-100"
+                        : "border-white/10 bg-black/30 text-neutral-400 hover:border-white/25 hover:text-neutral-200"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {filterPresetsByCategory(PRESETS, aestheticCategory).map((p) => {
+                const active = preset === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setPreset(p.id)}
+                    aria-pressed={active}
+                    className={`group flex items-center gap-2.5 rounded-xl border p-2 text-left transition ${
+                      active
+                        ? "border-amber-300 bg-amber-300/12 ring-1 ring-amber-300/30"
+                        : "border-white/12 bg-black/30 hover:border-white/30"
+                    }`}
+                  >
+                    <span
+                      className="h-9 w-7 shrink-0 rounded-md border border-white/20 shadow-inner"
+                      style={presetSwatchStyle(p)}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-xs font-medium text-neutral-100">
+                        {p.name}
+                      </span>
+                      <span className="block truncate text-[10px] text-neutral-400">
+                        {p.badge ? `${p.badge} · ` : ""}
+                        {p.mood ?? (p.dark ? "Dark" : "Light")}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-neutral-500">{presetById(preset).blurb}</p>
           </div>
-          <p className="mb-3 text-xs text-neutral-500">{presetById(preset).blurb}</p>
           {/* Regional Calculation System */}
           <div className="mt-4">
             <label className="block text-xs uppercase tracking-widest text-neutral-400">Regional Calculation</label>
@@ -988,6 +1119,7 @@ export default function Generator({
             </select>
             <p className="mt-1 text-[11px] text-neutral-500">
               {REGIONAL_SYSTEMS.find((r) => r.id === regionalSystem)?.description}
+              {hasCustomRegion ? ` · Synced from ${globalStateName}` : ""}
             </p>
           </div>
 
@@ -1007,7 +1139,7 @@ export default function Generator({
           {useAI && (
             <p className="mb-3 text-xs text-neutral-500">
               {aiWallpaper
-                ? "Your AI wallpaper is the model's generated art as the backdrop with your chart drawn on top (name, nakshatra, pada, mantra and kundli), and both downloads match this preview."
+                ? "Your AI wallpaper is the model's generated art as the backdrop with your chart drawn on top (name, nakshatra, pada, mantra and kundli), and your unlocked HD edition matches this preview."
                 : "The chart-accurate SVG is drawn from your chart on this device; when the AI step returns an image it becomes the wallpaper backdrop with your chart drawn on top."}
             </p>
           )}
@@ -1037,87 +1169,213 @@ export default function Generator({
             <p className="mb-3 rounded-lg border border-amber-500/25 bg-amber-500/10 p-2 text-xs text-amber-100">{aiInfo}</p>
           )}
 
-          <div ref={previewRef} className="mx-auto w-full max-w-[380px] overflow-hidden rounded-[2rem] border border-white/10 bg-black/50 shadow-2xl [&_svg]:block [&_svg]:h-auto [&_svg]:w-full">
+          {chart && (
+            <div className="mx-auto mb-3 grid max-w-[380px] grid-cols-3 gap-1.5 rounded-xl border border-gold/20 bg-black/50 p-2 text-center text-[11px]">
+              <div>
+                <span className="block text-[9px] uppercase tracking-wider text-neutral-500">Lagna</span>
+                <span className="font-medium text-amber-200">{internalReport?.regional.nativeLagnaRashiName ?? rashiOf(chart.lagna.signIndex).name}</span>
+              </div>
+              <div>
+                <span className="block text-[9px] uppercase tracking-wider text-neutral-500">Moon Rāśi</span>
+                <span className="font-medium text-neutral-100">{internalReport?.regional.nativeRashiName ?? rashiOf(chart.moonSign).name}</span>
+              </div>
+              <div>
+                <span className="block text-[9px] uppercase tracking-wider text-neutral-500">Nakṣatra</span>
+                <span className="font-medium text-neutral-100">{internalReport?.regional.nativeNakshatraName ?? chart.moonNakshatra.name}</span>
+              </div>
+            </div>
+          )}
+
+          <div ref={previewRef} className="relative mx-auto w-full max-w-[380px] overflow-hidden rounded-[2rem] border border-white/15 bg-black/50 shadow-2xl">
             {chartLoading ? (
               <div className="flex aspect-[1170/2532] items-center justify-center p-8">
                 <Skeleton variant="chart" className="mx-auto" />
               </div>
             ) : svg
-              ? <div className="[&_svg]:block [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
+              ? (
+                <PreviewShield protected={!unlockedUrl} tone={presetById(preset).dark ? "light" : "dark"} opacity={0.44} className="w-full">
+                  <div className="nc-art-surface [&_svg]:block [&_svg]:h-auto [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} />
+                </PreviewShield>
+              )
               : drawing.error
                 ? <div className="flex aspect-[1170/2532] items-center justify-center p-8 text-center text-sm text-red-200">{drawing.error}</div>
-                : (
-                  <div className="flex aspect-[1170/2532] items-center justify-center p-8 text-center text-sm text-neutral-500">
-                    Enter the birth details and press <span className="mx-1 text-amber-200">Create my wallpaper</span> · the wallpaper is drawn from the chart, here, live.
-                  </div>
-                )}
+                : (() => {
+                    const activePreset = presetById(preset);
+                    const pal = previewSilhouetteColors(activePreset);
+                    return (
+                      <PreviewShield protected={!unlockedUrl} tone={activePreset.dark ? "light" : "dark"} opacity={0.38} className="w-full">
+                        <div
+                          className="relative flex aspect-[1170/2532] flex-col items-center justify-between overflow-hidden px-6 py-12 text-center"
+                          style={presetSwatchStyle(activePreset)}
+                        >
+                          <svg
+                            viewBox="0 0 360 720"
+                            className="pointer-events-none absolute inset-0 h-full w-full opacity-40"
+                            preserveAspectRatio="xMidYMid slice"
+                            aria-hidden="true"
+                          >
+                            <rect x="16" y="16" width="328" height="688" rx="24" fill="none" stroke={pal.rule} strokeWidth="1" opacity="0.55" />
+                            <circle cx="180" cy="360" r="132" fill="none" stroke={pal.rule} strokeWidth="0.9" strokeDasharray="3 5" opacity="0.65" />
+                            <circle cx="180" cy="360" r="98" fill="none" stroke={pal.rule} strokeWidth="1.1" opacity="0.7" />
+                            <polygon points="180,256 270,412 90,412" fill="none" stroke={pal.rule} strokeWidth="1" opacity="0.55" />
+                            <polygon points="180,464 90,308 270,308" fill="none" stroke={pal.rule} strokeWidth="1" opacity="0.55" />
+                            <circle cx="180" cy="360" r="4" fill={pal.rule} />
+                          </svg>
+
+                          <div className="relative z-10 flex flex-col items-center gap-1 pt-2">
+                          <span
+                            className="font-mono text-[10px] uppercase tracking-[0.26em]"
+                            style={{ color: pal.inkSoft }}
+                          >
+                            {activePreset.badge ?? activePreset.category ?? "Vedic"} · {activePreset.mood ?? "Custom"}
+                          </span>
+                          <span
+                            className="display text-4xl font-light tracking-wider tabular-nums opacity-75"
+                            style={{ color: pal.ink }}
+                          >
+                            09:30
+                          </span>
+                        </div>
+
+                        <div
+                          className="relative z-10 mx-auto flex w-full max-w-[260px] flex-col items-center gap-3 rounded-2xl border px-5 py-6 backdrop-blur-sm"
+                          style={{
+                            backgroundColor: pal.badgeBg,
+                            borderColor: pal.badgeBorder,
+                          }}
+                        >
+                          <p
+                            className="display text-base font-medium tracking-wide"
+                            style={{ color: pal.ink }}
+                          >
+                            {t("gen.emptyTitle")}
+                          </p>
+                          <p
+                            className="text-xs leading-relaxed"
+                            style={{ color: pal.inkSoft }}
+                          >
+                            {t("gen.emptyBody")}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => formRef.current?.requestSubmit()}
+                            className="mt-1 inline-flex min-h-[40px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-amber-300 to-amber-500 px-4 py-2 text-xs font-semibold tracking-wide text-neutral-950 shadow-lg transition hover:from-amber-200 hover:to-amber-400"
+                          >
+                            {t("gen.emptyCta")}
+                          </button>
+                        </div>
+
+                        <div className="relative z-10 pb-3">
+                          <p
+                            className="display text-xs tracking-[0.24em] uppercase"
+                            style={{ color: pal.ink }}
+                          >
+                            {activePreset.name}
+                          </p>
+                          <p
+                            className="mt-1 text-[10px] tracking-widest opacity-80"
+                            style={{ color: pal.inkSoft }}
+                          >
+                            {PHONE.width}×{PHONE.height} · 9:19.5 Lock Screen
+                          </p>
+                        </div>
+                      </div>
+                      </PreviewShield>
+                    );
+                  })()}
           </div>
 
           {chart && (
             <div className="mt-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => void download("phone")}
-                  disabled={!!busy}
-                  className="min-h-[44px] rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 transition hover:bg-amber-400/20 disabled:opacity-50"
-                >
-                  {busy === "phone" ? "Rendering…" : `Download phone PNG ${PHONE.width}×${PHONE.height}`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void download("desktop")}
-                  disabled={!!busy}
-                  className="min-h-[44px] rounded-xl border border-white/20 px-4 py-2 text-sm text-neutral-200 transition hover:bg-white/10 disabled:opacity-50"
-                >
-                  {busy === "desktop" ? "Rendering…" : `Download desktop PNG ${DESKTOP.width}×${DESKTOP.height}`}
-                </button>
-                {aiWallpaper && (
-                  <button
-                    type="button"
-                    onClick={() => void downloadAI()}
-                    disabled={!!busy}
-                    className="min-h-[44px] rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 transition hover:bg-amber-400/20 disabled:opacity-50"
-                  >
-                    {busy === "ai" ? "Saving…" : "Download AI wallpaper"}
-                  </button>
-                )}
-              </div>
-
               <div className="mx-auto max-w-md rounded-2xl border border-gold/25 bg-void/70 p-4 text-left sm:p-5">
                 <div className="flex items-baseline justify-between gap-2">
-                  <p className="text-sm font-medium text-bone">Save HD edition to your gallery</p>
-                  <span className="font-mono text-sm tabular-nums text-gold">{DISPLAY_PRICES.standard}</span>
+                  <p className="text-sm font-medium text-bone">
+                    {unlockedUrl ? "HD Chart & Wallpaper Unlocked" : "Unlock Clean HD Chart & Wallpaper"}
+                  </p>
+                  <span className="font-mono text-sm tabular-nums text-gold">{DISPLAY_PRICES.chart_hd}</span>
                 </div>
                 <p className="mt-1 text-xs leading-relaxed text-mute">
-                  Direct UPI QR payment (PhonePe, GPay, Paytm, BharatPe) with 0% fee &amp; auto-check.
+                  Removes the heavy preview watermark and unlocks clean {PHONE.width}×{PHONE.height} phone &amp;{" "}
+                  {DESKTOP.width}×{DESKTOP.height} 4K desktop downloads. Direct UPI QR (0% fee, auto-check).
                 </p>
-                <div className="mt-3">
-                  <UpiCheckout
-                    purchase={{
-                      chartSummary: name.trim() ? `${name.trim()}'s kundli` : "Vedic kundli",
-                      conditions: aiReading?.condition ?? "",
-                      reading: aiReading?.reading ?? "",
-                      wallpaperPrompt: `${name.trim() || "Birth chart"} ${preset} nakshatra kundli wallpaper`,
-                      image: aiWallpaper
-                        ? {
-                            dataUrl: aiWallpaper.dataUrl,
-                            mime: aiWallpaper.mime,
-                            width: aiWallpaper.width,
-                            height: aiWallpaper.height,
+                {unlockedUrl ? (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!svg) return;
+                        downloadBlob(
+                          new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
+                          `${(name.trim() || "nakshatra-chart").toLowerCase().replace(/[^a-z0-9]+/g, "-")}.svg`,
+                        );
+                      }}
+                      className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 text-xs font-semibold text-void transition hover:from-gold-light hover:to-gold"
+                    >
+                      Download Clean SVG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!svg) return;
+                        const img = new Image();
+                        const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
+                        const url = URL.createObjectURL(blob);
+                        img.onload = () => {
+                          const canvas = document.createElement("canvas");
+                          canvas.width = PHONE.width;
+                          canvas.height = PHONE.height;
+                          const ctx = canvas.getContext("2d");
+                          if (ctx) {
+                            ctx.drawImage(img, 0, 0, PHONE.width, PHONE.height);
+                            canvas.toBlob((png) => {
+                              if (png) {
+                                downloadBlob(
+                                  png,
+                                  `${(name.trim() || "nakshatra-chart").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-phone-hd.png`,
+                                );
+                              }
+                              URL.revokeObjectURL(url);
+                            }, "image/png");
+                          } else {
+                            URL.revokeObjectURL(url);
                           }
-                        : undefined,
-                      presetId: preset,
-                      focusAreas,
-                      sku: "standard",
-                    }}
-                    name={name.trim()}
-                    label={`Pay via UPI — ${DISPLAY_PRICES.standard}`}
-                  />
-                </div>
+                        };
+                        img.src = url;
+                      }}
+                      className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-xl border border-gold/40 bg-void/80 px-4 text-xs font-medium text-gold transition hover:border-gold"
+                    >
+                      Download Phone HD PNG
+                    </button>
+                  </div>
+                ) : (
+                  <div className="mt-3">
+                    <UpiCheckout
+                      purchase={{
+                        chartSummary: name.trim() ? `${name.trim()}'s kundli` : "Vedic kundli",
+                        conditions: aiReading?.condition ?? "",
+                        reading: aiReading?.reading ?? "",
+                        wallpaperPrompt: `${name.trim() || "Birth chart"} ${preset} nakshatra kundli wallpaper`,
+                        image: aiWallpaper
+                          ? {
+                              dataUrl: aiWallpaper.dataUrl,
+                              mime: aiWallpaper.mime,
+                              width: aiWallpaper.width,
+                              height: aiWallpaper.height,
+                            }
+                          : undefined,
+                        presetId: preset,
+                        focusAreas,
+                        sku: "chart_hd",
+                      }}
+                      name={name.trim()}
+                      label={`Pay via UPI — ${DISPLAY_PRICES.chart_hd}`}
+                      onUnlocked={(url) => setUnlockedUrl(url)}
+                    />
+                  </div>
+                )}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-mute">
-                  <Link to="/child-wallpaper" className="text-bone underline-offset-4 hover:text-gold hover:underline">
-                    Glassmorphism child ({DISPLAY_PRICES.child_glass}) →
+                  <Link to="/live-lockscreen" className="text-bone underline-offset-4 hover:text-gold hover:underline">
+                    Live Lockscreen Studio →
                   </Link>
                   <Link to="/pricing" className="text-gold underline-offset-4 hover:underline">
                     All plans →

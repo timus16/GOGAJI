@@ -8,6 +8,11 @@ export const WALLPAPER_PRICE: PriceEntry = {
   currency: "INR",
 };
 
+export const CHART_HD_WALLPAPER_PRICE: PriceEntry = {
+  amount: 4900,
+  currency: "INR",
+};
+
 export const YANTRA_WALLPAPER_PRICE: PriceEntry = {
   amount: 19900,
   currency: "INR",
@@ -28,16 +33,23 @@ export const REGIONAL_PACK_PRICE: PriceEntry = {
   currency: "INR",
 };
 
+export const SAMUDRIKA_REPORT_PRICE: PriceEntry = {
+  amount: 9900,
+  currency: "INR",
+};
+
 export const MIN_RAZORPAY_ORDER_AMOUNT = 100;
 export const DEFAULT_UPI_MERCHANT_VPA = "BHARATPE.9G0Q0D1J2B475837@unitype";
 export const DEFAULT_UPI_MERCHANT_NAME = "Nakshatra Canvas";
 
 export type WallpaperSku =
   | "standard"
+  | "chart_hd"
   | "yantra"
   | "child_glass"
   | "deity_mantra"
-  | "regional_pack";
+  | "regional_pack"
+  | "samudrika_report";
 
 export type SubscriptionPlanId = "sadhaka_monthly" | "pro_monthly" | "sadhaka_yearly";
 
@@ -101,10 +113,12 @@ export function wallpaperPrice(_request?: PriceRequest): PriceEntry {
 export function isKnownSku(value: unknown): value is WallpaperSku {
   return (
     value === "standard" ||
+    value === "chart_hd" ||
     value === "yantra" ||
     value === "child_glass" ||
     value === "deity_mantra" ||
-    value === "regional_pack"
+    value === "regional_pack" ||
+    value === "samudrika_report"
   );
 }
 
@@ -117,6 +131,9 @@ export function isKnownSubscriptionPlan(value: unknown): value is SubscriptionPl
 }
 
 export function wallpaperPriceForSku(sku: unknown): PriceEntry {
+  if (sku === "chart_hd") {
+    return { amount: CHART_HD_WALLPAPER_PRICE.amount, currency: CHART_HD_WALLPAPER_PRICE.currency };
+  }
   if (sku === "yantra") {
     return { amount: YANTRA_WALLPAPER_PRICE.amount, currency: YANTRA_WALLPAPER_PRICE.currency };
   }
@@ -128,6 +145,9 @@ export function wallpaperPriceForSku(sku: unknown): PriceEntry {
   }
   if (sku === "regional_pack") {
     return { amount: REGIONAL_PACK_PRICE.amount, currency: REGIONAL_PACK_PRICE.currency };
+  }
+  if (sku === "samudrika_report") {
+    return { amount: SAMUDRIKA_REPORT_PRICE.amount, currency: SAMUDRIKA_REPORT_PRICE.currency };
   }
   return { amount: WALLPAPER_PRICE.amount, currency: WALLPAPER_PRICE.currency };
 }

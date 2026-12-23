@@ -11,7 +11,13 @@ export const Route = createFileRoute("/api/auth/session")({
         }),
       POST: async ({ request }) => {
         try {
-          const data: SessionInput = await request.json();
+          let data: SessionInput = {};
+          try {
+            const text = await request.text();
+            if (text.trim()) data = JSON.parse(text) as SessionInput;
+          } catch {
+            data = {};
+          }
           const result = await sessionState(data, request);
           return new Response(JSON.stringify(result), {
             headers: { "Content-Type": "application/json" }

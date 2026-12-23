@@ -20,7 +20,6 @@ const ALLOWED_IMAGE_MIME_TYPES = [
   "image/png",
   "image/jpeg",
   "image/webp",
-  "image/svg+xml",
 ] as const;
 
 type ImageMime = (typeof ALLOWED_IMAGE_MIME_TYPES)[number];
@@ -200,7 +199,9 @@ export const Route = createFileRoute("/api/payment/upi/create")({
           const merchant = resolveUpiMerchant();
           const orderRef = `NC${wallpaperToken.replace(/-/g, "").slice(0, 12).toUpperCase()}`;
           const skuLabel =
-            sku === "child_glass"
+            sku === "chart_hd"
+              ? "Vedic Birth Chart HD"
+              : sku === "child_glass"
               ? "Child Glassmorphism Wallpaper"
               : sku === "yantra"
                 ? "Premium Yantra Wallpaper"
@@ -208,7 +209,9 @@ export const Route = createFileRoute("/api/payment/upi/create")({
                   ? "Deity Bija Mantra Wallpaper"
                   : sku === "regional_pack"
                     ? "Regional Vedic Calculation Pack"
-                    : "HD Vedic Wallpaper";
+                    : sku === "samudrika_report"
+                      ? "Samudrika PDF & Voice Report"
+                      : "HD Vedic Wallpaper";
           const upiUri = buildUpiIntentUri({
             vpa: merchant.vpa,
             name: merchant.name,

@@ -22,12 +22,14 @@ import {
 import { LIFE_AREAS } from "~/content/problems";
 import { DISPLAY_PRICES } from "~/lib/pricing";
 import { UpiCheckout } from "~/components/UpiCheckout";
+import { PreviewShield } from "~/components/PreviewShield";
+import { Maximize2, X } from "lucide-react";
 
 const FORMATS = [
-  { id: "phone", label: "Phone (iPhone)", width: 1179, height: 2556 },
-  { id: "android", label: "Android", width: 1080, height: 2400 },
-  { id: "square", label: "Square Post", width: 2048, height: 2048 },
-  { id: "desktop", label: "Desktop", width: 2560, height: 1440 },
+  { id: "phone", label: "Phone (iPhone Pro)", width: 1290, height: 2796 },
+  { id: "android", label: "Android QHD+", width: 1440, height: 3200 },
+  { id: "square", label: "Square Post (2.4K)", width: 2400, height: 2400 },
+  { id: "desktop", label: "Desktop (4K UHD)", width: 3840, height: 2160 },
 ] as const;
 
 const THEME_OPTIONS = Object.values(GLASS_THEMES);
@@ -55,6 +57,8 @@ export function ChildWallpaper() {
   const [formatId, setFormatId] = useState<string>("phone");
   const [themeId, setThemeId] = useState<GlassThemeId>("aurora");
   const [busy, setBusy] = useState(false);
+  const [unlockedUrl, setUnlockedUrl] = useState<string | null>(null);
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -205,19 +209,6 @@ export function ChildWallpaper() {
     }
   };
 
-  const downloadSvg = () => {
-    if (!art) return;
-    try {
-      downloadBlob(
-        new Blob([art], { type: "image/svg+xml" }),
-        `nakshatra-glass-${childName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${format.id}.svg`,
-      );
-      setNotice("Vector SVG downloaded.");
-    } catch (downloadErr) {
-      setError(downloadErr instanceof Error ? downloadErr.message : "Could not export SVG.");
-    }
-  };
-
   const safeSlug = childName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "child";
 
   return (
@@ -239,66 +230,86 @@ export function ChildWallpaper() {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)] lg:items-start">
         <div className="space-y-5">
           <div className="rounded-3xl border border-white/15 bg-white/[0.03] p-4 shadow-2xl backdrop-blur-md sm:p-6">
-            <div
-              className="mx-auto w-full overflow-hidden rounded-2xl border border-white/20 shadow-2xl"
-              style={{
-                maxWidth: format.width > format.height ? "100%" : "24rem",
-                aspectRatio: `${format.width} / ${format.height}`,
-              }}
+            <PreviewShield
+              protected={!unlockedUrl}
+              tone={themeId === "pearl" ? "dark" : "light"}
+              opacity={0.25}
+              className="mx-auto w-full rounded-2xl border border-white/20 shadow-2xl"
             >
+              <div
+                style={{
+                  maxWidth: format.width > format.height ? "100%" : "24rem",
+                  aspectRatio: `${format.width} / ${format.height}`,
+                }}
+                className="relative mx-auto w-full"
+              >
+                {previewDataUrl ? (
+                  <img
+                    src={previewDataUrl}
+                    alt={`${childName} frosted glassmorphism Vedic child wallpaper`}
+                    className="block h-full w-full object-contain"
+                    draggable={false}
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center p-6 text-center text-sm text-mute">
+                    Enter birth details to generate your glassmorphism preview.
+                  </div>
+                )}
+              </div>
+            </PreviewShield>
+
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
               {previewDataUrl ? (
-                <img
-                  src={previewDataUrl}
-                  alt={`${childName} frosted glassmorphism Vedic child wallpaper`}
-                  className="block h-full w-full object-contain"
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center p-6 text-center text-sm text-mute">
-                  Enter birth details to generate your glassmorphism preview.
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setPreviewModalOpen(true)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-gold/35 bg-gold/10 px-4 py-2 text-xs font-medium text-gold transition hover:bg-gold/20"
+                >
+                  <Maximize2 size={14} aria-hidden="true" />
+                  <span>Full preview (free)</span>
+                </button>
+              ) : null}
+              <span className="text-[11px] text-mute">
+                {unlockedUrl ? "Clean HD unlocked" : "Protected preview · Download unlocks after ₹199 UPI"}
+              </span>
             </div>
+
             {isSample ? (
-              <p className="mt-3 text-center text-xs text-mute">
+              <p className="mt-2.5 text-center text-xs text-mute">
                 Sample preview shown — enter your child&apos;s exact birth details to personalize.
               </p>
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() =>
-                void downloadPng(format.width, format.height, `nakshatra-glass-${safeSlug}-${format.id}.png`)
-              }
-              disabled={busy || !chart}
-              className="min-h-[44px] rounded-xl border border-gold/40 bg-gold/10 px-4 py-2 text-sm text-gold transition hover:bg-gold/20 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy ? "Rendering…" : `Download PNG (${format.width}×${format.height})`}
-            </button>
-            <button
-              type="button"
-              onClick={downloadSvg}
-              disabled={busy || !chart}
-              className="min-h-[44px] rounded-xl border border-white/15 bg-white/[0.03] px-4 py-2 text-sm text-bone transition hover:border-gold/40 hover:text-gold disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Download SVG
-            </button>
-          </div>
-
-          {chart ? (
+          {unlockedUrl ? (
+            <div className="mx-auto max-w-md space-y-3 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-5 text-center backdrop-blur-md">
+              <p className="text-xs font-medium text-emerald-200">
+                Payment verified — clean Ultra-HD Glassmorphism edition unlocked!
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadPng(format.width, format.height, `nakshatra-glass-${safeSlug}-${format.id}.png`)
+                }
+                disabled={busy || !chart}
+                className="min-h-[46px] w-full rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {busy ? "Rendering Ultra-HD PNG…" : `Download Clean HD PNG (${format.width}×${format.height})`}
+              </button>
+            </div>
+          ) : chart ? (
             <div className="mx-auto max-w-md rounded-2xl border border-gold/30 bg-white/[0.04] p-5 backdrop-blur-md">
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-sm font-medium text-bone">
-                  Save Premium Glassmorphism Edition
+                  Unlock Clean Ultra-HD Glassmorphism Edition
                 </p>
                 <span className="font-mono text-base tabular-nums text-gold">
                   {DISPLAY_PRICES.child_glass}
                 </span>
               </div>
               <p className="mt-1 text-xs leading-relaxed text-mute">
-                One-time payment via Direct UPI QR (PhonePe, GPay, Paytm, BharatPe) with 0% gateway
-                fee.
+                Removes the watermark and unlocks crisp {format.width}×{format.height} PNG export via
+                Direct UPI QR (PhonePe, GPay, Paytm, BharatPe · 0% fee).
               </p>
               <div className="mt-3">
                 <UpiCheckout
@@ -314,7 +325,8 @@ export function ChildWallpaper() {
                     sku: "child_glass",
                   }}
                   name={childName}
-                  label={`Unlock Glassmorphism Edition — ${DISPLAY_PRICES.child_glass}`}
+                  label={`Unlock HD Edition — ${DISPLAY_PRICES.child_glass}`}
+                  onUnlocked={(url) => setUnlockedUrl(url)}
                 />
               </div>
             </div>
@@ -607,6 +619,69 @@ export function ChildWallpaper() {
           ) : null}
         </aside>
       </div>
+
+      {previewModalOpen && previewDataUrl ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Child Glassmorphism Full Preview"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-void/95 p-4 backdrop-blur-md"
+          onClick={() => setPreviewModalOpen(false)}
+        >
+          <div
+            className="relative flex max-h-[92dvh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-3xl border border-gold/25 bg-[#0a0c12] p-4 shadow-2xl sm:p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-gold">Live Glassmorphism Preview</p>
+                <p className="text-[11px] text-mute">
+                  {childName} · {format.width}×{format.height} · Free to preview, {DISPLAY_PRICES.child_glass} to download HD
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewModalOpen(false)}
+                aria-label="Close full preview"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-white/15 text-mute transition hover:border-gold/50 hover:text-bone"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <PreviewShield
+              protected={!unlockedUrl}
+              tone={themeId === "pearl" ? "dark" : "light"}
+              opacity={0.28}
+              className="mx-auto w-full max-w-[340px] rounded-2xl border border-white/20"
+            >
+              <img
+                src={previewDataUrl}
+                alt={`${childName} full glassmorphism preview`}
+                className="block w-full object-contain"
+                draggable={false}
+              />
+            </PreviewShield>
+
+            {unlockedUrl ? (
+              <button
+                type="button"
+                onClick={() =>
+                  void downloadPng(format.width, format.height, `nakshatra-glass-${safeSlug}-${format.id}.png`)
+                }
+                disabled={busy || !chart}
+                className="min-h-[46px] w-full rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold disabled:opacity-50"
+              >
+                {busy ? "Rendering Ultra-HD PNG…" : `Download Clean HD PNG (${format.width}×${format.height})`}
+              </button>
+            ) : (
+              <p className="text-center text-xs text-mute">
+                Close this preview and tap <strong className="text-gold">Unlock HD Edition — {DISPLAY_PRICES.child_glass}</strong> to remove the watermark and download.
+              </p>
+            )}
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }

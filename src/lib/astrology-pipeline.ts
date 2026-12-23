@@ -62,6 +62,9 @@ export interface InternalAstrologyReport {
     era: 'śaka' | 'vikram';
     nativeRashiName: string;
     nativeNakshatraName: string;
+    nativeLagnaRashiName: string;
+    samvatsara: string;
+    secondaryEra?: { label: string; value: string; note: string };
     nakshatraName?: string;
     newYearInfo?: { name: string; date: string; month: number };
   };
@@ -463,6 +466,9 @@ export function generateInternalReport(
       era: regionalCalculation.year.era,
       nativeRashiName: regionalCalculation.nativeRashiName,
       nativeNakshatraName: regionalCalculation.nativeNakshatraName,
+      nativeLagnaRashiName: regionalCalculation.nativeLagnaRashiName,
+      samvatsara: regionalCalculation.samvatsara,
+      ...(regionalCalculation.secondaryEra ? { secondaryEra: regionalCalculation.secondaryEra } : {}),
       nakshatraName: regional !== 'vedic' ? regionalNakshatraName : undefined,
       newYearInfo: {
         name: regionalCalculation.newYear.name,

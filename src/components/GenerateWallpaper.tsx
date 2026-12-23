@@ -6,11 +6,8 @@ import { LIFE_AREAS, type LifeArea } from '~/content/problems';
 import { buildYantraWallpaperSvg } from "~/lib/yantra-art";
 import { selectYantra } from "~/lib/yantra-selection";
 import { DISPLAY_PRICES } from "~/lib/pricing";
-import { buildWallpaperSvg, wallpaperFilename, type WallpaperOptions } from '~/lib/wallpaper';
-import {
-  DESKTOP, PHONE, downloadBlob, embeddedFontFaceCss, fontDataUris,
-  previewFontFaceCss, svgToPngBlob,
-} from '~/lib/exporter';
+import { buildWallpaperSvg, type WallpaperOptions } from '~/lib/wallpaper';
+import { DESKTOP, PHONE, previewFontFaceCss } from '~/lib/exporter';
 import { generateWallpaper, type Reading } from '~/server/ai';
 import AiReading from './AiReading';
 import { shouldCallAI } from '~/lib/qualification';
@@ -20,6 +17,9 @@ import { generateInternalReport, type InternalAstrologyReport } from '~/lib/astr
 import { Reveal, cx } from '~/lib/ui';
 import { UpiCheckout } from "~/components/UpiCheckout";
 import { useMotionPreference } from '~/components/MotionPreference';
+import { PreviewShield } from '~/components/PreviewShield';
+import { useRegional } from '~/components/RegionalProvider';
+import { userScopedKey } from '~/lib/user-storage';
 
 type WallpaperRequestData = BirthInput & {
   presetId?: string;
@@ -50,7 +50,7 @@ const KEYS_STORAGE = 'gogaji.keys';
 const readSavedKeys = (): AiKeys => {
   try {
     if (typeof localStorage === 'undefined') return {};
-    const parsed = JSON.parse(localStorage.getItem(KEYS_STORAGE) ?? '{}') as AiKeys;
+    const parsed = JSON.parse(localStorage.getItem(userScopedKey(KEYS_STORAGE)) ?? '{}') as AiKeys;
     return {
       gemini: typeof parsed.gemini === 'string' ? parsed.gemini : '',
       nvidia: typeof parsed.nvidia === 'string' ? parsed.nvidia : '',
@@ -59,7 +59,7 @@ const readSavedKeys = (): AiKeys => {
 };
 
 const persistKeys = (k: AiKeys) => {
-  try { if (typeof localStorage !== 'undefined') localStorage.setItem(KEYS_STORAGE, JSON.stringify(k)); }
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(userScopedKey(KEYS_STORAGE), JSON.stringify(k)); }
   catch { }
 };
 
@@ -76,7 +76,6 @@ interface GenerateWallpaperProps {
 
 export default function GenerateWallpaper({ chart, input, onClose }: GenerateWallpaperProps) {
   const [preset, setPreset] = useState(PRESETS[0].id);
-  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [useAI, setUseAI] = useState(false);
@@ -89,22 +88,32 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
   const [aiInfo, setAiInfo] = useState<string | null>(null);
   const [aiArtBg, setAiArtBg] = useState(true);
   const [focusAreas, setFocusAreas] = useState<string[]>([]);
+  const { system: globalRegionalSystem, stateName: globalStateName, isCustom: hasCustomRegion } = useRegional();
   const [aiKeys, setAiKeys] = useState<AiKeys>({ gemini: '', nvidia: '' });
-  const [regionalSystem, setRegionalSystem] = useState<RegionalSystem>('vedic');
+  const [regionalSystem, setRegionalSystem] = useState<RegionalSystem>(hasCustomRegion ? globalRegionalSystem : 'vedic');
   const [internalReport, setInternalReport] = useState<InternalAstrologyReport | null>(null);
   const [showReport, setShowReport] = useState(false);
+  useEffect(() => {
+    if (hasCustomRegion) setRegionalSystem(globalRegionalSystem);
+  }, [hasCustomRegion, globalRegionalSystem]);
   const [byokOpen, setByokOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const { paused } = useMotionPreference();
 
-  useEffect(() => { setAiKeys(readSavedKeys()); }, []);
+  useEffect(() => {
+    setAiKeys(readSavedKeys());
+    const onScope = () => setAiKeys(readSavedKeys());
+    const onClear = () => setAiKeys({ gemini: '', nvidia: '' });
+    window.addEventListener('nc:user-data-cleared', onClear);
+    window.addEventListener('nc:user-scope-changed', onScope);
+    return () => {
+      window.removeEventListener('nc:user-data-cleared', onClear);
+      window.removeEventListener('nc:user-scope-changed', onScope);
+    };
+  }, []);
 
-  const allAreasSelected = focusAreas.length === LIFE_AREAS.length;
   const toggleArea = (area: string) => {
-    setFocusAreas((cur) => (cur.includes(area) ? cur.filter((a) => a !== area) : [...cur, area]));
-  };
-  const toggleAllAreas = () => {
-    setFocusAreas(allAreasSelected ? [] : [...LIFE_AREAS]);
+    setFocusAreas((cur) => (cur[0] === area ? [] : [area]));
   };
 
   const updateKey = (field: keyof AiKeys, value: string) => {
@@ -112,6 +121,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
     next[field] = value;
     setAiKeys(next);
     persistKeys(next);
+    setUseAI(Boolean(next.gemini?.trim() || next.nvidia?.trim()));
   };
   const clearKey = (field: keyof AiKeys) => updateKey(field, '');
   const keysSaved = Boolean(aiKeys.gemini?.trim() || aiKeys.nvidia?.trim());
@@ -130,8 +140,8 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
           regionalSystem
         );
         setInternalReport(report);
-      } catch (e) {
-        console.error('Report generation failed:', e);
+      } catch {
+        setInternalReport(null);
       }
       setNote(`Wallpaper drawn for ${next.moonNakshatra.name} · pada ${next.moonPada}.`);
       try {
@@ -240,31 +250,6 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
   const previewSvg = showingPremium ? premiumSvg : svg;
   const previewError = showingPremium ? null : drawing.error;
 
-  const download = async (which: 'phone' | 'desktop') => {
-    const size = which === 'phone' ? PHONE : DESKTOP;
-    setBusy(which); setError(null);
-    try {
-      const uris = await fontDataUris();
-      const full = buildWallpaperSvg(renderOpts(chart, size.width, size.height, embeddedFontFaceCss(uris)));
-      const blob = await svgToPngBlob(full, size.width, size.height);
-      downloadBlob(blob, wallpaperFilename(chart, size.width, size.height));
-    } catch (err) {
-      setError(`Export failed: ${String(err)}`);
-    } finally { setBusy(null); }
-  };
-
-  const downloadAI = async () => {
-    if (!aiWallpaper) return;
-    setBusy('ai'); setError(null);
-    try {
-      const blob = await (await fetch(aiWallpaper.dataUrl)).blob();
-      const safe = input.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'wallpaper';
-      downloadBlob(blob, `nakshatra-canvas-ai-${safe}-${aiWallpaper.width}x${aiWallpaper.height}.png`);
-    } catch (err) {
-      setError(`Download failed: ${String(err)}`);
-    } finally { setBusy(null); }
-  };
-
   const g = GRAHAS[chart.rulingPlanet];
   const providerLabel = providerName(aiProvider);
 
@@ -342,35 +327,64 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                   </select>
                   <p className="mt-1 text-sm text-mute">
                     {REGIONAL_SYSTEMS.find((r) => r.id === regionalSystem)?.description}
+                    {hasCustomRegion ? ` · Synced from ${globalStateName}` : ''}
                   </p>
                 </div>
               </Reveal>
 
               <Reveal>
                 <div className="panel p-6">
-                  <h3 className="display text-lg font-semibold text-bone mb-4">Focus Areas</h3>
-                  <label className="flex items-center gap-2 text-sm text-bone mb-3">
-                    <input type="checkbox" checked={allAreasSelected} onChange={toggleAllAreas} className="h-4 w-4 accent-gold" />
-                    All-in-one · every area in one wallpaper
-                  </label>
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-                    {LIFE_AREAS.map((area) => (
-                      <label key={area} className="flex items-center gap-2 text-sm text-bone">
-                        <input type="checkbox" checked={focusAreas.includes(area)} onChange={() => toggleArea(area)} className="h-4 w-4 accent-gold" />
-                        {AREA_LABELS[area]}
-                      </label>
-                    ))}
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="display text-lg font-semibold text-bone">
+                      Primary Focus Area <span className="font-sans text-xs font-normal text-mute">(select one)</span>
+                    </h3>
+                    {focusAreas.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setFocusAreas([])}
+                        className="text-xs text-mute underline-offset-4 hover:text-gold hover:underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Primary focus area">
+                    {LIFE_AREAS.map((area) => {
+                      const selected = focusAreas[0] === area;
+                      return (
+                        <button
+                          key={area}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => toggleArea(area)}
+                          className={cx(
+                            'flex items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition',
+                            selected
+                              ? 'border-gold bg-gold/15 font-medium text-gold'
+                              : 'border-gold/20 bg-void/60 text-bone hover:border-gold/50'
+                          )}
+                        >
+                          <span className="truncate">{AREA_LABELS[area]}</span>
+                          <span
+                            aria-hidden="true"
+                            className={cx(
+                              'ml-2 h-3 w-3 shrink-0 rounded-full border',
+                              selected ? 'border-gold bg-gold' : 'border-bone/30'
+                            )}
+                          />
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </Reveal>
 
               <Reveal>
                 <div className="panel p-6">
-                  <div className="mb-3 flex items-center gap-2">
-                    <input id="use-ai-modal" type="checkbox" checked={useAI} onChange={(e) => setUseAI(e.target.checked)} className="h-4 w-4 accent-gold" />
-                    <label htmlFor="use-ai-modal" className="text-sm text-bone">AI reading & premium wallpaper</label>
-                  </div>
-                  <p className="text-xs text-mute/60 mb-3">Optional. The AI step calls an external model and sends your chart facts to it. Without it everything stays on your device.</p>
+                  <p className="text-xs text-mute/70 mb-3">
+                    Bring your own Gemini / NVIDIA keys (optional). Clean HD download of any generated or BYOK wallpaper is {DISPLAY_PRICES.standard}.
+                  </p>
 
                   <div className="mb-3 flex flex-wrap items-center gap-3">
                     <button
@@ -388,7 +402,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                   <div className="rounded-xl border border-gold/20 bg-void/40">
                     <button type="button" aria-expanded={byokOpen} onClick={() => setByokOpen((o) => !o)}
                       className="flex w-full items-center justify-between px-3 py-2 text-left text-xs text-mute hover:text-gold">
-                      <span>AI keys (bring your own)</span>
+                      <span>AI keys (bring your own · {DISPLAY_PRICES.standard} HD unlock)</span>
                       <span className="ml-2 shrink-0 text-[11px]">
                         {keysSaved ? <span className="text-jade">keys saved</span> : <span className="text-mute">not set</span>}
                       </span>
@@ -415,6 +429,31 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                           Free keys: Google AI Studio (aistudio.google.com/apikey) for reading ·
                           NVIDIA (build.nvidia.com, key starts with nvapi-) for artwork.
                         </p>
+                        <div className="mt-2 rounded-lg border border-gold/25 bg-gold/[0.06] p-2.5">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-[11px] font-medium text-gold">BYOK Clean Ultra-HD Unlock</span>
+                            <span className="font-mono text-xs text-gold">{DISPLAY_PRICES.standard}</span>
+                          </div>
+                          <p className="mt-1 text-[10px] leading-relaxed text-mute">
+                            Previewing with your own key is free. Pay {DISPLAY_PRICES.standard} via UPI to unlock spotless Ultra-HD download.
+                          </p>
+                          <div className="mt-2">
+                            <UpiCheckout
+                              purchase={{
+                                chartSummary: input.name ? `${input.name}'s BYOK kundli` : 'BYOK Vedic kundli wallpaper',
+                                conditions: aiReading?.condition ?? '',
+                                sku: 'standard',
+                                reading: aiReading?.reading ?? '',
+                                wallpaperPrompt: `${input.name || 'Chart'} ${preset} BYOK nakshatra wallpaper`,
+                                image: aiWallpaper ?? undefined,
+                                presetId: preset,
+                                focusAreas,
+                              }}
+                              name={input.name}
+                              label={`Unlock BYOK HD — ${DISPLAY_PRICES.standard}`}
+                            />
+                          </div>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -481,7 +520,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                                 ? `${internalReport.dasha.current.lord} (${internalReport.dasha.current.lordDevanagari})`
                                 : 'Not available'}
                             </span>
-                            {' '}({internalReport.dasha.balance.lord} · {internalReport.dasha.balance.yearsLeft} years)
+                            {' '}({internalReport.dasha.balance.lord} · {Number(internalReport.dasha.balance.yearsLeft).toFixed(2)} years)
                           </p>
                           <p className="mt-1 text-xs text-mute/60">
                             Next: {internalReport.dasha.next
@@ -511,6 +550,27 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                             <span className="text-xs">{internalReport.problemAnalysis.strengthScore}/100</span>
                           </div>
                         </div>
+                        <div className="rounded border border-gold/20 bg-gold/[0.05] p-3 text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="font-medium text-gold">
+                              {internalReport.regional.displayName} · {internalReport.regional.state}
+                            </span>
+                            <span className="font-mono text-[10px] text-gold/80">
+                              {internalReport.regional.reckoning} · {internalReport.regional.era} {internalReport.regional.year}
+                            </span>
+                          </div>
+                          <div className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+                            <div><span className="text-mute/70">Lagna</span><p className="font-medium text-bone">{internalReport.regional.nativeLagnaRashiName}</p></div>
+                            <div><span className="text-mute/70">Moon Rāśi</span><p className="font-medium text-bone">{internalReport.regional.nativeRashiName}</p></div>
+                            <div><span className="text-mute/70">Nakṣatra</span><p className="font-medium text-bone">{internalReport.regional.nativeNakshatraName}</p></div>
+                          </div>
+                          <p className="mt-2 text-[10px] text-mute">
+                            Month: {internalReport.regional.monthName} · Samvatsara: {internalReport.regional.samvatsara}
+                            {internalReport.regional.secondaryEra
+                              ? ` · ${internalReport.regional.secondaryEra.label}: ${internalReport.regional.secondaryEra.value}`
+                              : ''}
+                          </p>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -531,13 +591,13 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                     )}
                   </div>
                   <p className="mb-3 text-xs text-mute">{presetById(preset).blurb}</p>
-                  <div className="aspect-square rounded-xl overflow-hidden border border-gold/20 bg-void">
+                  <PreviewShield protected={true} tone={presetById(preset).dark ? "light" : "dark"} opacity={0.24} className="aspect-square rounded-xl border border-gold/20 bg-void">
                     {previewError ? (
                       <div className="flex h-full items-center justify-center p-4 text-center text-crimson text-sm">{previewError}</div>
                     ) : (
-                      <div className="w-full h-full" dangerouslySetInnerHTML={{ __html: previewSvg }} />
+                      <div className="w-full h-full [&_svg]:block [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: previewSvg }} />
                     )}
-                  </div>
+                  </PreviewShield>
                   {previewError && <p className="mt-2 text-xs text-crimson">{previewError}</p>}
                   {product === "yantra" && !premiumSvg && (
                     <p className="mt-2 rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
@@ -606,32 +666,10 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                     }}
                     name={input.name}
                   />
-                  <button
-                    onClick={() => download('phone')}
-                    disabled={busy !== null}
-                    className="w-full rounded-xl border border-gold/30 bg-void/60 px-4 py-3 font-serif text-base tracking-wide text-bone hover:border-gold hover:bg-gold/10 disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    {busy === 'phone' ? 'Generating…' : 'Download Phone (1080×1920)'}
-                  </button>
-                  <button
-                    onClick={() => download('desktop')}
-                    disabled={busy !== null}
-                    className="w-full rounded-xl border border-gold/30 bg-void/60 px-4 py-3 font-serif text-base tracking-wide text-bone hover:border-gold hover:bg-gold/10 disabled:opacity-50 flex items-center justify-center gap-2"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    {busy === 'desktop' ? 'Generating…' : 'Download Desktop (1920×1080)'}
-                  </button>
-                  {useAI && aiWallpaper && (
-                    <button
-                      onClick={downloadAI}
-                      disabled={busy === 'ai'}
-                      className="w-full rounded-xl border border-violet/30 bg-violet/10 px-4 py-3 font-serif text-base tracking-wide text-violet hover:border-violet hover:bg-violet/20 disabled:opacity-50 flex items-center justify-center gap-2"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                      {busy === 'ai' ? 'Downloading…' : 'Download AI Art Background'}
-                    </button>
-                  )}
+                  <p className="text-center text-xs leading-relaxed text-mute">
+                    Unlocking removes the watermark and grants clean {PHONE.width}×{PHONE.height} phone &amp;{" "}
+                    {DESKTOP.width}×{DESKTOP.height} 4K desktop exports.
+                  </p>
                   {error && <p className="text-xs text-crimson text-center">{error}</p>}
                   {!error && note && <p className="text-xs text-jade text-center">{note}</p>}
                 </div>

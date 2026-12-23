@@ -190,14 +190,23 @@ export function buildDeityMantraWallpaperSvg(opts: DeityWallpaperOptions): strin
     .join("");
 
   const watermarkLayer = opts.watermarked
-    ? `<g opacity="0.32" transform="rotate(-24 ${cx} ${H * 0.45})">
-         <text x="${cx}" y="${H * 0.36}" text-anchor="middle" font-family="Georgia, serif" font-size="${Math.round(W * 0.068)}" font-weight="700" letter-spacing="8" fill="#ffffff">PREVIEW ONLY</text>
-         <text x="${cx}" y="${H * 0.46}" text-anchor="middle" font-family="Georgia, serif" font-size="${Math.round(W * 0.042)}" font-weight="600" letter-spacing="4" fill="#f6db85">UNLOCK HD ₹199</text>
+    ? `<defs>
+         <pattern id="ncDeityWm" width="${Math.round(W * 0.34)}" height="${Math.round(H * 0.14)}" patternUnits="userSpaceOnUse" patternTransform="rotate(-28)">
+           <text x="${Math.round(W * 0.17)}" y="${Math.round(H * 0.048)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${Math.round(W * 0.025)}" font-weight="700" letter-spacing="3.5" fill="#fff7e6">NAKSHATRA CANVAS</text>
+           <text x="${Math.round(W * 0.17)}" y="${Math.round(H * 0.072)}" text-anchor="middle" font-family="monospace" font-size="${Math.round(W * 0.017)}" font-weight="600" letter-spacing="3.5" fill="#f6db85">PREVIEW · UNLOCK HD ₹199</text>
+           <text x="0" y="${Math.round(H * 0.118)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${Math.round(W * 0.024)}" font-weight="700" letter-spacing="3.2" fill="#fff7e6">NAKSHATRA CANVAS</text>
+           <text x="${Math.round(W * 0.34)}" y="${Math.round(H * 0.118)}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${Math.round(W * 0.024)}" font-weight="700" letter-spacing="3.2" fill="#fff7e6">NAKSHATRA CANVAS</text>
+         </pattern>
+       </defs>
+       <rect x="${innerX}" y="${innerY}" width="${innerW}" height="${innerH}" fill="url(#ncDeityWm)" opacity="0.26"/>
+       <g opacity="0.34" transform="rotate(-24 ${cx} ${H * 0.45})">
+         <text x="${cx}" y="${H * 0.39}" text-anchor="middle" font-family="Georgia, serif" font-size="${Math.round(W * 0.056)}" font-weight="700" letter-spacing="7" fill="#ffffff">NAKSHATRA CANVAS</text>
+         <text x="${cx}" y="${H * 0.455}" text-anchor="middle" font-family="Georgia, serif" font-size="${Math.round(W * 0.036)}" font-weight="600" letter-spacing="4" fill="#f6db85">PREVIEW · UNLOCK HD ₹199</text>
        </g>`
     : "";
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="geometricPrecision" text-rendering="geometricPrecision">
   <defs>
     <linearGradient id="frameGoldOuter" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="${p.goldLight}"/>

@@ -321,15 +321,9 @@ export async function upgradeAccount(
   input: SetPremiumInput,
   request: Request,
 ): Promise<SetPremiumResponse> {
-  const code = typeof input?.code === "string" ? input.code.trim() : "";
-  const bypassCode = process.env.PREMIUM_BYPASS_CODE?.trim() ?? "";
-
-  if (!code || !bypassCode || !safeEqual(code, bypassCode)) {
-    const rateError = await rateLimitCheck("premium", request);
-    if (rateError) {
-      return { ok: false, error: rateError };
-    }
-    return { ok: false, error: "Invalid premium code" };
+  const rateError = await rateLimitCheck("premium", request);
+  if (rateError) {
+    return { ok: false, error: rateError };
   }
 
   const token = await readSessionToken(request);
@@ -340,6 +334,13 @@ export async function upgradeAccount(
   const userId = await verifySession(token);
   if (!userId) {
     return { ok: false, error: "Not authenticated" };
+  }
+
+  const code = typeof input?.code === "string" ? input.code.trim() : "";
+  const bypassCode = process.env.PREMIUM_BYPASS_CODE?.trim() ?? "";
+
+  if (!code || !bypassCode || !safeEqual(code, bypassCode)) {
+    return { ok: false, error: "Invalid premium code" };
   }
 
   const result = await setUserPlan(userId, "premium");
@@ -435,7 +436,7 @@ export async function forcePasswordReset(
     // Ledger entry failure must not block the reset flow
   }
 
-  return { ok: true, token };
+  return { ok: true };
 }
 
 export async function resetPassword(

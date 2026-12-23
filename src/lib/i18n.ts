@@ -29,6 +29,7 @@ type TranslationKey =
   | "nav.regional"
   | "nav.jyotishaChat"
   | "nav.childWallpaper"
+  | "nav.liveLockscreen"
   | "nav.sky"
   | "nav.match"
   | "nav.atlas"
@@ -54,7 +55,11 @@ type TranslationKey =
   | "chat.title"
   | "chat.eyebrow"
   | "pricing.title"
-  | "pricing.eyebrow";
+  | "pricing.eyebrow"
+  | "gen.stylesLabel"
+  | "gen.emptyTitle"
+  | "gen.emptyBody"
+  | "gen.emptyCta";
 
 const EN: Record<TranslationKey, string> = {
   "nav.chart": "Chart",
@@ -68,6 +73,7 @@ const EN: Record<TranslationKey, string> = {
   "nav.regional": "Regional Vedic",
   "nav.jyotishaChat": "Jyotiṣa Chat",
   "nav.childWallpaper": "Child Wallpaper",
+  "nav.liveLockscreen": "Live Lockscreen",
   "nav.sky": "Live Sky",
   "nav.match": "Matchmaking",
   "nav.atlas": "Nakshatra Atlas",
@@ -95,6 +101,10 @@ const EN: Record<TranslationKey, string> = {
   "chat.eyebrow": "Persistent Chart Memory · English / Hinglish / हिंदी · Direct UPI Wallet",
   "pricing.title": "Start free, pay only for HD artwork",
   "pricing.eyebrow": "Simple INR pricing · Direct UPI QR (0% gateway fee)",
+  "gen.stylesLabel": "Aesthetic style presets",
+  "gen.emptyTitle": "Your live lock-screen preview",
+  "gen.emptyBody": "Fill in your birth details and tap below to render your exact yantra, nakṣatra & kundli artwork live.",
+  "gen.emptyCta": "Create my wallpaper",
 };
 
 const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>> = {
@@ -111,6 +121,7 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "nav.regional": "Regional Jyotiṣa",
     "nav.jyotishaChat": "Jyotiṣa Chat",
     "nav.childWallpaper": "Child Wallpaper",
+    "nav.liveLockscreen": "Live Lockscreen",
     "nav.sky": "Live Gochar",
     "nav.match": "Kundli Milan",
     "nav.atlas": "Nakshatra Atlas",
@@ -138,6 +149,10 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "chat.eyebrow": "Chart Memory · English / Hinglish / हिंदी · Direct UPI Wallet",
     "pricing.title": "Free shuru karein, sirf HD artwork ke liye pay karein",
     "pricing.eyebrow": "Seedha INR pricing · Direct UPI QR (0% gateway fee)",
+    "gen.stylesLabel": "Aesthetic style presets",
+    "gen.emptyTitle": "Aapka live lock-screen preview",
+    "gen.emptyBody": "Apni birth details bharein aur neeche tap karein — aapka exact yantra, nakṣatra aur kundli artwork yahin live banega.",
+    "gen.emptyCta": "Mera wallpaper banayein",
   },
   hi: {
     "nav.chart": "कुंडली",
@@ -151,6 +166,7 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "nav.regional": "क्षेत्रीय ज्योतिष",
     "nav.jyotishaChat": "ज्योतिष चैट",
     "nav.childWallpaper": "बाल वॉलपेपर",
+    "nav.liveLockscreen": "लाइव लॉकस्क्रीन",
     "nav.sky": "वर्तमान गोचर",
     "nav.match": "कुंडली मिलान",
     "nav.atlas": "नक्षत्र एटलस",
@@ -178,6 +194,10 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "chat.eyebrow": "कुंडली मेमोरी · English / Hinglish / हिंदी · Direct UPI वॉलेट",
     "pricing.title": "निःशुल्क शुरुआत करें, केवल HD कला का भुगतान करें",
     "pricing.eyebrow": "सरल INR मूल्य · Direct UPI QR (0% शुल्क)",
+    "gen.stylesLabel": "डिज़ाइन व एस्थेटिक स्टाइल",
+    "gen.emptyTitle": "आपका लाइव लॉक-स्क्रीन प्रीव्यू",
+    "gen.emptyBody": "अपना जन्म विवरण भरें और नीचे दबाएं — आपका सटीक यंत्र, नक्षत्र और कुंडली वॉलपेपर यहीं लाइव बनेगा।",
+    "gen.emptyCta": "मेरा वॉलपेपर बनाएं",
   },
   mr: {
     "nav.chart": "कुंडली",
@@ -191,6 +211,7 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "nav.regional": "प्रादेशिक ज्योतिष",
     "nav.jyotishaChat": "ज्योतिष संवाद",
     "nav.childWallpaper": "बाल वॉलपेपर",
+    "nav.liveLockscreen": "लाईव्ह लॉकस्क्रीन",
     "nav.match": "गुणमिलन",
     "region.activePrefix": "सक्रिय प्रादेशिक पद्धत:",
     "region.change": "प्रदेश बदला",
@@ -199,6 +220,10 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "regional.applyAll": "सर्व सेवांवर लागू करा",
     "chat.title": "कुंडली स्मरणासह ज्योतिष संवाद",
     "pricing.title": "मोफत सुरू करा, फक्त HD कलाकृतीसाठी पैसे द्या",
+    "gen.stylesLabel": "डिझाइन व सौंदर्य शैली",
+    "gen.emptyTitle": "तुमचा लाईव्ह लॉक-स्क्रीन प्रीव्ह्यू",
+    "gen.emptyBody": "जन्म तपशील भरा आणि खाली क्लिक करा — तुमचे अचूक यंत्र आणि कुंडली वॉलपेपर येथे लाईव्ह तयार होईल.",
+    "gen.emptyCta": "माझा वॉलपेपर बनवा",
   },
   gu: {
     "nav.chart": "કુંડળી",
@@ -212,6 +237,7 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "nav.regional": "પ્રાદેશિક જ્યોતિષ",
     "nav.jyotishaChat": "જ્યોતિષ ચેટ",
     "nav.childWallpaper": "બાળ વોલપેપર",
+    "nav.liveLockscreen": "લાઇવ લોકસ્ક્રીન",
     "nav.match": "ગુણમિલન",
     "region.activePrefix": "સક્રિય પ્રાદેશિક પદ્ધતિ:",
     "region.change": "પ્રદેશ બદલો",
@@ -220,6 +246,10 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "regional.applyAll": "સમગ્ર એપ પર લાગુ કરો",
     "chat.title": "કુંડળી મેમરી સાથે જ્યોતિષ ચેટ",
     "pricing.title": "મફત શરૂ કરો, ફક્ત HD આર્ટવર્ક માટે ચૂકવો",
+    "gen.stylesLabel": "ડિઝાઇન અને એસ્થેટિક સ્ટાઇલ",
+    "gen.emptyTitle": "તમારું લાઇવ લોક-સ્ક્રીન પ્રિવ્યૂ",
+    "gen.emptyBody": "જન્મ વિગતો ભરો અને નીચે દબાવો — તમારું સચોટ યંત્ર અને કુંડળી વોલપેપર અહીં લાઇવ બનશે.",
+    "gen.emptyCta": "મારું વોલપેપર બનાવો",
   },
   ta: {
     "nav.chart": "ஜாதகம்",
@@ -233,6 +263,7 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "nav.regional": "மண்டல ஜோதிடம்",
     "nav.jyotishaChat": "ஜோதிட உரையாடல்",
     "nav.childWallpaper": "குழந்தை வால்பேப்பர்",
+    "nav.liveLockscreen": "நேரடி பூட்டுத்திரை",
     "nav.match": "திருமணப் பொருத்தம்",
     "region.activePrefix": "செயலில் உள்ள முறை:",
     "region.change": "மாற்று",
@@ -241,6 +272,10 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "regional.applyAll": "எல்லா சேவைகளிலும் பயன்படுத்து",
     "chat.title": "ஜாதக நினைவோடு ஜோதிட உரையாடல்",
     "pricing.title": "இலவசமாக தொடங்குங்கள், HD படத்திற்கு மட்டுமே கட்டணம்",
+    "gen.stylesLabel": "வடிவமைப்பு & அழகியல் பாணிகள்",
+    "gen.emptyTitle": "உங்கள் நேரடி திரை முன்னோட்டம்",
+    "gen.emptyBody": "பிறப்பு விவரங்களை உள்ளிட்டு கீழே அழுத்துங்கள் — உங்கள் யந்திரம் மற்றும் ஜாதக வால்பேப்பர் இங்கே நேரடியாக உருவாகும்.",
+    "gen.emptyCta": "என் வால்பேப்பரை உருவாக்கு",
   },
   bn: {
     "nav.chart": "কুষ্ঠী",
@@ -254,6 +289,7 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "nav.regional": "আঞ্চলিক জ্যোতিষ",
     "nav.jyotishaChat": "জ্যোতিষ চ্যাট",
     "nav.childWallpaper": "শিশু ওয়ালপেপার",
+    "nav.liveLockscreen": "লাইভ লকস্ক্রিন",
     "nav.match": "যোটক বিচার",
     "region.activePrefix": "সক্রিয় আঞ্চলিক পদ্ধতি:",
     "region.change": "পরিবর্তন করুন",
@@ -262,6 +298,10 @@ const TRANSLATIONS: Record<AppLanguage, Partial<Record<TranslationKey, string>>>
     "regional.applyAll": "সমগ্র অ্যাপে প্রয়োগ করুন",
     "chat.title": "কুষ্ঠী স্মৃতিসহ জ্যোতিষ চ্যাট",
     "pricing.title": "বিনামূল্যে শুরু করুন, কেবল HD আর্টওয়ার্কের মূল্য দিন",
+    "gen.stylesLabel": "ডিজাইন ও নান্দনিক স্টাইল",
+    "gen.emptyTitle": "আপনার লাইভ লক-স্ক্রিন প্রিভিউ",
+    "gen.emptyBody": "জন্ম বিবরণ দিন এবং নিচে ক্লিক করুন — আপনার সঠিক যন্ত্র ও কুষ্ঠী ওয়ালপেপার এখানে লাইভ তৈরি হবে।",
+    "gen.emptyCta": "আমার ওয়ালপেপার তৈরি করুন",
   },
 };
 

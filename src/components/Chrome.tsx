@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
-import { ChevronDown, Globe, Menu, X } from 'lucide-react';
+import { ChevronDown, Globe, Menu, User, X } from 'lucide-react';
 import { cx } from '~/lib/ui';
 import { ClientOnly } from '~/components/ui/ClientOnly';
 import { MotionToggle } from '~/components/MotionPreference';
 import { useRegional } from '~/components/RegionalProvider';
 import { useLanguage } from '~/components/LanguageProvider';
+import { useAuth } from '~/hooks/useAuth';
 import { LANGUAGE_OPTIONS, type TranslationKey } from '~/lib/i18n';
 
 /**
@@ -56,6 +57,7 @@ const PRIMARY_LINKS: readonly { to: string; key: TranslationKey }[] = [
 
 const MORE_LINKS: readonly { to: string; key: TranslationKey }[] = [
   { to: '/deity-wallpaper', key: 'nav.deityMantra' },
+  { to: '/live-lockscreen', key: 'nav.liveLockscreen' },
   { to: '/regional', key: 'nav.regional' },
   { to: '/jyotisha-chat', key: 'nav.jyotishaChat' },
   { to: '/child-wallpaper', key: 'nav.childWallpaper' },
@@ -80,6 +82,7 @@ const ALL_LINKS: readonly { to: string; key: TranslationKey }[] = [
 export function Nav() {
   const location = useLocation();
   const { lang, setLang, t } = useLanguage();
+  const { user } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
   const moreRef = useRef<HTMLDetailsElement | null>(null);
   const langRef = useRef<HTMLDetailsElement | null>(null);
@@ -208,6 +211,15 @@ export function Nav() {
           </details>
 
           <Link
+            to="/account"
+            className="hidden min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-gold/25 bg-void/80 px-3 text-xs font-medium text-bone transition-colors hover:border-gold/60 hover:text-gold sm:inline-flex"
+            aria-label={user ? `Account (${user.email})` : 'Sign in or create free account'}
+          >
+            <User size={13} className="text-gold shrink-0" aria-hidden="true" />
+            <span>{user ? user.email.split('@')[0].slice(0, 12) : 'Sign in'}</span>
+          </Link>
+
+          <Link
             to="/chart"
             className="hidden min-h-[40px] items-center justify-center whitespace-nowrap rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2 text-sm font-medium text-void transition-colors hover:from-gold-light hover:to-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/80 sm:inline-flex"
           >
@@ -254,11 +266,12 @@ export function Nav() {
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2.5">
             <Link
-              to="/pricing"
+              to="/account"
               onClick={() => setMobileOpen(false)}
-              className="flex min-h-[44px] items-center justify-center rounded-xl border border-gold/30 px-4 py-2 text-sm text-bone transition-colors hover:border-gold hover:text-gold"
+              className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-gold/30 px-4 py-2 text-sm text-bone transition-colors hover:border-gold hover:text-gold"
             >
-              {t('nav.pricing')}
+              <User size={14} className="text-gold" aria-hidden="true" />
+              <span>{user ? 'Account' : 'Sign in (Free)'}</span>
             </Link>
             <Link
               to="/chart"

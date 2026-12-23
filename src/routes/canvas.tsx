@@ -10,7 +10,6 @@ import AspectTable from '~/components/AspectTable';
 import { Reveal, Readout, Divider, cx } from '~/lib/ui';
 import { calculateDasha, computeAspects, computePanchang, computeVargaChart, dms, vimshottariDasha, type Aspect, type Chart, type Placement, type VargaChart, type VargaKey } from '~/lib/astro';
 import { GRAHAS, RASHIS, NAKSHATRAS, type PlanetKey } from '~/content/vedic-mapping';
-import { downloadBlob, embeddedFontFaceCss, fontDataUris, svgToPngBlob } from '~/lib/exporter';
 import { createFileRoute } from '@tanstack/react-router';
 import { useChart } from '~/components/ChartProvider';
 
@@ -226,7 +225,6 @@ function CanvasPage() {
   const [selectedNakshatra, setSelectedNakshatra] = useState<number | null>(null);
   const [showGenerate, setShowGenerate] = useState(false);
   const chartStageRef = useRef<HTMLDivElement | null>(null);
-  const [exportState, setExportState] = useState<'idle' | 'working' | 'done' | 'error'>('idle');
 
   useEffect(() => {
     const raw = search.chart as unknown;
@@ -268,64 +266,6 @@ function CanvasPage() {
   const houseEntry = selectedHouse !== null ? chart.houses[selectedHouse - 1] : null;
   const houseSign = houseEntry ? RASHIS[houseEntry.signIndex] : null;
   const houseLord = houseSign ? GRAHAS[houseSign.lord] : null;
-  const chartName = chart.input.name || 'chart';
-
-  async function downloadChartPng(): Promise<void> {
-    const stage = chartStageRef.current;
-    if (!stage) {
-      setExportState('error');
-      return;
-    }
-    setExportState('working');
-    try {
-      const svgEl = stage.querySelector('svg');
-      let fontCss = '';
-      try {
-        const uris = await fontDataUris();
-        fontCss = embeddedFontFaceCss(uris);
-      } catch {
-        fontCss = '';
-      }
-      let markup: string;
-      if (svgEl) {
-        const clone = svgEl.cloneNode(true) as SVGSVGElement;
-        clone.setAttribute('width', '2400');
-        clone.setAttribute('height', '2400');
-        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-        styleEl.textContent = fontCss;
-        clone.insertBefore(styleEl, clone.firstChild);
-        markup = new XMLSerializer().serializeToString(clone);
-        markup = markup.replace(/font-family="Cinzel, serif"/g, "font-family=\"Cinzel, 'Noto Sans Devanagari', serif\"");
-        markup = markup.replace(/font-family="IBM Plex Mono, monospace"/g, "font-family=\"'IBM Plex Mono', 'Noto Sans Devanagari', monospace\"");
-      } else {
-        const bounds = stage.getBoundingClientRect();
-        const width = Math.max(1, Math.ceil(Math.max(stage.scrollWidth, bounds.width)));
-        const height = Math.max(1, Math.ceil(Math.max(stage.scrollHeight, bounds.height)));
-        const scale = Math.min(2400 / width, 2400 / height);
-        const offsetX = (2400 - width * scale) / 2;
-        const offsetY = (2400 - height * scale) / 2;
-        const clone = stage.cloneNode(true) as HTMLElement;
-        clone.style.width = `${width}px`;
-        clone.style.margin = '0';
-        const css = Array.from(document.styleSheets).flatMap((sheet) => {
-          try {
-            return Array.from(sheet.cssRules, (rule) => rule.cssText);
-          } catch {
-            return [];
-          }
-        }).join('\n');
-        const embeddedCss = `${fontCss}\n${css}`.replace(/&/g, '&').replace(/</g, '<');
-        markup = `<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="2400" viewBox="0 0 2400 2400"><foreignObject width="2400" height="2400"><div xmlns="http://www.w3.org/1999/xhtml" style="width:2400px;height:2400px;background:#070a12;overflow:hidden"><style>${embeddedCss}</style><div style="position:absolute;left:${offsetX}px;top:${offsetY}px;width:${width}px;transform:scale(${scale});transform-origin:0 0">${clone.outerHTML}</div></div></foreignObject></svg>`;
-      }
-      const blob = await svgToPngBlob(markup, 2400, 2400);
-      const safe = chartName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-      downloadBlob(blob, `nakshatra-canvas-${view}-${safe}.png`);
-      setExportState('done');
-    } catch {
-      setExportState('error');
-    }
-  }
 
   return (
     <>
@@ -342,16 +282,6 @@ function CanvasPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={downloadChartPng}
-              disabled={exportState === 'working'}
-              className="rounded-xl border border-gold/30 bg-void/60 px-4 py-2 font-serif text-sm tracking-wide text-bone hover:border-gold hover:bg-gold/10 disabled:opacity-60 nc-press"
-            >
-              {exportState === 'working' ? 'Rendering' : 'Download PNG'}
-            </button>
-            {exportState === 'done' && <span className="mono text-[10px] uppercase tracking-[0.2em] text-jade">PNG saved</span>}
-            {exportState === 'error' && <span className="mono text-[10px] uppercase tracking-[0.2em] text-crimson">Export failed</span>}
             <button
               type="button"
               onClick={() => setShowGenerate(true)}

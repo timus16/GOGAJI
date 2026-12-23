@@ -1,9 +1,11 @@
 export const DISPLAY_PRICES = {
   standard: "₹99",
+  chart_hd: "₹49",
   yantra: "₹199",
   child_glass: "₹199",
   deity_mantra: "₹199",
   regional_pack: "₹299",
+  samudrika_report: "₹99",
 } as const;
 
 export const SUBSCRIPTION_DISPLAY_PLANS = [

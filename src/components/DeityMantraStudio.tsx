@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Download, Sparkles } from "lucide-react";
+import { PreviewShield } from "~/components/PreviewShield";
 import { useChart } from "~/components/ChartProvider";
 import { useLanguage } from "~/components/LanguageProvider";
 import { useRegional } from "~/components/RegionalProvider";
@@ -137,15 +138,15 @@ export function DeityMantraStudio() {
         ? await fetchImageAsDataUri(recommendation.deity.artImagePath)
         : undefined;
       const hdSvg = buildDeityMantraWallpaperSvg({
-        width: 1440,
-        height: 1920,
+        width: 1800,
+        height: 2400,
         rec: recommendation,
         devoteeName,
         regionalLabel: stateName ? `${tradition.language} Tradition` : undefined,
         watermarked: false,
         artDataUri,
       });
-      const blob = await svgToPngBlob(hdSvg, 1440, 1920);
+      const blob = await svgToPngBlob(hdSvg, 1800, 2400);
       downloadBlob(
         blob,
         `nakshatra-${recommendation.deity.id}-mantra-hd.png`,
@@ -361,14 +362,18 @@ export function DeityMantraStudio() {
         {/* Right: Live Framed Temple Preview + Chart Grounding + ₹199 Download Unlock */}
         <section aria-label="Deity mantra wallpaper preview" className="space-y-6">
           <div className="grid items-start gap-6 md:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
-            <div className="mx-auto w-full max-w-[420px] overflow-hidden rounded-2xl border border-gold/25 bg-[#0a0a0f] shadow-2xl">
+            <PreviewShield
+              protected={!unlockedUrl}
+              showWatermark={false}
+              className="mx-auto w-full max-w-[420px] rounded-2xl border border-gold/25 bg-[#0a0a0f] shadow-2xl"
+            >
               {generated ? (
                 <div
                   className="w-full [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
                   dangerouslySetInnerHTML={{ __html: previewSvg }}
                 />
               ) : null}
-            </div>
+            </PreviewShield>
 
             <div className="space-y-5">
               <div className="rounded-2xl border border-gold/20 bg-white/[0.02] p-5">
@@ -446,7 +451,7 @@ export function DeityMantraStudio() {
                       className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-5 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold disabled:opacity-60"
                     >
                       <Download size={16} aria-hidden="true" />
-                      <span>{downloading ? "Preparing HD PNG…" : "Download Clean HD PNG (1440×1920)"}</span>
+                      <span>{downloading ? "Preparing Ultra-HD PNG…" : "Download Clean Ultra-HD PNG (1800×2400)"}</span>
                     </button>
                   </div>
                 ) : (
@@ -458,7 +463,7 @@ export function DeityMantraStudio() {
                       </span>
                     </div>
                     <p className="text-xs leading-relaxed text-mute">
-                      Removes the preview watermark and downloads a crisp 1440×1920 framed
+                      Removes the preview watermark and downloads a crisp 1800×2400 print-grade
                       Tanjore-style temple wallpaper with your exact Devanagari &amp; Roman Bīja
                       Mantra. Zero UTR typing — Direct UPI QR auto-confirms.
                     </p>

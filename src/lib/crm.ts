@@ -1,5 +1,6 @@
-﻿import type { BirthInput } from "~/lib/astro";
+import type { BirthInput } from "~/lib/astro";
 import { computeChart } from "~/lib/astro";
+import { userScopedKey } from "~/lib/user-storage";
 
 /**
  * CRM schema for lead capture. Every form submission is captured, regardless
@@ -49,37 +50,23 @@ export function captureSubmit(
     ...data,
   };
 
-  // Transient path: no consent, no storage, no PII in the console.
+  // Transient path: no consent, no storage, no console output.
   if (!consent) {
-    console.log("[CRM] Transient lead captured (no AI opt-in): nothing stored, nothing logged.");
     return record;
   }
 
-  // Console log for immediate dev feedback
-  console.log("[CRM] Lead captured:", {
-    id: record.id,
-    name: record.input.name,
-    place: record.input.place,
-    nakshatra: record.nakshatra,
-    intent: record.intent,
-    provider: record.provider ?? "none",
-    error: record.error ?? "none",
-  });
-
-  // Persist to localStorage for dev inspection
+  // Persist strictly inside the active user's localStorage namespace.
   try {
-    const key = `lead_${record.id}`;
+    const key = userScopedKey(`lead_${record.id}`);
     localStorage.setItem(key, JSON.stringify(record));
 
-    // Also maintain a lead index for easy retrieval
-    const indexKey = "lead_index";
+    const indexKey = userScopedKey("lead_index");
     const index = JSON.parse(localStorage.getItem(indexKey) ?? "[]") as string[];
     index.push(record.id);
-    // Keep only last 100 leads in browser storage
     const trimmed = index.slice(-100);
     localStorage.setItem(indexKey, JSON.stringify(trimmed));
-  } catch (e) {
-    console.warn("[CRM] Failed to persist to localStorage:", e);
+  } catch {
+    // Storage unavailable — keep record in memory only.
   }
 
   // TODO: In production, POST to /api/crm or write directly to your database:
@@ -111,25 +98,22 @@ export function computeNakshatra(input: BirthInput): string {
  */
 export function getAllLeads(): LeadCapture[] {
   try {
-    const indexKey = "lead_index";
+    const indexKey = userScopedKey("lead_index");
     const index = JSON.parse(localStorage.getItem(indexKey) ?? "[]") as string[];
     const leads: LeadCapture[] = [];
 
     for (const id of index) {
-      const key = `lead_${id}`;
+      const key = userScopedKey(`lead_${id}`);
       const raw = localStorage.getItem(key);
       if (raw) {
         const lead = JSON.parse(raw) as LeadCapture;
-        // Rehydrate Date object
         lead.timestamp = new Date(lead.timestamp);
         leads.push(lead);
       }
     }
 
-    // Most recent first
     return leads.reverse();
-  } catch (e) {
-    console.warn("[CRM] Failed to retrieve leads:", e);
+  } catch {
     return [];
   }
 }

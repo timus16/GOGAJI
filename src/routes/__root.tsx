@@ -11,6 +11,7 @@ import { ChartProvider } from '~/components/ChartProvider';
 import { RegionalProvider } from '~/components/RegionalProvider';
 import { LanguageProvider } from '~/components/LanguageProvider';
 import { MotionProvider } from '~/components/MotionPreference';
+import { AuthProvider } from '~/hooks/useAuth';
 import { StudioErrorBoundary } from '~/components/StudioErrorBoundary';
 import { ToastContainer } from '~/components/ui/Toast';
 
@@ -172,6 +173,10 @@ const RootRoute = createRootRoute({
         href: 'https://fonts.gstatic.com',
         crossOrigin: 'anonymous',
       },
+      {
+        rel: 'stylesheet',
+        href: 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap',
+      },
     ],
   }),
   component: () => (
@@ -191,29 +196,31 @@ const RootRoute = createRootRoute({
           Skip to main content
         </a>
         <MotionProvider>
-          <LanguageProvider>
-            <RegionalProvider>
-              <ChartProvider>
-                <div className="letterbox letterbox-top" aria-hidden="true" />
-                <div className="letterbox letterbox-bottom" aria-hidden="true" />
+          <AuthProvider>
+            <LanguageProvider>
+              <RegionalProvider>
+                <ChartProvider>
+                  <div className="letterbox letterbox-top" aria-hidden="true" />
+                  <div className="letterbox letterbox-bottom" aria-hidden="true" />
 
-                <Nav />
+                  <Nav />
 
-                <main id="main-content" className="relative z-10 pt-16 pb-20 md:pt-20 md:pb-28">
-                  <RegionalModeBar />
-                  <StudioErrorBoundary fallback={<div className="panel p-6 text-center"><p>Page failed to load. <button onClick={() => window.location.reload()}>Refresh</button></p></div>}>
-                    <Outlet />
-                  </StudioErrorBoundary>
-                </main>
+                  <main id="main-content" className="relative z-10 pt-16 pb-20 md:pt-20 md:pb-28">
+                    <RegionalModeBar />
+                    <StudioErrorBoundary fallback={<div className="panel p-6 text-center"><p>Page failed to load. <button onClick={() => window.location.reload()}>Refresh</button></p></div>}>
+                      <Outlet />
+                    </StudioErrorBoundary>
+                  </main>
 
-                <Footer />
+                  <Footer />
 
-                <Scripts />
+                  <Scripts />
 
-                <ToastContainer />
-              </ChartProvider>
-            </RegionalProvider>
-          </LanguageProvider>
+                  <ToastContainer />
+                </ChartProvider>
+              </RegionalProvider>
+            </LanguageProvider>
+          </AuthProvider>
         </MotionProvider>
       </body>
     </html>

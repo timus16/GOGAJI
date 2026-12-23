@@ -25,30 +25,43 @@ export function ChartProvider({ children }: { children: ReactNode }) {
   const [birthInput, setBirthInput] = useState<BirthInput | null>(null);
   const [ready, setReady] = useState(false);
 
-  useEffect(() => {
+  const hydrateFromStore = useCallback(() => {
     const stored = loadActiveChart();
     if (stored) {
       setChartState(stored.chart);
       setBirthInput(stored.birthInput);
+    } else {
+      setChartState(null);
+      setBirthInput(null);
     }
     setReady(true);
   }, []);
 
   useEffect(() => {
+    hydrateFromStore();
+  }, [hydrateFromStore]);
+
+  useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== ACTIVE_CHART_KEY) return;
-      const stored = loadActiveChart();
-      if (stored) {
-        setChartState(stored.chart);
-        setBirthInput(stored.birthInput);
-      } else {
-        setChartState(null);
-        setBirthInput(null);
-      }
+      if (event.key && !event.key.startsWith(ACTIVE_CHART_KEY)) return;
+      hydrateFromStore();
+    };
+    const onUserCleared = () => {
+      setChartState(null);
+      setBirthInput(null);
+    };
+    const onScopeChanged = () => {
+      hydrateFromStore();
     };
     window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+    window.addEventListener('nc:user-data-cleared', onUserCleared);
+    window.addEventListener('nc:user-scope-changed', onScopeChanged);
+    return () => {
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('nc:user-data-cleared', onUserCleared);
+      window.removeEventListener('nc:user-scope-changed', onScopeChanged);
+    };
+  }, [hydrateFromStore]);
 
   const setChart = useCallback(
     (next: Chart, nextBirthInput?: BirthInput) => {

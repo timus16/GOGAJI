@@ -4,8 +4,8 @@
  * fonts embedded as data URIs so an exported image can never fall back to
  * tofu — the Devanagari mantra is baked into the file, not fetched at view time.
  */
-export const PHONE = { width: 1170, height: 2532 };
-export const DESKTOP = { width: 2560, height: 1440 };
+export const PHONE = { width: 1440, height: 3120 };
+export const DESKTOP = { width: 3840, height: 2160 };
 
 const FONT_FILES = {
   dev: "/fonts/noto-sans-devanagari-400.woff2",
@@ -72,8 +72,10 @@ export async function svgToPngBlob(svg: string, width: number, height: number): 
   canvas.height = height;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("no 2d context");
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.drawImage(img, 0, 0, width, height);
-  const blob: Blob | null = await new Promise((res) => canvas.toBlob(res, "image/png"));
+  const blob: Blob | null = await new Promise((res) => canvas.toBlob(res, "image/png", 1.0));
   if (!blob) throw new Error("toBlob returned null");
   return blob;
 }

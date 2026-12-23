@@ -2,6 +2,15 @@ import { useState, useEffect, useCallback } from "react";
 import { Link } from "@tanstack/react-router";
 import { gsap } from "gsap";
 import { ChevronRight, Sparkles, Shield, Eye, Compass, Loader2 } from "lucide-react";
+import { PreviewShield } from "~/components/PreviewShield";
+
+const STUDIO_THEMES = [
+  { id: "sandalwood", label: "Sandalwood", swatch: "linear-gradient(135deg,#1d160f,#dfbe80)" },
+  { id: "indigo", label: "Indigo Night", swatch: "linear-gradient(135deg,#0c152e,#95a9dc)" },
+  { id: "emerald", label: "Tulsi Emerald", swatch: "linear-gradient(135deg,#0d251d,#8cc2a5)" },
+  { id: "lotus", label: "Lotus Dusk", swatch: "linear-gradient(135deg,#25131d,#e4b4a8)" },
+] as const;
+type StudioThemeId = (typeof STUDIO_THEMES)[number]["id"];
 
 interface BirthInput {
   name: string;
@@ -41,10 +50,30 @@ export default function HeroNicheA() {
     namingSyllableDevanagari: string;
   } | null>(null);
   const [maxDate, setMaxDate] = useState<string | undefined>(undefined);
+  const [studioTheme, setStudioTheme] = useState<StudioThemeId>("sandalwood");
 
   useEffect(() => {
     setMaxDate(new Date().toISOString().split("T")[0]);
+    try {
+      const saved = localStorage.getItem("nc.studioTheme") as StudioThemeId | null;
+      if (saved && STUDIO_THEMES.some((t) => t.id === saved)) {
+        setStudioTheme(saved);
+        document.documentElement.dataset.studioTheme = saved;
+      }
+    } catch {
+      /* ignore */
+    }
   }, []);
+
+  const selectTheme = (id: StudioThemeId) => {
+    setStudioTheme(id);
+    document.documentElement.dataset.studioTheme = id;
+    try {
+      localStorage.setItem("nc.studioTheme", id);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const canPreview =
     Boolean(formData.name.trim()) &&
@@ -146,9 +175,13 @@ export default function HeroNicheA() {
   };
 
   return (
-    <section className="relative overflow-hidden bg-void">
+    <section className="relative overflow-hidden bg-void transition-colors duration-500">
       <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_55%_at_50%_-15%,rgba(232,180,58,0.1)_0%,transparent_70%),radial-gradient(ellipse_55%_40%_at_85%_100%,rgba(212,72,40,0.06)_0%,transparent_60%)]"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 80% 55% at 50% -15%, var(--studio-aura-1, rgba(223,190,128,0.12)) 0%, transparent 70%), radial-gradient(ellipse 55% 40% at 85% 100%, var(--studio-aura-2, rgba(180,114,72,0.08)) 0%, transparent 60%)",
+        }}
         aria-hidden="true"
       />
 
@@ -156,15 +189,36 @@ export default function HeroNicheA() {
         <div className="grid items-stretch gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
           <div className="flex flex-col justify-center space-y-6">
             <div className="hero-reveal space-y-4">
-              <p className="text-xs font-medium tracking-wide text-saffron">
-                Lāhiri ayanāṃśa · Whole-sign houses · Vimśottarī daśā
-              </p>
-              <h1 className="font-heading text-balance text-4xl font-bold leading-[1.08] tracking-tight text-parchment sm:text-5xl lg:text-6xl">
-                Your child&apos;s nakshatra, drawn as sacred art
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs font-medium tracking-wide text-saffron">
+                  Lāhiri ayanāṃśa · Whole-sign houses · Vimśottarī daśā
+                </p>
+                <div className="flex items-center gap-1.5" role="group" aria-label="Studio calm color atmosphere">
+                  {STUDIO_THEMES.map((item) => {
+                    const active = studioTheme === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => selectTheme(item.id)}
+                        title={item.label}
+                        aria-label={`${item.label} theme`}
+                        aria-pressed={active}
+                        className={`h-5 w-5 rounded-full border transition ${
+                          active ? "scale-110 border-gold ring-2 ring-gold/40" : "border-white/25 opacity-75 hover:opacity-100"
+                        }`}
+                        style={{ background: item.swatch }}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
+              <h1 className="font-heading text-balance text-4xl font-medium leading-[1.06] tracking-normal text-parchment sm:text-5xl lg:text-[4.15rem]">
+                Your child&apos;s nakshatra, <em className="font-normal italic text-saffron-light">drawn as sacred art</em>
               </h1>
               <p className="max-w-xl text-base leading-relaxed text-parchment-dim sm:text-lg">
                 Generate a precise Vedic birth chart, planetary yantra, and naming syllable wallpaper
-                directly from birth date, time, and place — free to preview and download.
+                directly from birth date, time, and place — free to preview live. Unlock clean Ultra-HD downloads from ₹99.
               </p>
             </div>
 
@@ -284,7 +338,7 @@ export default function HeroNicheA() {
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-parchment-dim">
-                <span>Free chart &amp; PNG download · HD AI unlocks from ₹99</span>
+                <span>Free live preview · Clean Ultra-HD downloads from ₹99</span>
                 <Link to="/pricing" className="text-saffron underline-offset-4 hover:underline">
                   See pricing →
                 </Link>
@@ -299,13 +353,14 @@ export default function HeroNicheA() {
                 <span className="text-saffron">{chartData ? chartData.nakshatra : "Sample · Rohiṇī"}</span>
               </div>
 
-              <div className="relative aspect-[3/4] overflow-hidden bg-[#070503]">
+              <PreviewShield protected={true} tone="light" opacity={0.26} className="aspect-[3/4] bg-[#070503]">
                 {previewImage ? (
                   <img
                     src={previewImage}
                     alt={`${formData.name || "Birth chart"} personalized Vedic wallpaper preview`}
                     referrerPolicy="no-referrer"
                     className="h-full w-full object-cover"
+                    draggable={false}
                   />
                 ) : (
                   <div className="relative flex h-full w-full flex-col justify-between p-7 text-parchment">
@@ -314,6 +369,7 @@ export default function HeroNicheA() {
                       alt="Golden Sri Yantra and nakshatra constellation preview"
                       referrerPolicy="no-referrer"
                       className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+                      draggable={false}
                     />
                     <div
                       className="pointer-events-none absolute inset-0 bg-gradient-to-b from-void/80 via-void/35 to-void/90"
@@ -338,14 +394,14 @@ export default function HeroNicheA() {
                 )}
 
                 {previewLoading && (
-                  <div className="absolute inset-0 z-10 flex items-center justify-center bg-void/80 backdrop-blur-sm">
+                  <div className="absolute inset-0 z-30 flex items-center justify-center bg-void/85 backdrop-blur-sm">
                     <div className="text-center">
                       <Loader2 className="mx-auto h-8 w-8 animate-spin text-saffron" aria-hidden="true" />
                       <p className="mt-3 text-sm text-parchment">Computing birth chart…</p>
                     </div>
                   </div>
                 )}
-              </div>
+              </PreviewShield>
             </div>
           </div>
         </div>

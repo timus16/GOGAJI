@@ -1,4 +1,4 @@
-﻿// Regional reckoning and new-years are standard published pañchāṅga practice;
+// Regional reckoning and new-years are standard published pañchāṅga practice;
 // language renderings and deity traditions compiled for product use —
 // PROVISIONAL pending Jyotiṣa review.
 
@@ -54,10 +54,10 @@ const NAKS_BN = ["অশ্বিনী","ভরণী","কৃত্তিক�
 const RASHI_GU = ["મેષ","વૃષભ","મિથુન","કર્ક","સિંહ","કન્યા","તુલા","વૃશ્ચિક","ધનુ","મકર","કુંભ","મીન"];
 const NAKS_GU = ["અશ્વિની","ભરણી","કૃતિકા","રોહિણી","મૃગશિર્ષ","અર્દ્રા","પુનર્વસુ","પુષ્ય","અશ્લેષા","મઘા","પૂર્વ ફાલ્ગુની","ઉત્તર ફાલ્ગુની","હસ્ત","ચિત્રા","સ્વાતી","વિશાખા","અનુરાધા","જયેષ્ઠા","મૂળ","પૂર્વાષાઢા","ઉત્તરાષાઢા","શ્રવણ","ધનિષ્ઠા","શતભિષા","પૂર્વ ભાદરપદા","ઉત્તર ભાદરપદા","રેવતી"];
 
-const RASHI_PA = ["ਮੇਖ","ਵਰਕ","ਮਿਥੁਨ","ਕਰਕ","ਸਿੰਘ","ਕੰਨੀ","ਤੁੱਲਾ","ਬਰਿਸ਼ਚਕ","ਧੱਨੂ","ਮੱਕਰ","ਕੁੰਭ","ਮੀਨ"];
+const RASHI_PA = ["ਮੇਖ","ਬ੍ਰਿਖ","ਮਿਥੁਨ","ਕਰਕ","ਸਿੰਘ","ਕੰਨਿਆ","ਤੁੱਲਾ","ਬ੍ਰਿਸ਼ਚਕ","ਧਨੁ","ਮਕਰ","ਕੁੰਭ","ਮੀਨ"];
 const NAKS_PA = ["ਅਸ਼ਵਨੀ","ਭਰਨੀ","ਕ੍ਰਿਤਿਕਾ","ਰੋਹਣੀ","ਮਿਰਗਸ਼ੀਰਾ","ਅਰਦਰਾ","ਪੁਨਰਵਸੁ","ਪੁਸ਼ਿਆ","ਅਸ਼ਲੇਸ਼ਾ","ਮਘਾ","ਪੂਰਵ ਫਾਲਗੁਨੀ","ਉੱਤਰ ਫਾਲਗੁਨੀ","ਹਸਤ","ਚਿਤਰਾ","ਸਵਾਤੀ","ਵਿਸ਼ਾਖਾ","ਅਨੁਰਾਧਾ","ਜੇਠਾ","ਮੂਲ","ਪੂਰਵ ਅਸ਼ਾਢ਼ਾ","ਉੱਤਰ ਅਸ਼ਾਢ਼ਾ","ਸਰਵਣ","ਧਨਿਸ਼ਠਾ","ਸ਼ਤਭਿਸ਼ਾ","ਪੂਰਵ ਭਾਦਰਪਦਾ","ਉੱਤਰ ਭਾਦਰਪਦਾ","ਰੇਵਤੀ"];
 
-const RASHI_OR = ["ମେଷ","ବୃଷ","ମିଥୁନ","କର୍କଟ","ସିଂହ","କନ୍ୟା","ତୁଳା","ବିଶ୍ଚିଖ","ଧନୁ","ମକର","କୁମ୍ଭ","ମୀନ"];
+const RASHI_OR = ["ମେଷ","ବୃଷ","ମିଥୁନ","କର୍କଟ","ସିଂହ","କନ୍ୟା","ତୁଳା","ବୃଶ୍ଚିକ","ଧନୁ","ମକର","କୁମ୍ଭ","ମୀନ"];
 const NAKS_OR = ["ଅଶ୍ୱିନୀ","ଭରଣୀ","କୃତ୍ତିକା","ରୋହିଣୀ","ମୃଗଶିର","ଅର୍ଦ୍ରା","ପୁନର୍ବସୁ","ପୁଷ୍ୟ","ଅଶ୍ଳେଷା","ମଘା","ପୂର୍ବ ଫାଲଗୁନୀ","ଉତ୍ତର ଫାଲଗୁନୀ","ହସ୍ତ","ଚିତ୍ରା","ସ୍ୱାତୀ","ବିଶାଖା","ଅନୁରାଧା","ଜ୍ୟେଷ୍ଠା","ମୂଳ","ପୂର୍ବାଷାଢ଼ା","ଉତ୍ତରାଷାଢ଼ା","ଶ୍ରବଣ","ଧନିଷ୍ଠା","ଶତଭିଷା","ପୂର୍ବ ଭାଦ୍ର","ଉତ୍ତର ଭାଦ୍ର","ରେବତୀ"];
 
 const RASHI_AS = ["মেষ","বৃষ","মিথুন","কৰ্কট","সিংহ","কন্যা","তুলা","বৃশ্চিক","ধনু","মকৰ","কুম্ভ","মীন"];
@@ -245,3 +245,42 @@ export function traditionByState(name: string): RegionalTradition | undefined {
     (t) => t.state.toLowerCase() === q || t.aliases.some((a) => a.toLowerCase() === q),
   );
 }
+
+export const STATE_FALLBACK_COORDS: Readonly<Record<string, { city: string; latitude: number; longitude: number }>> = {
+  "Āndhra Pradesh": { city: "Vijayawada", latitude: 16.5062, longitude: 80.648 },
+  "Aruṇācal Pradesh": { city: "Itanagar", latitude: 27.0844, longitude: 93.6053 },
+  "Assam": { city: "Guwahati", latitude: 26.1445, longitude: 91.7362 },
+  "Bihār": { city: "Patna", latitude: 25.5941, longitude: 85.1376 },
+  "Chhattīsgaṛh": { city: "Raipur", latitude: 21.2514, longitude: 81.6296 },
+  "Goa": { city: "Panaji", latitude: 15.4909, longitude: 73.8278 },
+  "Gujarāt": { city: "Ahmedabad", latitude: 23.0225, longitude: 72.5714 },
+  "Haryāṇa": { city: "Chandigarh", latitude: 30.7333, longitude: 76.7794 },
+  "Himācal Pradesh": { city: "Shimla", latitude: 31.1048, longitude: 77.1734 },
+  "Jhārkhaṇḍ": { city: "Ranchi", latitude: 23.3441, longitude: 85.3096 },
+  "Karṇāṭaka": { city: "Bengaluru", latitude: 12.9716, longitude: 77.5946 },
+  "Kerala": { city: "Thiruvananthapuram", latitude: 8.5241, longitude: 76.9366 },
+  "Madhya Pradesh": { city: "Ujjain", latitude: 23.1765, longitude: 75.7885 },
+  "Mahārāṣṭra": { city: "Mumbai", latitude: 19.076, longitude: 72.8777 },
+  "Manipur": { city: "Imphal", latitude: 24.817, longitude: 93.9368 },
+  "Meghālaya": { city: "Shillong", latitude: 25.5788, longitude: 91.8933 },
+  "Mizorām": { city: "Aizawl", latitude: 23.7271, longitude: 92.7176 },
+  "Nāgāland": { city: "Kohima", latitude: 25.6751, longitude: 94.1086 },
+  "Oḍiśā": { city: "Puri", latitude: 19.8135, longitude: 85.8312 },
+  "Pañjāb": { city: "Amritsar", latitude: 31.634, longitude: 74.8723 },
+  "Rājasthān": { city: "Jaipur", latitude: 26.9124, longitude: 75.7873 },
+  "Sikkim": { city: "Gangtok", latitude: 27.3389, longitude: 88.6065 },
+  "Tamiḻnāḍu": { city: "Chennai", latitude: 13.0827, longitude: 80.2707 },
+  "Telaṅgāṇa": { city: "Hyderabad", latitude: 17.385, longitude: 78.4867 },
+  "Tripurā": { city: "Agartala", latitude: 23.8315, longitude: 91.2868 },
+  "Uttar Pradesh": { city: "Varanasi", latitude: 25.3176, longitude: 82.9739 },
+  "Uttarākhaṇḍ": { city: "Dehradun", latitude: 30.3165, longitude: 78.0322 },
+  "West Bengal": { city: "Kolkata", latitude: 22.5726, longitude: 88.3639 },
+  "Andaman and Nicobar Islands": { city: "Port Blair", latitude: 11.6234, longitude: 92.7265 },
+  "Chandigarh": { city: "Chandigarh", latitude: 30.7333, longitude: 76.7794 },
+  "Dadra and Nagar Haveli and Daman and Diu": { city: "Daman", latitude: 20.3974, longitude: 72.8328 },
+  "Delhi": { city: "New Delhi", latitude: 28.6139, longitude: 77.209 },
+  "Jammu and Kashmir": { city: "Srinagar", latitude: 34.0837, longitude: 74.7973 },
+  "Ladakh": { city: "Leh", latitude: 34.1526, longitude: 77.5771 },
+  "Lakṣadwīp": { city: "Kavaratti", latitude: 10.5593, longitude: 72.6358 },
+  "Puducherry": { city: "Puducherry", latitude: 11.9416, longitude: 79.8083 },
+};

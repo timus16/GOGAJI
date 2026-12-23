@@ -7,6 +7,7 @@ import { getWallpaperForOwner } from "~/server/db";
 import { readSessionToken, currentUserId } from "~/server/session-helpers";
 import { isKnownSku } from "~/server/price-table.server";
 import { checkRateLimit } from "~/server/rate-limit.server";
+import { DESKTOP, PHONE, downloadBlob, svgToPngBlob } from "~/lib/exporter";
 
 interface WallpaperData {
   id: string;
@@ -96,6 +97,7 @@ function WallpaperPage() {
   const [loading, setLoading] = useState(true);
   const [shareLoading, setShareLoading] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -189,7 +191,40 @@ function WallpaperPage() {
           <div className="w-full h-full" dangerouslySetInnerHTML={{ __html: svgHtml }} />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={async () => {
+              if (!data) return;
+              setDownloading(true);
+              try {
+                if (typeof data.image === "string" && data.image.trim().startsWith("<svg")) {
+                  const blob = await svgToPngBlob(data.image, PHONE.width, PHONE.height);
+                  downloadBlob(blob, `nakshatra-canvas-${data.id.slice(0, 8)}-${PHONE.width}x${PHONE.height}.png`);
+                } else if (data.image && typeof data.image === "object" && "dataUrl" in (data.image as Record<string, unknown>)) {
+                  const url = String((data.image as { dataUrl: string }).dataUrl);
+                  if (url.startsWith("data:image/svg+xml")) {
+                    const decoded = decodeURIComponent(url.split(",")[1] ?? "");
+                    const blob = await svgToPngBlob(decoded, PHONE.width, PHONE.height);
+                    downloadBlob(blob, `nakshatra-canvas-${data.id.slice(0, 8)}-${PHONE.width}x${PHONE.height}.png`);
+                  } else {
+                    const blob = await (await fetch(url)).blob();
+                    downloadBlob(blob, `nakshatra-canvas-${data.id.slice(0, 8)}-${DESKTOP.width}x${DESKTOP.height}.png`);
+                  }
+                } else {
+                  toast.info("Open the studio to re-export this edition.");
+                }
+              } catch {
+                toast.error("Could not prepare Ultra-HD download");
+              } finally {
+                setDownloading(false);
+              }
+            }}
+            disabled={downloading}
+            className="rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-3 font-serif text-base font-semibold tracking-wide text-void transition hover:from-gold-light hover:to-gold disabled:opacity-50"
+          >
+            {downloading ? "Preparing HD…" : "Download Ultra-HD PNG"}
+          </button>
           <button
             onClick={createShare}
             disabled={shareLoading || !!shareUrl}
