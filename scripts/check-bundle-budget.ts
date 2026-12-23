@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, extname } from "node:path";
+import { gzipSync } from "node:zlib";
 
 const ROOT = process.cwd();
 const DIST_CLIENT = join(ROOT, "dist", "client");
@@ -7,7 +8,6 @@ const DIST_WORKER = join(ROOT, "dist", "cloudflare-worker");
 
 const KB = 1024;
 const MB = KB * KB;
-const GZIP_RATIO = 0.4;
 
 const BUDGETS: Record<string, number> = {
   "main-client-js": 500 * KB,
@@ -35,18 +35,19 @@ function readSize(path: string): number {
   return readFileSync(path).length;
 }
 
-function gzEstimate(bytes: number): number {
-  return Math.round(bytes * GZIP_RATIO);
+function readGzipSize(path: string): number {
+  return gzipSync(readFileSync(path)).length;
 }
 
 function fmt(bytes: number): string {
   return (bytes / KB).toFixed(2) + " KB";
 }
 
-function check(name: string, path: string, budget: number | null): { name: string; bytes: number; ok: boolean } {
+function check(name: string, path: string, budget: number | null): { name: string; bytes: number; gzBytes: number; ok: boolean } {
   const bytes = readSize(path);
-  const ok = budget === null || gzEstimate(bytes) <= budget;
-  return { name, bytes, ok };
+  const gzBytes = readGzipSize(path);
+  const ok = budget === null || gzBytes <= budget;
+  return { name, bytes, gzBytes, ok };
 }
 
 export function checkBundleBudget(): boolean {
@@ -72,19 +73,20 @@ export function checkBundleBudget(): boolean {
   lines.push("CLIENT JS (dist/client)");
   for (const p of clientJs) {
     const r = check(baseName(p), p, null);
-    lines.push(`  ${r.name.padEnd(34)} ${fmt(r.bytes).padStart(10)} ${fmt(gzEstimate(r.bytes))} est. gz  ${r.ok ? "PASS" : "FAIL"}`);
+    lines.push(`  ${r.name.padEnd(34)} ${fmt(r.bytes).padStart(10)} ${fmt(r.gzBytes)} gz  ${r.ok ? "PASS" : "FAIL"}`);
   }
 
   const mainBytes = mainClientJs.reduce((sum, p) => sum + readSize(p), 0);
-  const mainOk = gzEstimate(mainBytes) <= BUDGETS["main-client-js"];
-  lines.push(`  MAIN CLIENT JS (index)     ${fmt(mainBytes).padStart(10)} budget ${fmt(BUDGETS["main-client-js"])}  ${mainOk ? "PASS" : "FAIL"}`);
+  const mainGzBytes = mainClientJs.reduce((sum, p) => sum + readGzipSize(p), 0);
+  const mainOk = mainGzBytes <= BUDGETS["main-client-js"];
+  lines.push(`  MAIN CLIENT JS (index)     ${fmt(mainBytes).padStart(10)} (${fmt(mainGzBytes)} gz) budget ${fmt(BUDGETS["main-client-js"])}  ${mainOk ? "PASS" : "FAIL"}`);
   if (!mainOk) failed++;
 
   lines.push("");
   lines.push("CSS (dist/client)");
   for (const p of clientCss) {
     const r = check(baseName(p), p, BUDGETS.css);
-    lines.push(`  ${r.name.padEnd(34)} ${fmt(r.bytes).padStart(10)} ${fmt(gzEstimate(r.bytes))} est. gz  ${r.ok ? "PASS" : "FAIL"}`);
+    lines.push(`  ${r.name.padEnd(34)} ${fmt(r.bytes).padStart(10)} ${fmt(r.gzBytes)} gz  ${r.ok ? "PASS" : "FAIL"}`);
     if (!r.ok) failed++;
   }
 
@@ -93,13 +95,14 @@ export function checkBundleBudget(): boolean {
   for (const p of workerJs) {
     const budget = baseName(p) === "worker.js" ? BUDGETS["worker-entry-js"] : BUDGETS["worker-js"];
     const r = check(baseName(p), p, budget);
-    lines.push(`  ${r.name.padEnd(34)} ${fmt(r.bytes).padStart(10)} ${fmt(gzEstimate(r.bytes))} est. gz  ${r.ok ? "PASS" : "FAIL"}`);
+    lines.push(`  ${r.name.padEnd(34)} ${fmt(r.bytes).padStart(10)} ${fmt(r.gzBytes)} gz  ${r.ok ? "PASS" : "FAIL"}`);
     if (!r.ok) failed++;
   }
 
   const totalClientBytes = clientJs.reduce((sum, p) => sum + readSize(p), 0);
-  const totalOk = gzEstimate(totalClientBytes) <= BUDGETS["total-client-js"];
-  lines.push(`  TOTAL CLIENT JS            ${fmt(totalClientBytes).padStart(10)} budget ${fmt(BUDGETS["total-client-js"])}  ${totalOk ? "PASS" : "FAIL"}`);
+  const totalClientGzBytes = clientJs.reduce((sum, p) => sum + readGzipSize(p), 0);
+  const totalOk = totalClientGzBytes <= BUDGETS["total-client-js"];
+  lines.push(`  TOTAL CLIENT JS            ${fmt(totalClientBytes).padStart(10)} (${fmt(totalClientGzBytes)} gz) budget ${fmt(BUDGETS["total-client-js"])}  ${totalOk ? "PASS" : "FAIL"}`);
   if (!totalOk) failed++;
 
   lines.push("");
