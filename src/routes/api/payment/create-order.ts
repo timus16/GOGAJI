@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Razorpay from "razorpay";
+import { razorpayCreateOrder } from "~/server/razorpay-rest.server";
 import { readSessionToken, currentUserId, setSessionCookie } from "~/server/session-helpers";
 import { insertUser, insertWallpaper } from "~/server/db";
 import { hashPassword, randomId, signSession } from "~/server/auth";
@@ -41,10 +41,6 @@ function razorpayCredentials(): { keyId: string; keySecret: string } | null {
   const keySecret = getKey("RAZORPAY_KEY_SECRET", undefined, env);
   if (!keyId || !keySecret) return null;
   return { keyId, keySecret };
-}
-
-function getRazorpayInstance(keyId: string, keySecret: string): Razorpay {
-  return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
 
 interface WallpaperImage {
@@ -238,7 +234,6 @@ export const Route = createFileRoute("/api/payment/create-order")({
               headers,
             );
           }
-          const razorpay = getRazorpayInstance(credentials.keyId, credentials.keySecret);
 
           let raw: unknown;
           try {
@@ -338,7 +333,7 @@ export const Route = createFileRoute("/api/payment/create-order")({
             );
           }
 
-          const order = await razorpay.orders.create({
+          const order = await razorpayCreateOrder(credentials, {
             amount: price.amount,
             currency: price.currency,
             receipt: `wp_${wallpaperToken.replace(/-/g, "")}`,

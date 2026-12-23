@@ -1,5 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Razorpay from "razorpay";
+import {
+  razorpayCreatePlan,
+  razorpayCreateSubscription,
+  type RazorpayCredentials,
+} from "~/server/razorpay-rest.server";
 import { readSessionToken, currentUserId } from "~/server/session-helpers";
 import { createSubscriptionRecord } from "~/server/db";
 import { randomId } from "~/server/auth";
@@ -30,7 +34,7 @@ function json(payload: Record<string, unknown>, status: number): Response {
 }
 
 async function resolveRazorpayPlanId(
-  razorpay: Razorpay,
+  credentials: RazorpayCredentials,
   planId: SubscriptionPlanId,
 ): Promise<string> {
   const env = syncedEnv();
@@ -39,7 +43,7 @@ async function resolveRazorpayPlanId(
   if (configured) return configured;
 
   const plan = SUBSCRIPTION_PLANS[planId];
-  const created = await razorpay.plans.create({
+  const created = await razorpayCreatePlan(credentials, {
     period: plan.interval,
     interval: 1,
     item: {
@@ -104,15 +108,10 @@ export const Route = createFileRoute("/api/subscription/create")({
           }
 
           const plan = SUBSCRIPTION_PLANS[planId];
-          const razorpay = new Razorpay({
-            key_id: credentials.keyId,
-            key_secret: credentials.keySecret,
-          });
-
-          const razorpayPlanId = await resolveRazorpayPlanId(razorpay, plan.id);
+          const razorpayPlanId = await resolveRazorpayPlanId(credentials, plan.id);
           const totalCount = plan.interval === "yearly" ? 10 : 120;
 
-          const subscription = await razorpay.subscriptions.create({
+          const subscription = await razorpayCreateSubscription(credentials, {
             plan_id: razorpayPlanId,
             total_count: totalCount,
             quantity: 1,

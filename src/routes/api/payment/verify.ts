@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Razorpay from "razorpay";
-import crypto from "crypto";
+import crypto from "node:crypto";
+import { razorpayFetchOrder, razorpayFetchPayment } from "~/server/razorpay-rest.server";
 import { currentUserId, setSessionCookie } from "~/server/session-helpers";
 import { signSession } from "~/server/auth";
 import { settleWallpaperPayment } from "~/server/db";
@@ -20,10 +20,6 @@ function razorpayCredentials(): { keyId: string; keySecret: string } | null {
   const keySecret = getKey("RAZORPAY_KEY_SECRET", undefined, env);
   if (!keyId || !keySecret) return null;
   return { keyId, keySecret };
-}
-
-function getRazorpayInstance(keyId: string, keySecret: string): Razorpay {
-  return new Razorpay({ key_id: keyId, key_secret: keySecret });
 }
 
 interface VerifyRequest {
@@ -136,7 +132,6 @@ export const Route = createFileRoute("/api/payment/verify")({
               503
             );
           }
-          const razorpay = getRazorpayInstance(credentials.keyId, credentials.keySecret);
 
           let raw: unknown;
           try {
@@ -173,12 +168,14 @@ export const Route = createFileRoute("/api/payment/verify")({
           let order: FetchedOrder;
           let payment: FetchedPayment;
           try {
-            order = (await razorpay.orders.fetch(
+            order = (await razorpayFetchOrder(
+              credentials,
               body.razorpay_order_id
-            )) as unknown as FetchedOrder;
-            payment = (await razorpay.payments.fetch(
+            )) as FetchedOrder;
+            payment = (await razorpayFetchPayment(
+              credentials,
               body.razorpay_payment_id
-            )) as unknown as FetchedPayment;
+            )) as FetchedPayment;
           } catch {
             console.error("[payment] provider verification failed");
             return jsonResponse(

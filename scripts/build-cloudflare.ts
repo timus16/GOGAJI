@@ -43,12 +43,9 @@ mkdirSync(OUT_DIR, { recursive: true });
 
 cpSync(SSR_DIR, OUT_DIR, { recursive: true });
 
-cpSync(resolve(root, "polyfill.ts"), resolve(OUT_DIR, "polyfill.ts"));
-
 const workerEntry = `// Cloudflare Workers entry for the Nakshatra Canvas app.
 // Imports the Vite SSR handler and adds Cloudflare-specific handlers.
 
-import "./polyfill.ts";
 import { processWallpaperJob } from "./server.js";
 
 
@@ -239,7 +236,7 @@ const nodeBuiltins = [
 ];
 const externalArgs = nodeBuiltins.map(b => `--external:${b}`).join(" ");
 // Alias react-dom/server to react-dom/server.edge to avoid dynamic requires
-await $`npx esbuild ${workerTsPath} --bundle --platform=node --format=esm --outfile=${resolve(OUT_DIR, "worker.js")} --external:cloudflare:workers --external:@neondatabase/serverless --external:razorpay ${externalArgs} --alias:react-dom/server=react-dom/server.edge`;
+await $`npx esbuild ${workerTsPath} --bundle --platform=node --format=esm --outfile=${resolve(OUT_DIR, "worker.js")} --external:cloudflare:workers ${externalArgs} --alias:react-dom/server=react-dom/server.edge`;
 
 // Post-process worker.js to rewrite dynamic requires for Cloudflare Workers compatibility
 const workerJsPath = resolve(OUT_DIR, "worker.js");
@@ -255,6 +252,27 @@ writeFileSync(workerJsPath, workerJs);
 
 console.log("[3/3] minifying worker.js with esbuild");
 await $`npx esbuild ${workerJsPath} --minify --allow-overwrite --outfile=${workerJsPath}`;
+
+const bundledWorkerJs = readFileSync(workerJsPath, "utf-8");
+const disallowedImports = new Set<string>();
+for (const m of bundledWorkerJs.matchAll(/(?:^|[;{}])\s*(?:import|export)\s*(?:[^;"']*?\sfrom\s*)?["']([^"']+)["']/g)) {
+  const spec = m[1];
+  if (spec && !spec.startsWith("node:") && !spec.startsWith("cloudflare:")) {
+    disallowedImports.add(spec);
+  }
+}
+for (const m of bundledWorkerJs.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) {
+  const spec = m[1];
+  if (spec && !spec.startsWith("node:") && !spec.startsWith("cloudflare:")) {
+    disallowedImports.add(spec);
+  }
+}
+if (disallowedImports.size > 0) {
+  console.error(
+    `build:cloudflare: disallowed external imports in worker.js: ${[...disallowedImports].sort().join(", ")}`,
+  );
+  process.exit(1);
+}
 
 const { size } = statSync(resolve(OUT_DIR, "server.js"));
 console.log(`build:cloudflare: OK -> ${resolve(OUT_DIR)} (server.js: ${String(size)} bytes)`);

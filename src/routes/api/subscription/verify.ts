@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import Razorpay from "razorpay";
-import crypto from "crypto";
+import crypto from "node:crypto";
+import { razorpayFetchSubscription } from "~/server/razorpay-rest.server";
 import { readSessionToken, currentUserId } from "~/server/session-helpers";
 import { applySubscriptionEvent, getSubscriptionByRazorpayId } from "~/server/db";
 import {
@@ -115,17 +115,7 @@ export const Route = createFileRoute("/api/subscription/verify")({
             );
           }
 
-          const razorpay = new Razorpay({
-            key_id: credentials.keyId,
-            key_secret: credentials.keySecret,
-          });
-          const remote = (await razorpay.subscriptions.fetch(subscriptionId)) as unknown as {
-            id?: string;
-            status?: string;
-            current_start?: number | null;
-            current_end?: number | null;
-            notes?: Record<string, unknown>;
-          };
+          const remote = await razorpayFetchSubscription(credentials, subscriptionId);
 
           const remoteUserId =
             remote?.notes && typeof remote.notes.user_id === "string"

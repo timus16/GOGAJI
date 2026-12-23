@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { settleWalletOrder, settleWallpaperPayment } from "~/server/db";
 import { isKnownSku, wallpaperPriceForSku, type WallpaperSku } from "~/server/price-table.server";
 import { getKey } from "~/lib/env";

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import crypto from "crypto";
+import crypto from "node:crypto";
 import {
   applySubscriptionEvent,
   settleWallpaperPayment,
