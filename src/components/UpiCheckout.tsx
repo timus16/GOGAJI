@@ -4,7 +4,16 @@ import QRCode from "qrcode";
 import { api } from "~/lib/api-client";
 import { DISPLAY_PRICES } from "~/lib/pricing";
 
-export type CheckoutSku = "standard" | "chart_hd" | "yantra" | "child_glass" | "deity_mantra" | "regional_pack" | "samudrika_report";
+export type CheckoutSku =
+  | "standard"
+  | "chart_hd"
+  | "yantra"
+  | "child_glass"
+  | "deity_mantra"
+  | "regional_toggle"
+  | "regional_pack"
+  | "master_engine"
+  | "samudrika_report";
 
 export interface CheckoutPurchase {
   chartSummary: string;
@@ -24,7 +33,10 @@ export interface UpiCheckoutProps {
   name?: string;
   label?: string;
   className?: string;
-  onUnlocked?: (wallpaperUrl: string) => void;
+  successTitle?: string;
+  successActionLabel?: string;
+  hideDefaultLink?: boolean;
+  onUnlocked?: (wallpaperUrl: string, orderToken: string) => void;
 }
 
 interface UpiOrderState {
@@ -106,6 +118,9 @@ export function UpiCheckout({
   deviceId,
   label,
   className,
+  successTitle,
+  successActionLabel,
+  hideDefaultLink,
   onUnlocked,
 }: UpiCheckoutProps) {
   const sku: CheckoutSku = purchase.sku ?? "standard";
@@ -133,7 +148,7 @@ export function UpiCheckout({
           const data = (await res.json()) as { paid?: boolean; wallpaperUrl?: string | null };
           if (data.paid && data.wallpaperUrl && active) {
             setUnlockedUrl(data.wallpaperUrl);
-            onUnlocked?.(data.wallpaperUrl);
+            onUnlocked?.(data.wallpaperUrl, order.wallpaperToken);
           }
         } catch {
           // Keep polling quietly without disrupting checkout
@@ -160,10 +175,11 @@ export function UpiCheckout({
       if (!response.ok || data.error || !data.orderRef || !data.wallpaperToken || !data.upiUri) {
         throw new Error(data.error ?? "Could not start UPI checkout. Please try again.");
       }
+      const fallbackRupees = Number.parseInt(displayPrice.replace(/[^\d]/g, ""), 10) || 99;
       setOrder({
         orderRef: data.orderRef,
         wallpaperToken: data.wallpaperToken,
-        amountRupees: data.amountRupees ?? (sku === "standard" || sku === "samudrika_report" ? 99 : 199),
+        amountRupees: data.amountRupees ?? fallbackRupees,
         price: data.price ?? displayPrice,
         merchantVpa: data.merchantVpa ?? MERCHANT_UPI_ID,
         merchantName: data.merchantName ?? MERCHANT_UPI_NAME,
@@ -245,14 +261,27 @@ export function UpiCheckout({
               <div className="mt-5 rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-5 text-center">
                 <CheckCircle2 size={32} className="mx-auto text-emerald-300" aria-hidden="true" />
                 <p className="mt-2 text-sm font-medium text-emerald-100">
-                  Payment confirmed — unlocked!
+                  {successTitle ?? "Payment confirmed — unlocked!"}
                 </p>
-                <a
-                  href={unlockedUrl}
-                  className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 text-sm font-semibold text-void"
-                >
-                  Open HD wallpaper →
-                </a>
+                {hideDefaultLink ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrder(null);
+                      setError(null);
+                    }}
+                    className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 text-sm font-semibold text-void"
+                  >
+                    {successActionLabel ?? "Continue →"}
+                  </button>
+                ) : (
+                  <a
+                    href={unlockedUrl}
+                    className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 text-sm font-semibold text-void"
+                  >
+                    {successActionLabel ?? "Open HD wallpaper →"}
+                  </a>
+                )}
               </div>
             ) : (
               <>

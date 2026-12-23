@@ -56,6 +56,7 @@ const PRIMARY_LINKS: readonly { to: string; key: TranslationKey }[] = [
 ];
 
 const MORE_LINKS: readonly { to: string; key: TranslationKey }[] = [
+  { to: '/master-engine', key: 'nav.masterEngine' },
   { to: '/deity-wallpaper', key: 'nav.deityMantra' },
   { to: '/live-lockscreen', key: 'nav.liveLockscreen' },
   { to: '/regional', key: 'nav.regional' },
@@ -289,17 +290,26 @@ export function Nav() {
 }
 
 export function RegionalModeBar() {
-  const { isCustom, tradition } = useRegional();
+  const { isCustom, tradition, setRegionalEnabled } = useRegional();
   const { t } = useLanguage();
   if (!isCustom) return null;
   return (
-    <div className="mb-3 -mt-0 border-b border-gold/15 bg-gold/[0.08] px-4 py-1.5 text-center text-[11px] leading-snug text-bone/90 md:-mt-4 md:mb-5">
+    <div className="mb-3 -mt-0 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 border-b border-gold/15 bg-gold/[0.08] px-4 py-1.5 text-center text-[11px] leading-snug text-bone/90 md:-mt-4 md:mb-5">
       <span>
         {t('region.activePrefix')} <strong className="text-gold">{tradition.state}</strong> ({tradition.language} · {tradition.reckoning} · {tradition.samvatEra})
-      </span>{' '}
-      <Link to="/regional" className="ml-1.5 inline-block text-gold underline underline-offset-2 hover:text-bone">
-        {t('region.change')}
-      </Link>
+      </span>
+      <span className="inline-flex items-center gap-2.5">
+        <Link to="/regional" className="text-gold underline underline-offset-2 hover:text-bone">
+          {t('region.change')}
+        </Link>
+        <button
+          type="button"
+          onClick={() => setRegionalEnabled(false)}
+          className="text-mute underline underline-offset-2 hover:text-bone"
+        >
+          Turn off
+        </button>
+      </span>
     </div>
   );
 }

@@ -58,7 +58,7 @@ async function fetchImageAsDataUri(url: string): Promise<string | undefined> {
 
 export function DeityMantraStudio() {
   const { chart: activeChart, birthInput } = useChart();
-  const { stateName, tradition } = useRegional();
+  const { isCustom, tradition } = useRegional();
   const { t } = useLanguage();
 
   const initial = birthInput ?? activeChart?.input ?? DEFAULT_BIRTH;
@@ -117,10 +117,10 @@ export function DeityMantraStudio() {
         height: 1440,
         rec: recommendation,
         devoteeName,
-        regionalLabel: stateName ? `${tradition.language} Tradition` : undefined,
+        regionalLabel: isCustom ? `${tradition.language} Tradition` : undefined,
         watermarked: !unlockedUrl,
       }),
-    [devoteeName, recommendation, stateName, tradition.language, unlockedUrl],
+    [devoteeName, isCustom, recommendation, tradition.language, unlockedUrl],
   );
 
   const handleGenerate = () => {
@@ -142,7 +142,7 @@ export function DeityMantraStudio() {
         height: 2400,
         rec: recommendation,
         devoteeName,
-        regionalLabel: stateName ? `${tradition.language} Tradition` : undefined,
+        regionalLabel: isCustom ? `${tradition.language} Tradition` : undefined,
         watermarked: false,
         artDataUri,
       });

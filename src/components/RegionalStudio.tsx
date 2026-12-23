@@ -1,5 +1,14 @@
-import { useMemo, useState } from "react";
-import { Check, Download, Globe2, MapPin } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import {
+  ArrowRight,
+  Check,
+  Download,
+  Globe2,
+  Lock,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useChart } from "~/components/ChartProvider";
 import { useLanguage } from "~/components/LanguageProvider";
@@ -50,6 +59,8 @@ const POPULAR_STATES = [
   "Assam",
 ];
 
+type TraditionFilter = "all" | "south" | "east" | "north" | "amanta" | "purnimanta";
+
 function shortPlanetLabel(key: PlanetKey): string {
   const map: Record<PlanetKey, string> = {
     sun: "Su",
@@ -69,6 +80,12 @@ function chartStyleForSystem(system: RegionalSystemId): "north" | "south" | "eas
   if (system === "tamil" || system === "malayalam" || system === "south-indian") return "south";
   if (system === "bengali") return "east";
   return "north";
+}
+
+function chartStyleLabel(style: "north" | "south" | "east"): string {
+  if (style === "south") return "South Indian Square";
+  if (style === "east") return "East Indian Grid";
+  return "North Indian Diamond";
 }
 
 function esc(value: unknown): string {
@@ -96,7 +113,10 @@ function buildRegionalChartSvg(params: {
   const planetsInSign = (signIdx: number): string[] =>
     chart.planets
       .filter((p) => p.signIndex === signIdx)
-      .map((p) => `${shortPlanetLabel(p.key)}${p.retrograde ? "(R)" : ""} ${Math.floor(p.degreeInSign)}°`);
+      .map(
+        (p) =>
+          `${shortPlanetLabel(p.key)}${p.retrograde ? "(R)" : ""} ${Math.floor(p.degreeInSign)}°`,
+      );
 
   const houseSign = (houseNum: number): number =>
     (chart.lagna.signIndex + (houseNum - 1)) % 12;
@@ -236,12 +256,28 @@ function buildRegionalChartSvg(params: {
 
 export function RegionalStudio() {
   const { chart: activeChart, birthInput } = useChart();
-  const { stateName, isCustom, setRegionByState, resetRegion } = useRegional();
+  const {
+    stateName: activeGlobalState,
+    selectedState: savedRegionalState,
+    isCustom,
+    isUnlocked,
+    unlockSku,
+    checkingEntitlement,
+    regionalEnabled,
+    setRegionByState,
+    setRegionalEnabled,
+    unlockRegional,
+    resetRegion,
+  } = useRegional();
   const { t } = useLanguage();
 
   const initial = birthInput ?? activeChart?.input ?? DEFAULT_BIRTH;
+  const unlockCardRef = useRef<HTMLElement | null>(null);
 
-  const [selectedState, setSelectedState] = useState<string>(stateName);
+  const [selectedState, setSelectedState] = useState<string>(
+    isCustom ? activeGlobalState : savedRegionalState || "Kerala",
+  );
+  const [filter, setFilter] = useState<TraditionFilter>("all");
   const [date, setDate] = useState(initial.date || DEFAULT_BIRTH.date);
   const [time, setTime] = useState(initial.time || DEFAULT_BIRTH.time);
   const [place, setPlace] = useState(initial.place || DEFAULT_BIRTH.place);
@@ -251,10 +287,24 @@ export function RegionalStudio() {
   const [longitude, setLongitude] = useState(
     initial.longitude !== undefined ? String(initial.longitude) : "",
   );
-  const [appliedBanner, setAppliedBanner] = useState(false);
-  const [unlockedUrl, setUnlockedUrl] = useState<string | null>(null);
+  const [feedbackMsg, setFeedbackMsg] = useState<{ tone: "ok" | "lock"; text: string } | null>(null);
+  const [packUnlockedUrl, setPackUnlockedUrl] = useState<string | null>(null);
 
+  const canDownloadCleanPack = Boolean(packUnlockedUrl || unlockSku === "regional_pack");
   const selectedSystem: RegionalSystemId = REGIONAL_SYSTEM_BY_STATE[selectedState] ?? "vedic";
+
+  const filteredStates = useMemo(() => {
+    return INDIAN_STATES.filter((entry) => {
+      const sys = REGIONAL_SYSTEM_BY_STATE[entry.state] ?? "vedic";
+      const style = chartStyleForSystem(sys);
+      if (filter === "south") return style === "south";
+      if (filter === "east") return style === "east";
+      if (filter === "north") return style === "north";
+      if (filter === "amanta") return entry.reckoning === "amānta";
+      if (filter === "purnimanta") return entry.reckoning === "pūrṇimānta";
+      return true;
+    });
+  }, [filter]);
 
   const fallbackCoord = STATE_FALLBACK_COORDS[selectedState] ?? {
     city: "Varanasi",
@@ -292,7 +342,7 @@ export function RegionalStudio() {
 
   const comparison = useMemo(() => {
     const regional = computeRegionalPanchanga(birthPayload, selectedSystem);
-    // Keep exact same lat/lon so the comparison isolates authentic regional calendar/script/layout differences.
+    // Use identical coordinates so the comparison isolates authentic calendar/script/layout differences.
     const standard = computeRegionalPanchanga(
       { ...birthPayload, place: "Uttar Pradesh" },
       "vedic",
@@ -303,7 +353,9 @@ export function RegionalStudio() {
   }, [birthPayload, selectedSystem]);
 
   const { regional, standard, navamsa, dasha } = comparison;
-  const displayCity = hasCustomCoords ? (place || selectedState) : `${place && place !== DEFAULT_BIRTH.place ? place : fallbackCoord.city} (${selectedState} coord)`;
+  const displayCity = hasCustomCoords
+    ? place || selectedState
+    : `${place && place !== DEFAULT_BIRTH.place ? place : fallbackCoord.city} (${selectedState} coord)`;
   const systemMeta = REGIONAL_SYSTEMS.find((s) => s.id === selectedSystem) ?? REGIONAL_SYSTEMS[0];
   const chartStyle = chartStyleForSystem(selectedSystem);
 
@@ -314,23 +366,56 @@ export function RegionalStudio() {
         system: selectedSystem,
         rashis: regional.tradition.rashis,
         title: `${regional.tradition.state} (${regional.tradition.language})`,
-        subtitle:
-          chartStyle === "south"
-            ? "South Indian Square"
-            : chartStyle === "east"
-              ? "East Indian Grid"
-              : "North Indian Diamond",
+        subtitle: chartStyleLabel(chartStyle),
       }),
     [chartStyle, regional.chart, regional.tradition.language, regional.tradition.state, selectedSystem],
   );
 
+  const flash = (tone: "ok" | "lock", text: string) => {
+    setFeedbackMsg({ tone, text });
+    window.setTimeout(() => setFeedbackMsg(null), 4000);
+  };
+
+  const focusUnlockPanel = () => {
+    unlockCardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    flash("lock", `Pay ${DISPLAY_PRICES.regional_toggle} via UPI to unlock & toggle Regional Calculation Mode across the app.`);
+  };
+
+  const handleMasterToggle = () => {
+    if (!isUnlocked) {
+      focusUnlockPanel();
+      return;
+    }
+    const next = !regionalEnabled;
+    if (next) {
+      setRegionByState(selectedState);
+      flash("ok", `${selectedState} (${regional.tradition.language}) is now running across the entire app.`);
+    } else {
+      setRegionalEnabled(false);
+      flash("ok", "Switched back to Standard Vedic across the app.");
+    }
+  };
+
   const handleApplyAcrossApp = () => {
-    setRegionByState(selectedState);
-    setAppliedBanner(true);
-    setTimeout(() => setAppliedBanner(false), 3500);
+    if (!isUnlocked) {
+      focusUnlockPanel();
+      return;
+    }
+    const ok = setRegionByState(selectedState);
+    if (ok) {
+      flash("ok", `${selectedState} (${regional.tradition.language}) applied across all services!`);
+    }
+  };
+
+  const handleSelectState = (nextState: string) => {
+    setSelectedState(nextState);
+    if (isUnlocked && regionalEnabled) {
+      setRegionByState(nextState);
+    }
   };
 
   const handleDownloadRegionalSvg = () => {
+    if (!canDownloadCleanPack) return;
     const blob = new Blob([regionalSvg], { type: "image/svg+xml;charset=utf-8" });
     downloadBlob(
       blob,
@@ -339,6 +424,7 @@ export function RegionalStudio() {
   };
 
   const handleDownloadRegionalReport = () => {
+    if (!canDownloadCleanPack) return;
     const rows = regional.chart.planets
       .map((p) => {
         const house = regional.chart.houses.findIndex((h) => h.planets.includes(p.key)) + 1;
@@ -348,7 +434,10 @@ export function RegionalStudio() {
       })
       .join("\n");
     const dashaRows = dasha.periods
-      .map((dp) => `${dp.lord} (${dp.lordDevanagari}): ${dp.start.toISOString().slice(0, 10)} → ${dp.end.toISOString().slice(0, 10)} (${dp.years.toFixed(2)} yrs)`)
+      .map(
+        (dp) =>
+          `${dp.lord} (${dp.lordDevanagari}): ${dp.start.toISOString().slice(0, 10)} → ${dp.end.toISOString().slice(0, 10)} (${dp.years.toFixed(2)} yrs)`,
+      )
       .join("\n");
     const report = [
       `NAKSHATRA CANVAS — REGIONAL VEDIC REPORT`,
@@ -366,7 +455,9 @@ export function RegionalStudio() {
       `Lunar Month (${regional.month.reckoning}): ${regional.month.name} (Amānta: ${regional.month.amantaName} | Pūrṇimānta: ${regional.month.purnimantaName})`,
       `Saṃvat Year (${regional.year.era}): ${regional.year.value}${regional.year.adjusted ? " (adjusted before regional new year)" : ""}`,
       `60-Year Samvatsara: ${regional.samvatsara}`,
-      ...(regional.secondaryEra ? [`${regional.secondaryEra.label}: ${regional.secondaryEra.value} (${regional.secondaryEra.note})`] : []),
+      ...(regional.secondaryEra
+        ? [`${regional.secondaryEra.label}: ${regional.secondaryEra.value} (${regional.secondaryEra.note})`]
+        : []),
       `New Year: ${regional.newYear.description} [${regional.newYear.passed ? "passed" : "upcoming"}]`,
       ``,
       `NATIVE-SCRIPT CHART SUMMARY`,
@@ -393,7 +484,20 @@ export function RegionalStudio() {
     );
   };
 
-  const checkoutPurchase = useMemo(
+  const toggleCheckoutPurchase = useMemo(
+    () => ({
+      sku: "regional_toggle" as const,
+      chartSummary: `Regional Toggle Unlock · ${regional.tradition.state} (${regional.tradition.language})`,
+      conditions: `${regional.month.reckoning} · ${regional.year.era} ${regional.year.value} · ${regional.samvatsara}`,
+      reading: `One-time app-wide unlock for pure regional astrological calculations across all 28 States & 8 UTs.`,
+      wallpaperPrompt: `Regional Calculation Mode Unlock (${regional.tradition.state} / ${regional.tradition.language})`,
+      presetId: `regional-toggle-${selectedSystem}`,
+      focusAreas: ["spiritual"],
+    }),
+    [regional, selectedSystem],
+  );
+
+  const packCheckoutPurchase = useMemo(
     () => ({
       sku: "regional_pack" as const,
       chartSummary: `${regional.tradition.state} (${regional.tradition.language}) · ${regional.nativeLagnaRashiName} Lagna · ${regional.nativeNakshatraName}`,
@@ -406,29 +510,282 @@ export function RegionalStudio() {
     [regional, selectedSystem],
   );
 
+  const filterTabs: { id: TraditionFilter; label: string }[] = [
+    { id: "all", label: "All (36)" },
+    { id: "south", label: "South Square" },
+    { id: "east", label: "East Grid" },
+    { id: "north", label: "North Diamond" },
+    { id: "amanta", label: "Amānta" },
+    { id: "purnimanta", label: "Pūrṇimānta" },
+  ];
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 md:px-8 md:py-12">
-      <header className="max-w-3xl border-b border-gold/15 pb-5">
-        <p className="text-xs font-medium tracking-wide text-gold">
-          {t("regional.eyebrow")}
-        </p>
-        <h1 className="display mt-1.5 text-balance text-2xl tracking-tight text-bone sm:text-4xl">
-          {t("regional.title")}
-        </h1>
-        <p className="mt-3 text-sm leading-relaxed text-mute sm:text-base">
-          Choose your home state or preferred Indian jyotiṣa tradition. Every chart layout,
-          amānta / pūrṇimānta lunar month, Śaka / Vikram year rollover, native-script Rāśi &amp;
-          Nakṣatra name, and deity lineage switches authentically from our deterministic astronomy
-          engine.
-        </p>
+      {/* Editorial Hero */}
+      <header className="flex flex-col gap-4 border-b border-gold/15 pb-6 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-3xl">
+          <p className="text-xs font-medium tracking-[0.14em] uppercase text-gold">
+            {t("regional.eyebrow")}
+          </p>
+          <h1 className="display mt-2 text-balance text-3xl tracking-tight text-bone sm:text-5xl">
+            {t("regional.title")}
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-mute sm:text-base">
+            Authentic sidereal astronomy across every Indian state and union territory — real
+            amānta &amp; pūrṇimānta months, Meṣa Saṅkrānti solar new years, Kolla Varṣam,
+            Bangābda, 60-year Samvatsara, and native-script D1 &amp; D9 charts. Unlock once for{" "}
+            <strong className="font-mono text-gold">{DISPLAY_PRICES.regional_toggle}</strong> to
+            run the entire app in your chosen region&apos;s calculation mode.
+          </p>
+        </div>
+
+        <div className="shrink-0 rounded-xl border border-gold/20 bg-void/70 px-4 py-3 text-xs">
+          <p className="text-[11px] uppercase tracking-wider text-mute">Engine Precision</p>
+          <p className="mt-1 font-mono text-sm tabular-nums text-gold">
+            Lāhiri {regional.chart.ayanamsa.toFixed(4)}°
+          </p>
+          <p className="mt-0.5 text-[11px] text-mute">
+            {birthPayload.latitude?.toFixed(2)}°N, {birthPayload.longitude?.toFixed(2)}°E
+          </p>
+        </div>
       </header>
 
-      {/* State & Quick Selector */}
+      {/* Master Regional Calculation Toggle Card (₹99 UPI Gated) */}
       <section
-        aria-label="Select Indian state or tradition"
-        className="mt-8 rounded-2xl border border-gold/15 bg-white/[0.02] p-5 sm:p-6"
+        ref={unlockCardRef}
+        aria-label="Regional Calculation Mode unlock and master switch"
+        className={`mt-7 overflow-hidden rounded-2xl border p-5 transition-colors sm:p-6 ${
+          isCustom
+            ? "border-emerald-400/35 bg-gradient-to-br from-emerald-950/35 via-void/90 to-void/95"
+            : isUnlocked
+              ? "border-gold/30 bg-gradient-to-br from-gold/[0.06] via-void/90 to-void/95"
+              : "border-gold/35 bg-gradient-to-br from-gold/[0.08] via-[#0c101b] to-void"
+        }`}
       >
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+              {isUnlocked ? (
+                <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                  <ShieldCheck size={15} aria-hidden="true" />
+                  <span>
+                    Unlocked ({unlockSku === "regional_pack" ? "Complete Pack" : "₹99 Regional Mode"})
+                  </span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-gold">
+                  <Lock size={14} aria-hidden="true" />
+                  <span>One-time UPI unlock · {DISPLAY_PRICES.regional_toggle}</span>
+                </span>
+              )}
+              {checkingEntitlement ? (
+                <span className="text-[11px] text-mute">· Verifying status…</span>
+              ) : null}
+            </div>
+
+            <h2 className="display mt-2 text-2xl text-bone sm:text-3xl">
+              {isCustom
+                ? `Running app in ${activeGlobalState} (${regional.tradition.language}) Mode`
+                : isUnlocked
+                  ? "Regional Calculation Mode is Ready (Currently OFF)"
+                  : "Unlock Regional Calculation Toggle"}
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-mute">
+              {isCustom
+                ? "Create Your Chart, Live Lockscreen, Deity Mantra, and Wallpaper Generator are currently computing with your active regional system and native script."
+                : isUnlocked
+                  ? "Switch the master toggle ON anytime to run charts, lockscreens, and wallpapers using your chosen state's astronomical calendar and script."
+                  : `Explore any state preview below for free. Pay ${DISPLAY_PRICES.regional_toggle} once via Direct UPI to unlock the live ON/OFF Regional Calculation switch across every module.`}
+            </p>
+          </div>
+
+          <div className="flex flex-col items-start gap-2.5 sm:flex-row sm:items-center lg:shrink-0">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isCustom}
+              aria-label={
+                isUnlocked
+                  ? "Toggle regional calculation mode across the app"
+                  : `Locked regional calculation toggle — pay ${DISPLAY_PRICES.regional_toggle} via UPI to unlock`
+              }
+              onClick={handleMasterToggle}
+              className={`group inline-flex min-h-[48px] items-center gap-3 rounded-xl border px-4 py-2 text-sm font-medium transition ${
+                isCustom
+                  ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-100 hover:bg-emerald-500/20"
+                  : isUnlocked
+                    ? "border-gold/35 bg-void/80 text-bone hover:border-gold/60"
+                    : "border-gold/40 bg-void/85 text-gold hover:bg-gold/10"
+              }`}
+            >
+              {!isUnlocked ? <Lock size={14} className="text-gold" aria-hidden="true" /> : null}
+              <span>
+                {isCustom ? "Regional ON" : isUnlocked ? "Regional OFF" : `Locked (${DISPLAY_PRICES.regional_toggle})`}
+              </span>
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors ${
+                  isCustom
+                    ? "border-emerald-300/70 bg-emerald-500"
+                    : isUnlocked
+                      ? "border-white/20 bg-white/10"
+                      : "border-gold/40 bg-gold/15"
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                    isCustom ? "translate-x-5" : "translate-x-1"
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {feedbackMsg ? (
+          <p
+            role="status"
+            className={`mt-4 rounded-xl border px-3.5 py-2.5 text-xs ${
+              feedbackMsg.tone === "ok"
+                ? "border-emerald-400/35 bg-emerald-500/10 text-emerald-100"
+                : "border-gold/35 bg-gold/10 text-bone"
+            }`}
+          >
+            {feedbackMsg.text}
+          </p>
+        ) : null}
+
+        {!isUnlocked ? (
+          <div className="mt-5 grid gap-5 border-t border-white/10 pt-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,320px)] lg:items-center">
+            <div className="grid gap-3 text-xs sm:grid-cols-3">
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3.5">
+                <p className="font-medium text-gold">All 28 States &amp; 8 UTs</p>
+                <p className="mt-1 leading-relaxed text-mute">
+                  Switch live between Tamil, Malayalam, Bengali, Telugu, Kannada, Marathi, Gujarati, Odia, Punjabi, Assamese &amp; North traditions.
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3.5">
+                <p className="font-medium text-gold">Pure Astronomical Eras</p>
+                <p className="mt-1 leading-relaxed text-mute">
+                  Exact Meṣa Saṅkrānti solar flips, Chaitra &amp; Kārtika lunar rollovers, Kolla Varṣam, Bangābda &amp; 60-yr Samvatsara.
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-void/50 p-3.5">
+                <p className="font-medium text-gold">App-Wide Sync</p>
+                <p className="mt-1 leading-relaxed text-mute">
+                  Once paid, toggle ON/OFF anytime to drive Create Chart, Live Lockscreen, Deity Mantra &amp; Wallpaper Generator.
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <UpiCheckout
+                purchase={toggleCheckoutPurchase}
+                label={`Unlock Regional Toggle — ${DISPLAY_PRICES.regional_toggle}`}
+                successTitle="Regional Calculation Mode unlocked — now live!"
+                successActionLabel="Start using Regional Mode"
+                hideDefaultLink
+                onUnlocked={(_, orderToken) => {
+                  void unlockRegional(orderToken, selectedState).then((verified) => {
+                    if (verified) {
+                      flash("ok", `Payment verified! ${selectedState} Regional Mode is now ON across the app.`);
+                    }
+                  });
+                }}
+              />
+              <p className="text-center text-[11px] text-mute">
+                PhonePe · GPay · Paytm · BHIM · Server-verified unlock
+              </p>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4 text-xs">
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                to="/chart"
+                className="inline-flex items-center gap-1.5 font-medium text-gold underline-offset-4 hover:underline"
+              >
+                <span>Open Create Chart</span>
+                <ArrowRight size={13} aria-hidden="true" />
+              </Link>
+              <Link
+                to="/live-lockscreen"
+                className="inline-flex items-center gap-1.5 font-medium text-bone/90 underline-offset-4 hover:text-gold hover:underline"
+              >
+                <span>Open Live Lockscreen</span>
+                <ArrowRight size={13} aria-hidden="true" />
+              </Link>
+              <Link
+                to="/deity-wallpaper"
+                className="inline-flex items-center gap-1.5 font-medium text-bone/90 underline-offset-4 hover:text-gold hover:underline"
+              >
+                <span>Open Deity Mantra</span>
+                <ArrowRight size={13} aria-hidden="true" />
+              </Link>
+            </div>
+            {isCustom ? (
+              <button
+                type="button"
+                onClick={() => {
+                  resetRegion();
+                  setSelectedState("Uttar Pradesh");
+                  flash("ok", "Reset to Standard Vedic mode across the app.");
+                }}
+                className="text-mute underline-offset-4 hover:text-bone hover:underline"
+              >
+                Reset to Standard Vedic
+              </button>
+            ) : null}
+          </div>
+        )}
+      </section>
+
+      {/* State & Birth Details Control Bar */}
+      <section
+        aria-label="Select Indian state or tradition and birth details"
+        className="mt-6 rounded-2xl border border-gold/15 bg-white/[0.02] p-5 sm:p-6"
+      >
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter regional traditions">
+            {filterTabs.map((tab) => {
+              const active = filter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setFilter(tab.id);
+                    const nextList = INDIAN_STATES.filter((entry) => {
+                      const sys = REGIONAL_SYSTEM_BY_STATE[entry.state] ?? "vedic";
+                      const style = chartStyleForSystem(sys);
+                      if (tab.id === "south") return style === "south";
+                      if (tab.id === "east") return style === "east";
+                      if (tab.id === "north") return style === "north";
+                      if (tab.id === "amanta") return entry.reckoning === "amānta";
+                      if (tab.id === "purnimanta") return entry.reckoning === "pūrṇimānta";
+                      return true;
+                    });
+                    if (!nextList.some((e) => e.state === selectedState) && nextList[0]) {
+                      handleSelectState(nextList[0].state);
+                    }
+                  }}
+                  className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${
+                    active
+                      ? "border border-gold/60 bg-gold/15 font-medium text-gold"
+                      : "border border-white/10 bg-void/60 text-mute hover:border-gold/30 hover:text-bone"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-mute">
+            Showing <span className="font-mono text-bone">{filteredStates.length}</span> states / UTs
+          </p>
+        </div>
+
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
           <div className="space-y-4">
             <div>
               <label htmlFor="reg-state" className="text-xs font-medium text-gold">
@@ -437,12 +794,12 @@ export function RegionalStudio() {
               <select
                 id="reg-state"
                 value={selectedState}
-                onChange={(e) => setSelectedState(e.target.value)}
+                onChange={(e) => handleSelectState(e.target.value)}
                 className="mt-1.5 w-full rounded-xl border border-gold/30 bg-void/90 px-3.5 py-2.5 text-sm text-bone focus:border-gold focus:outline-none"
               >
-                {INDIAN_STATES.map((t) => (
-                  <option key={t.state} value={t.state}>
-                    {t.state} — {t.language} ({t.reckoning})
+                {filteredStates.map((entry) => (
+                  <option key={entry.state} value={entry.state}>
+                    {entry.state} — {entry.language} ({entry.reckoning})
                   </option>
                 ))}
               </select>
@@ -455,10 +812,10 @@ export function RegionalStudio() {
                   <button
                     key={st}
                     type="button"
-                    onClick={() => setSelectedState(st)}
+                    onClick={() => handleSelectState(st)}
                     className={`rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
                       active
-                        ? "border border-gold/60 bg-gold/15 text-gold font-medium"
+                        ? "border border-gold/60 bg-gold/15 font-medium text-gold"
                         : "border border-white/10 bg-void/60 text-mute hover:border-gold/35 hover:text-bone"
                     }`}
                   >
@@ -472,26 +829,26 @@ export function RegionalStudio() {
               <button
                 type="button"
                 onClick={handleApplyAcrossApp}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-5 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold"
+                className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl px-5 text-sm font-semibold transition ${
+                  isUnlocked
+                    ? "bg-gradient-to-r from-gold to-gold-deep text-void hover:from-gold-light hover:to-gold"
+                    : "border border-gold/45 bg-gold/10 text-gold hover:bg-gold/20"
+                }`}
               >
-                <MapPin size={15} aria-hidden="true" />
-                <span>{t("regional.applyAll")}</span>
+                {isUnlocked ? (
+                  <MapPin size={15} aria-hidden="true" />
+                ) : (
+                  <Lock size={14} aria-hidden="true" />
+                )}
+                <span>
+                  {isUnlocked
+                    ? t("regional.applyAll")
+                    : `Unlock to apply (${DISPLAY_PRICES.regional_toggle})`}
+                </span>
               </button>
-              {isCustom ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetRegion();
-                    setSelectedState("Uttar Pradesh");
-                  }}
-                  className="text-xs text-mute underline-offset-4 hover:text-bone hover:underline"
-                >
-                  Reset to default
-                </button>
-              ) : null}
-              {appliedBanner ? (
+              {isCustom && activeGlobalState === selectedState ? (
                 <span className="inline-flex items-center gap-1 text-xs text-emerald-300">
-                  <Check size={14} /> Active across app!
+                  <Check size={14} aria-hidden="true" /> Active app-wide
                 </span>
               ) : null}
             </div>
@@ -562,25 +919,73 @@ export function RegionalStudio() {
             </div>
             <div className="col-span-2 flex items-end sm:col-span-1">
               <p className="text-[11px] leading-snug text-mute">
-                Style: <span className="text-gold">{systemMeta.name}</span>
+                Tradition: <span className="text-gold">{systemMeta.name}</span>
               </p>
             </div>
           </div>
         </div>
       </section>
 
+      {/* Headline Regional Snapshot Strip */}
+      <section aria-label="Regional astronomical summary" className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-xl border border-gold/15 bg-void/70 p-4">
+          <p className="text-[11px] uppercase tracking-wider text-mute">Lunar Month</p>
+          <p className="display mt-1 text-xl text-bone">{regional.month.name}</p>
+          <p className="mt-0.5 text-[11px] text-gold">{regional.month.reckoning}</p>
+        </div>
+        <div className="rounded-xl border border-gold/15 bg-void/70 p-4">
+          <p className="text-[11px] uppercase tracking-wider text-mute">Regional Era</p>
+          <p className="mt-1 font-mono text-lg tabular-nums text-gold">
+            {regional.secondaryEra
+              ? regional.secondaryEra.value
+              : `${regional.year.era} ${regional.year.value}`}
+          </p>
+          <p className="mt-0.5 text-[11px] text-mute">
+            {regional.secondaryEra
+              ? `${regional.secondaryEra.label} · ${regional.year.era} ${regional.year.value}`
+              : regional.year.adjusted
+                ? "Adjusted before New Year"
+                : regional.newYear.name}
+          </p>
+        </div>
+        <div className="rounded-xl border border-gold/15 bg-void/70 p-4">
+          <p className="text-[11px] uppercase tracking-wider text-mute">60-Year Samvatsara</p>
+          <p className="display mt-1 text-xl text-bone">{regional.samvatsara}</p>
+          <p className="mt-0.5 text-[11px] text-mute">Prabhava–Akṣaya cycle</p>
+        </div>
+        <div className="rounded-xl border border-gold/15 bg-void/70 p-4">
+          <p className="text-[11px] uppercase tracking-wider text-mute">Chart Geometry</p>
+          <p className="display mt-1 text-xl text-bone">{chartStyleLabel(chartStyle)}</p>
+          <p className="mt-0.5 text-[11px] text-gold">{regional.tradition.language} script</p>
+        </div>
+      </section>
+
       {/* Live Chart + Side-by-Side Comparison */}
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,460px)_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <PreviewShield protected={!unlockedUrl} tone="light" opacity={0.25} className="rounded-2xl border border-gold/25 bg-[#06080f] shadow-xl">
+        <div className="space-y-4 lg:sticky lg:top-24">
+          <PreviewShield
+            protected={!canDownloadCleanPack}
+            tone="light"
+            opacity={0.32}
+            className="rounded-2xl border border-gold/25 bg-[#06080f] shadow-xl"
+          >
             <div
               className="w-full [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"
               dangerouslySetInnerHTML={{ __html: regionalSvg }}
             />
           </PreviewShield>
-          <p className="text-center text-xs text-mute">
-            Watermarked regional preview from <code className="text-gold/80">Lāhiri {regional.chart.ayanamsa.toFixed(2)}°</code> — unlock removes watermark
-          </p>
+
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] px-4 py-3 text-center">
+            <p className="text-xs font-medium text-bone">
+              {regional.nativeLagnaRashiName} Lagna · {regional.nativeRashiName} Moon ·{" "}
+              <span className="text-gold">{regional.nativeNakshatraName}</span> (P{regional.chart.moonPada})
+            </p>
+            <p className="mt-1 text-[11px] text-mute">
+              {canDownloadCleanPack
+                ? "Clean watermark-free regional chart unlocked."
+                : `Watermarked preview · Lāhiri ${regional.chart.ayanamsa.toFixed(2)}°`}
+            </p>
+          </div>
         </div>
 
         <div className="space-y-6">
@@ -594,7 +999,7 @@ export function RegionalStudio() {
                 </h2>
               </div>
               <span className="font-mono text-[11px] text-mute">
-                {birthPayload.latitude?.toFixed(2)}°N, {birthPayload.longitude?.toFixed(2)}°E
+                Same coords · {birthPayload.latitude?.toFixed(2)}°N, {birthPayload.longitude?.toFixed(2)}°E
               </span>
             </div>
 
@@ -650,7 +1055,9 @@ export function RegionalStudio() {
                     <td className="py-2.5 pr-3">{standard.nativeLagnaRashiName}</td>
                     <td className="py-2.5 text-base font-medium text-gold">
                       {regional.nativeLagnaRashiName} ·{" "}
-                      <span className="text-sm text-bone/85">{regional.tradition.rashis[navamsa.lagnaSignIndex]}</span>
+                      <span className="text-sm text-bone/85">
+                        {regional.tradition.rashis[navamsa.lagnaSignIndex]}
+                      </span>
                     </td>
                   </tr>
                   <tr>
@@ -670,20 +1077,14 @@ export function RegionalStudio() {
                   <tr>
                     <td className="py-2.5 pr-3 text-mute">Chart layout</td>
                     <td className="py-2.5 pr-3">North Indian Diamond</td>
-                    <td className="py-2.5">
-                      {chartStyle === "south"
-                        ? "South Indian Square (Fixed Meṣa)"
-                        : chartStyle === "east"
-                          ? "East Indian Grid"
-                          : "North Indian Diamond"}
-                    </td>
+                    <td className="py-2.5">{chartStyleLabel(chartStyle)}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
           </div>
 
-          {/* Authentic Five-Limb Pañchāṅga */}
+          {/* Five-Limb Pañchāṅga */}
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
             <h3 className="text-sm font-medium text-bone">
               Pañchāṅga (Engine-Derived 5 Limbs)
@@ -773,7 +1174,10 @@ export function RegionalStudio() {
             </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {dasha.periods.map((dp) => (
-                <div key={`${dp.lord}-${dp.start.toISOString()}`} className="rounded-xl border border-white/10 bg-void/50 p-3 text-xs">
+                <div
+                  key={`${dp.lord}-${dp.start.toISOString()}`}
+                  className="rounded-xl border border-white/10 bg-void/50 p-3 text-xs"
+                >
                   <div className="flex items-center justify-between">
                     <span className="font-medium text-bone">{dp.lord}</span>
                     <span className="text-[11px] text-gold">{dp.lordDevanagari}</span>
@@ -788,9 +1192,7 @@ export function RegionalStudio() {
 
           {/* Cultural Lineage & Transparency */}
           <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-5">
-            <h3 className="text-sm font-medium text-bone">
-              Deity &amp; Pañchāṅga Tradition
-            </h3>
+            <h3 className="text-sm font-medium text-bone">Deity &amp; Pañchāṅga Tradition</h3>
             <p className="mt-2 text-xs leading-relaxed text-mute">
               {regional.tradition.deityTradition}
             </p>
@@ -814,12 +1216,15 @@ export function RegionalStudio() {
           </div>
 
           {/* ₹299 Complete Regional Pack Unlock */}
-          <div className="rounded-2xl border border-gold/35 bg-gold/[0.05] p-5">
+          <div className="rounded-2xl border border-gold/30 bg-gold/[0.04] p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
-                <p className="text-xs font-medium text-gold">Complete Regional Edition</p>
+                <p className="inline-flex items-center gap-1.5 text-xs font-medium text-gold">
+                  <Sparkles size={13} aria-hidden="true" />
+                  <span>Complete Regional Export Pack</span>
+                </p>
                 <h3 className="display mt-1 text-2xl text-bone">
-                  {regional.tradition.language} Chart &amp; Report Pack
+                  {regional.tradition.language} Clean Chart SVG &amp; Full Report
                 </h3>
               </div>
               <span className="font-mono text-3xl tabular-nums text-gold">
@@ -827,12 +1232,13 @@ export function RegionalStudio() {
               </span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-mute">
-              Unlocks high-resolution native-script {chartStyle === "south" ? "South Indian" : chartStyle === "east" ? "East Indian" : "North Indian"}{" "}
-              chart SVG download + full regional Pañchāṅga, Saṃvat, planetary degree sheet, and
-              regional deity lineage summary tailored to {regional.tradition.state}.
+              Includes the {DISPLAY_PRICES.regional_toggle} app-wide Regional Calculation Toggle plus
+              100% clean, watermark-free {chartStyleLabel(chartStyle)} SVG download and full
+              Pañchāṅga, D9 Navāṁśa, Vimśottarī Daśā &amp; deity lineage report tailored to{" "}
+              {regional.tradition.state}.
             </p>
 
-            {unlockedUrl ? (
+            {canDownloadCleanPack ? (
               <div className="mt-4 flex flex-wrap gap-3">
                 <button
                   type="button"
@@ -840,7 +1246,7 @@ export function RegionalStudio() {
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-gradient-to-r from-gold to-gold-deep px-5 text-sm font-semibold text-void"
                 >
                   <Download size={15} />
-                  <span>Download Native Chart SVG</span>
+                  <span>Download Clean Chart SVG</span>
                 </button>
                 <button
                   type="button"
@@ -848,15 +1254,21 @@ export function RegionalStudio() {
                   className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-gold/40 bg-void/80 px-5 text-sm font-medium text-gold"
                 >
                   <Download size={15} />
-                  <span>Download Regional Report</span>
+                  <span>Download Full Report</span>
                 </button>
               </div>
             ) : (
               <div className="mt-4">
                 <UpiCheckout
-                  purchase={checkoutPurchase}
-                  label={`Unlock Regional Pack — ${DISPLAY_PRICES.regional_pack}`}
-                  onUnlocked={(url) => setUnlockedUrl(url)}
+                  purchase={packCheckoutPurchase}
+                  label={`Unlock Clean Pack + Toggle — ${DISPLAY_PRICES.regional_pack}`}
+                  successTitle="Complete Regional Pack unlocked — clean downloads ready!"
+                  successActionLabel="Download clean files"
+                  hideDefaultLink
+                  onUnlocked={(url, orderToken) => {
+                    setPackUnlockedUrl(url);
+                    void unlockRegional(orderToken, selectedState);
+                  }}
                 />
               </div>
             )}
@@ -865,7 +1277,10 @@ export function RegionalStudio() {
               <Link to="/deity-wallpaper" className="text-gold underline-offset-4 hover:underline">
                 Pair with Deity Mantra Wallpaper →
               </Link>
-              <Link to="/jyotisha-chat" className="text-mute underline-offset-4 hover:text-bone hover:underline">
+              <Link
+                to="/jyotisha-chat"
+                className="text-mute underline-offset-4 hover:text-bone hover:underline"
+              >
                 Ask AI Jyotiṣa Chat →
               </Link>
             </div>

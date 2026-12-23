@@ -41,6 +41,7 @@ type TranslationKey =
   | "nav.feedback"
   | "nav.account"
   | "nav.home"
+  | "nav.masterEngine"
   | "footer.tagline"
   | "footer.cta"
   | "region.activePrefix"
@@ -85,6 +86,7 @@ const EN: Record<TranslationKey, string> = {
   "nav.feedback": "Feedback",
   "nav.account": "Account",
   "nav.home": "Home",
+  "nav.masterEngine": "Master Engine",
   "footer.tagline":
     "Accurate Vedic birth charts, planetary yantras, and downloadable wallpapers drawn directly from your birth time and place.",
   "footer.cta": "Explore free tools & INR pricing →",

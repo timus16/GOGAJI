@@ -4,7 +4,9 @@ export const DISPLAY_PRICES = {
   yantra: "₹199",
   child_glass: "₹199",
   deity_mantra: "₹199",
+  regional_toggle: "₹99",
   regional_pack: "₹299",
+  master_engine: "₹999",
   samudrika_report: "₹99",
 } as const;
 

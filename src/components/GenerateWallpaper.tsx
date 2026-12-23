@@ -94,7 +94,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
   const [internalReport, setInternalReport] = useState<InternalAstrologyReport | null>(null);
   const [showReport, setShowReport] = useState(false);
   useEffect(() => {
-    if (hasCustomRegion) setRegionalSystem(globalRegionalSystem);
+    setRegionalSystem(hasCustomRegion ? globalRegionalSystem : 'vedic');
   }, [hasCustomRegion, globalRegionalSystem]);
   const [byokOpen, setByokOpen] = useState(false);
   const previewRef = useRef<HTMLDivElement | null>(null);

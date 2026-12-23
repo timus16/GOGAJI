@@ -28,6 +28,16 @@ export const DEITY_MANTRA_WALLPAPER_PRICE: PriceEntry = {
   currency: "INR",
 };
 
+export const REGIONAL_TOGGLE_PRICE: PriceEntry = {
+  amount: 9900,
+  currency: "INR",
+};
+
+export const MASTER_ENGINE_PRICE: PriceEntry = {
+  amount: 99900,
+  currency: "INR",
+};
+
 export const REGIONAL_PACK_PRICE: PriceEntry = {
   amount: 29900,
   currency: "INR",
@@ -48,7 +58,9 @@ export type WallpaperSku =
   | "yantra"
   | "child_glass"
   | "deity_mantra"
+  | "regional_toggle"
   | "regional_pack"
+  | "master_engine"
   | "samudrika_report";
 
 export type SubscriptionPlanId = "sadhaka_monthly" | "pro_monthly" | "sadhaka_yearly";
@@ -117,7 +129,9 @@ export function isKnownSku(value: unknown): value is WallpaperSku {
     value === "yantra" ||
     value === "child_glass" ||
     value === "deity_mantra" ||
+    value === "regional_toggle" ||
     value === "regional_pack" ||
+    value === "master_engine" ||
     value === "samudrika_report"
   );
 }
@@ -142,6 +156,12 @@ export function wallpaperPriceForSku(sku: unknown): PriceEntry {
   }
   if (sku === "deity_mantra") {
     return { amount: DEITY_MANTRA_WALLPAPER_PRICE.amount, currency: DEITY_MANTRA_WALLPAPER_PRICE.currency };
+  }
+  if (sku === "regional_toggle") {
+    return { amount: REGIONAL_TOGGLE_PRICE.amount, currency: REGIONAL_TOGGLE_PRICE.currency };
+  }
+  if (sku === "master_engine") {
+    return { amount: MASTER_ENGINE_PRICE.amount, currency: MASTER_ENGINE_PRICE.currency };
   }
   if (sku === "regional_pack") {
     return { amount: REGIONAL_PACK_PRICE.amount, currency: REGIONAL_PACK_PRICE.currency };

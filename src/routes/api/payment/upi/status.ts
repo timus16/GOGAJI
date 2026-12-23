@@ -35,9 +35,11 @@ export const Route = createFileRoute("/api/payment/upi/status")({
           if (!wallpaper) return json({ error: "Order not found" }, 404);
 
           const status = String(wallpaper.status ?? "pending_payment");
+          const sku = String(wallpaper.sku ?? "standard");
           return json(
             {
               status,
+              sku,
               paid: status === "paid",
               wallpaperUrl: status === "paid" ? `/wallpaper/${token}` : null,
             },

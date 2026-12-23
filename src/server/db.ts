@@ -1712,6 +1712,125 @@ function toWallpaperListItem(row: Record<string, unknown>): WallpaperListItem {
   };
 }
 
+export interface RegionalEntitlementRecord {
+  id: string;
+  sku: "regional_toggle" | "regional_pack";
+  createdAt: string | null;
+}
+
+export async function findPaidRegionalEntitlement(
+  userId: string,
+): Promise<DbResult<RegionalEntitlementRecord | null>> {
+  const id = userId.trim();
+  if (!id) return ok(null);
+  try {
+    const toRecord = (row: Record<string, unknown>): RegionalEntitlementRecord => ({
+      id: String(row.id ?? ""),
+      sku: row.sku === "regional_pack" ? "regional_pack" : "regional_toggle",
+      createdAt:
+        row.created_at instanceof Date
+          ? row.created_at.toISOString()
+          : row.created_at
+            ? String(row.created_at)
+            : null,
+    });
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const rows = await runner.query(
+        "SELECT id, sku, created_at FROM wallpapers WHERE user_id = ? AND status = 'paid' AND sku IN ('regional_toggle', 'regional_pack') ORDER BY created_at DESC LIMIT 1",
+        [id],
+      );
+      return ok(rows[0] ? toRecord(rows[0]) : null);
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const rows = await runner.query(
+        "SELECT id, sku, created_at FROM wallpapers WHERE user_id = $1 AND status = 'paid' AND sku IN ('regional_toggle', 'regional_pack') ORDER BY created_at DESC LIMIT 1",
+        [id],
+      );
+      return ok(rows[0] ? toRecord(rows[0]) : null);
+    }
+    const found = memoryStore.wallpapers.find(
+      (row) =>
+        row.user_id === id &&
+        row.status === "paid" &&
+        (row.sku === "regional_toggle" || row.sku === "regional_pack"),
+    );
+    return ok(
+      found
+        ? {
+            id: found.id,
+            sku: found.sku === "regional_pack" ? "regional_pack" : "regional_toggle",
+            createdAt: found.created_at ? new Date(found.created_at).toISOString() : null,
+          }
+        : null,
+    );
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
+export interface MasterEngineEntitlementRecord {
+  id: string;
+  sku: "master_engine";
+  createdAt: string | null;
+}
+
+export async function findPaidMasterEngineEntitlement(
+  userId: string,
+): Promise<DbResult<MasterEngineEntitlementRecord | null>> {
+  const id = userId.trim();
+  if (!id) return ok(null);
+  try {
+    const toRecord = (row: Record<string, unknown>): MasterEngineEntitlementRecord => ({
+      id: String(row.id ?? ""),
+      sku: "master_engine",
+      createdAt:
+        row.created_at instanceof Date
+          ? row.created_at.toISOString()
+          : row.created_at
+            ? String(row.created_at)
+            : null,
+    });
+    const driver = activeDriver();
+    if (driver === "d1") {
+      await ensureD1Schema();
+      const runner = await d1Runner();
+      const rows = await runner.query(
+        "SELECT id, sku, created_at FROM wallpapers WHERE user_id = ? AND status = 'paid' AND sku = 'master_engine' ORDER BY created_at DESC LIMIT 1",
+        [id],
+      );
+      return ok(rows[0] ? toRecord(rows[0]) : null);
+    }
+    if (driver === "neon") {
+      await ensureSchema();
+      const runner = await neonRunner();
+      const rows = await runner.query(
+        "SELECT id, sku, created_at FROM wallpapers WHERE user_id = $1 AND status = 'paid' AND sku = 'master_engine' ORDER BY created_at DESC LIMIT 1",
+        [id],
+      );
+      return ok(rows[0] ? toRecord(rows[0]) : null);
+    }
+    const found = memoryStore.wallpapers.find(
+      (row) => row.user_id === id && row.status === "paid" && row.sku === "master_engine",
+    );
+    return ok(
+      found
+        ? {
+            id: found.id,
+            sku: "master_engine",
+            createdAt: found.created_at ? new Date(found.created_at).toISOString() : null,
+          }
+        : null,
+    );
+  } catch (err) {
+    return fail(describeError(err));
+  }
+}
+
 export type SubscriptionStatus =
   | "created"
   | "authenticated"

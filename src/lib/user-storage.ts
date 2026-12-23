@@ -8,11 +8,15 @@ const PERSONAL_EXACT_KEYS = [
   "gogaji.previousFailure",
   "gogaji.crm.index",
   "nc.samudrika.tracker",
+  "nc_regional_state_v1",
+  "nc.master.unlocked",
 ] as const;
 
 const PERSONAL_PREFIXES = [
   "gogaji.crm.",
   "nc.samudrika.",
+  "nc.regional.",
+  "nc.master.",
   "gogaji.activeChart.",
   "gogaji.profiles",
   "gogaji.keys",

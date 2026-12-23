@@ -207,11 +207,15 @@ export const Route = createFileRoute("/api/payment/upi/create")({
                 ? "Premium Yantra Wallpaper"
                 : sku === "deity_mantra"
                   ? "Deity Bija Mantra Wallpaper"
-                  : sku === "regional_pack"
-                    ? "Regional Vedic Calculation Pack"
-                    : sku === "samudrika_report"
-                      ? "Samudrika PDF & Voice Report"
-                      : "HD Vedic Wallpaper";
+                  : sku === "master_engine"
+                    ? "Advanced Jaimini & Classical Predictive Engine Pack"
+                    : sku === "regional_toggle"
+                      ? "Regional Calculation Mode Unlock"
+                      : sku === "regional_pack"
+                        ? "Regional Vedic Calculation Pack"
+                        : sku === "samudrika_report"
+                          ? "Samudrika PDF & Voice Report"
+                          : "HD Vedic Wallpaper";
           const upiUri = buildUpiIntentUri({
             vpa: merchant.vpa,
             name: merchant.name,

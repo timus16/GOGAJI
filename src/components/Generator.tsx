@@ -310,7 +310,7 @@ export default function Generator({
   const [showReport, setShowReport] = useState(false);
   const [unlockedUrl, setUnlockedUrl] = useState<string | null>(null);
   useEffect(() => {
-    if (hasCustomRegion) setRegionalSystem(globalRegionalSystem);
+    setRegionalSystem(hasCustomRegion ? globalRegionalSystem : "vedic");
   }, [hasCustomRegion, globalRegionalSystem]);
   const [byokOpen, setByokOpen] = useState(false);
   useEffect(() => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Sparkles } from "lucide-react";
 import {
   DISPLAY_PRICES,
   SUBSCRIPTION_DISPLAY_PLANS,
@@ -253,7 +253,7 @@ function PricingPage() {
         </article>
       </section>
 
-      <section aria-label="Specialised devotional and regional editions" className="mt-6 grid gap-6 md:grid-cols-2">
+      <section aria-label="Specialised devotional and regional editions" className="mt-6 grid gap-6 md:grid-cols-3">
         <article className="flex flex-col rounded-2xl border border-gold/30 bg-white/[0.02] p-6">
           <header>
             <p className="text-xs font-medium text-gold">Free preview · Pay only to download</p>
@@ -277,28 +277,80 @@ function PricingPage() {
           </footer>
         </article>
 
-        <article className="flex flex-col rounded-2xl border border-gold/35 bg-gold/[0.04] p-6">
+        <article className="flex flex-col rounded-2xl border border-gold/40 bg-gold/[0.06] p-6">
           <header>
-            <p className="text-xs font-medium text-gold">28 States &amp; 8 UTs · Native Scripts</p>
-            <h2 className="display mt-1 text-2xl text-bone">Regional Vedic Calculation Pack</h2>
+            <p className="text-xs font-medium text-gold">App-wide toggle · 28 States &amp; 8 UTs</p>
+            <h2 className="display mt-1 text-2xl text-bone">Regional Calculation Mode</h2>
             <p className="mt-2 font-mono text-3xl tabular-nums text-gold">
-              {DISPLAY_PRICES.regional_pack}
+              {DISPLAY_PRICES.regional_toggle}
               <span className="ml-2 font-sans text-xs text-mute">one-time</span>
             </p>
           </header>
           <p className="mt-3 flex-1 text-sm leading-relaxed text-mute">
-            Real state-authentic amānta/pūrṇimānta lunar month, Śaka/Vikram year rollover,
-            native-script Rāśi &amp; Nakṣatra charts (Tamil, Malayalam, Bengali, Telugu, Kannada,
-            Marathi, Gujarati, Hindi, Odia, Punjabi, Assamese), and full regional report download.
+            Unlocks the live ON/OFF Regional Calculation toggle across the whole app — amānta /
+            pūrṇimānta months, Śaka / Vikram / Kolla Varṣam / Bangābda eras, 60-year Samvatsara,
+            and native-script North, South &amp; East Indian chart layouts.
           </p>
           <footer className="mt-5">
             <Link
               to="/regional"
               className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2.5 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold"
             >
+              Unlock regional mode ({DISPLAY_PRICES.regional_toggle})
+            </Link>
+          </footer>
+        </article>
+
+        <article className="flex flex-col rounded-2xl border border-gold/30 bg-white/[0.02] p-6">
+          <header>
+            <p className="text-xs font-medium text-gold">Includes toggle + clean downloads</p>
+            <h2 className="display mt-1 text-2xl text-bone">Regional Chart &amp; Report Pack</h2>
+            <p className="mt-2 font-mono text-3xl tabular-nums text-gold">
+              {DISPLAY_PRICES.regional_pack}
+              <span className="ml-2 font-sans text-xs text-mute">one-time</span>
+            </p>
+          </header>
+          <p className="mt-3 flex-1 text-sm leading-relaxed text-mute">
+            Everything in Regional Calculation Mode plus clean watermark-free native-script SVG
+            chart export and the complete downloadable Pañchāṅga, D9 Navāṁśa &amp; Daśā report.
+          </p>
+          <footer className="mt-5">
+            <Link
+              to="/regional"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-sm font-medium text-gold transition hover:bg-gold/20"
+            >
               Explore regional studio ({DISPLAY_PRICES.regional_pack})
             </Link>
           </footer>
+        </article>
+      </section>
+
+      <section aria-label="Advanced Predictive Engine edition" className="mt-6">
+        <article className="relative overflow-hidden rounded-2xl border border-gold/40 bg-gradient-to-r from-gold/[0.12] via-void/90 to-void p-6 sm:p-8">
+          <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-gold">
+                <Sparkles size={14} aria-hidden="true" />
+                <span>Professional Research Suite · 7 Chara Karakas &amp; Chara Dasha</span>
+              </span>
+              <h2 className="display mt-2 text-2xl text-bone sm:text-3xl">
+                Advanced Jaimini &amp; Classical Predictive Engine
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-mute">
+                Complete deterministic analytics suite featuring 7 Chara Karakas, Savya/Apasavya Chara Dasha periods, Double Transit triggers, Ashtakavarga BAV filters, and the 8-parameter weighted marriage timing scoring engine with downloadable analytical dossier.
+              </p>
+            </div>
+            <div className="shrink-0 text-left md:text-right">
+              <p className="font-mono text-3xl tabular-nums text-gold">{DISPLAY_PRICES.master_engine}</p>
+              <p className="text-xs text-mute">one-time lifetime access</p>
+              <Link
+                to="/master-engine"
+                className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-6 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold md:w-auto"
+              >
+                Open Master Engine ({DISPLAY_PRICES.master_engine}) →
+              </Link>
+            </div>
+          </div>
         </article>
       </section>
 
