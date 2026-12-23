@@ -64,8 +64,8 @@ const LANDMARK = {
   BROW_OUTER_LEFT: 293,
   EYE_OUTER_RIGHT: 33,
   EYE_INNER_RIGHT: 133,
-  EYE_OUTER_LEFT: 362,
-  EYE_INNER_LEFT: 263,
+  EYE_INNER_LEFT: 362,
+  EYE_OUTER_LEFT: 263,
   NOSE_TIP: 1,
   NOSE_WING_RIGHT: 129,
   NOSE_WING_LEFT: 358,
@@ -246,22 +246,6 @@ function roundFeature(value: number): number {
   return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-function segmentAngleDegrees(start: FaceLandmark, end: FaceLandmark): number {
-  const horizontal = end.x - start.x;
-  const vertical = end.y - start.y;
-  if (horizontal === 0 && vertical === 0) {
-    throw new Error("Face analysis cannot measure a zero-length brow segment.");
-  }
-  const angle = Math.atan2(vertical, horizontal) * (180 / Math.PI);
-  if (angle > 90) {
-    return angle - 180;
-  }
-  if (angle < -90) {
-    return angle + 180;
-  }
-  return angle;
-}
-
 export function extractFaceFeatures(
   landmarks: readonly FaceLandmark[],
 ): Record<FaceFeatureKey, number> {
@@ -317,12 +301,14 @@ export function extractFaceFeatures(
     faceWidth,
     "brow spacing",
   );
-  const browTiltDifference =
-    Math.abs(segmentAngleDegrees(browOuterRight, innerBrowRight)) -
-    Math.abs(segmentAngleDegrees(browOuterLeft, innerBrowLeft));
+  // Signed average brow inclination: positive = outer corner lifted higher than inner, negative = outer slopes lower
+  const rightBrowSlope =
+    (Math.atan2(innerBrowRight.y - browOuterRight.y, Math.abs(innerBrowRight.x - browOuterRight.x)) * 180) / Math.PI;
+  const leftBrowSlope =
+    (Math.atan2(innerBrowLeft.y - browOuterLeft.y, Math.abs(browOuterLeft.x - innerBrowLeft.x)) * 180) / Math.PI;
   const browTilt = Math.min(
     1,
-    Math.max(-1, browTiltDifference / MAX_BROW_TILT_DEGREES),
+    Math.max(-1, mean(rightBrowSlope, leftBrowSlope) / MAX_BROW_TILT_DEGREES),
   );
   const eyeSize = ratio(
     mean(

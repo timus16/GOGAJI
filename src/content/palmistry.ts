@@ -157,7 +157,7 @@ export const PALM_TYPE_RULES: PalmTypeRule[] = [
   { type: "fire", feature: "palmAspect", ideal: 0.85, tolerance: 0.18, weight: 3 },
   { type: "water", feature: "fingerSlenderness", ideal: 0.95, tolerance: 0.12, weight: 2 },
   { type: "water", feature: "palmAspect", ideal: 1.10, tolerance: 0.22, weight: 2 },
-  { type: "water", feature: "fingerSpread", ideal: 0.55, tolerance: 0.15, weight: 1 },
+  { type: "water", feature: "fingerSpread", ideal: 18, tolerance: 8, weight: 1 },
 ];
 
 export const PALM_READING_DISCLAIMER: string =

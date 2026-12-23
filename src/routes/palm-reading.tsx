@@ -3,15 +3,19 @@ import { PalmReadingStudio } from '~/components/PalmReadingStudio';
 import { StudioErrorBoundary } from '~/components/StudioErrorBoundary';
 
 export const Route = createFileRoute('/palm-reading')({
+  head: () => ({
+    meta: [
+      { title: 'Vedic Palm Reading (Hasta Sāmudrika) – Nakshatra Canvas' },
+      {
+        name: 'description',
+        content:
+          'On-device private palm reading mapping Āyu, Mastiṣka, Hṛdaya, and Bhāgya Rekhās and Navagraha mounts. Left & right hand support, zero uploads.',
+      },
+    ],
+    links: [{ rel: 'canonical', href: 'https://nakshatra-canvas.timus1666.workers.dev/palm-reading' }],
+  }),
   component: () => (
-    <StudioErrorBoundary
-      fallback={(
-        <div className="panel p-6 text-center" role="alert">
-          <p className="text-sm text-mute">The palm reading studio encountered an error.</p>
-          <button type="button" className="btn btn-primary mt-4">Try again</button>
-        </div>
-      )}
-    >
+    <StudioErrorBoundary>
       <PalmReadingStudio />
     </StudioErrorBoundary>
   ),

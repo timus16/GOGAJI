@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { RazorpayCheckout, type CheckoutPurchase } from "~/components/RazorpayCheckout";
+import { UpiCheckout, type CheckoutPurchase } from "~/components/UpiCheckout";
 
 interface SessionQuota {
   used: number;
@@ -216,7 +216,7 @@ export default function AccountPanel({ deviceId, purchase }: AccountPanelProps) 
       {purchase ? (
         <div className="space-y-2 rounded border border-amber-500/20 bg-amber-500/5 p-3">
           <p className="text-xs uppercase tracking-widest text-amber-300">Unlock a wallpaper</p>
-          <RazorpayCheckout purchase={purchase} deviceId={deviceId} />
+          <UpiCheckout purchase={purchase} deviceId={deviceId} />
         </div>
       ) : null}
       <button

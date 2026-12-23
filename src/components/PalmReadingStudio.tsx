@@ -9,9 +9,26 @@ import {
   type PalmReading,
   type PalmRoi,
 } from "~/lib/palm-analysis";
+import { GRAHAS, RASHIS, type PlanetKey } from "~/content/vedic-mapping";
+import { useChart } from "~/components/ChartProvider";
 
-const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm";
+const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
 const HAND_MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+const SANSKRIT_LINES: Record<string, string> = {
+  life: "Āyu Rekhā",
+  head: "Mastiṣka Rekhā",
+  heart: "Hṛdaya Rekhā",
+  fate: "Bhāgya Rekhā",
+};
+const SANSKRIT_MOUNTS: Record<string, { label: string; planet: PlanetKey }> = {
+  jupiter: { label: "Guru Parvata", planet: "jupiter" },
+  saturn: { label: "Śani Parvata", planet: "saturn" },
+  apollo: { label: "Sūrya Parvata", planet: "sun" },
+  mercury: { label: "Budha Parvata", planet: "mercury" },
+  mars: { label: "Maṅgala Parvata", planet: "mars" },
+  moon: { label: "Candra Parvata", planet: "moon" },
+  venus: { label: "Śukra Parvata", planet: "venus" },
+};
 const WASM_TIMEOUT_MS = 10_000;
 const AMBER = "rounded border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100";
 const HAND_CONNECTIONS: readonly (readonly [number, number])[] = [
@@ -66,6 +83,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 export function PalmReadingStudio() {
+  const { chart: userChart } = useChart();
   const [streaming, setStreaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -171,7 +189,8 @@ export function PalmReadingStudio() {
         return;
       }
       const imageData = ctx.getImageData(roi.x, roi.y, roi.width, roi.height);
-      const lines = detectPalmLines(imageData, { x: 0, y: 0, width: roi.width, height: roi.height });
+      const thumbOnRight = landmarks[2].x > landmarks[17].x;
+      const lines = detectPalmLines(imageData, { x: 0, y: 0, width: roi.width, height: roi.height }, thumbOnRight);
       const palm = readPalm(landmarks, lines);
       if (!mountedRef.current) return;
       setReading(palm);
@@ -256,11 +275,13 @@ export function PalmReadingStudio() {
         body: JSON.stringify({
           scope: "palm",
           context: {
-            handType: reading.handType,
-            handTypeLabel: reading.handTypeLabel,
-            traits: reading.handTypeTraits,
-            lines: reading.lines.map((line) => ({ key: line.key, found: line.found, length: line.length, clarity: line.clarity })),
-            mounts: reading.mounts.map((mount) => ({ key: mount.key, prominence: mount.prominence })),
+            palm: {
+              handType: reading.handType,
+              handTypeLabel: reading.handTypeLabel,
+              traits: reading.handTypeTraits,
+              lines: reading.lines.map((line) => ({ key: line.key, found: line.found, length: line.length, clarity: line.clarity })),
+              mounts: reading.mounts.map((mount) => ({ key: mount.key, prominence: mount.prominence })),
+            },
           },
         }),
       });
@@ -396,7 +417,10 @@ export function PalmReadingStudio() {
                         <tbody>
                           {reading.lines.map((line) => (
                             <tr key={line.key} className="border-b border-void-border/60 align-top">
-                              <td className="py-2 pr-3 capitalize text-bone">{String(line.key)} line</td>
+                              <td className="py-2 pr-3 text-bone">
+                                <span className="capitalize">{String(line.key)} line</span>
+                                <span className="block text-[10px] text-gold">{SANSKRIT_LINES[line.key] ?? ""}</span>
+                              </td>
                               <td className="py-2 pr-3 text-amber-200">{line.found ? "Found" : "Not found"}</td>
                               <td className="py-2 pr-3 text-mute">{String(line.length)}</td>
                               <td className="py-2 pr-3 text-mute">{String(line.curvature)}</td>
@@ -426,13 +450,26 @@ export function PalmReadingStudio() {
                           </tr>
                         </thead>
                         <tbody>
-                          {reading.mounts.map((mount) => (
-                            <tr key={mount.key} className="border-b border-void-border/60 align-top">
-                              <td className="py-2 pr-3 text-bone">{mount.label}</td>
-                              <td className="py-2 pr-3 text-amber-200">{String(mount.prominence)}</td>
-                              <td className="py-2 leading-5 text-mute">{mount.meaning}</td>
-                            </tr>
-                          ))}
+                          {reading.mounts.map((mount) => {
+                            const info = SANSKRIT_MOUNTS[mount.key];
+                            const lagnaLord = userChart ? RASHIS[userChart.lagna.signIndex]?.lord : null;
+                            const isLagnaMount = Boolean(info && lagnaLord && info.planet === lagnaLord);
+                            return (
+                              <tr key={mount.key} className="border-b border-void-border/60 align-top">
+                                <td className="py-2 pr-3 text-bone">
+                                  {mount.label}
+                                  {info ? (
+                                    <span className="block text-[10px] text-gold">
+                                      {info.label} · {GRAHAS[info.planet].devanagari}
+                                      {isLagnaMount ? " · Lagna lord" : ""}
+                                    </span>
+                                  ) : null}
+                                </td>
+                                <td className="py-2 pr-3 text-amber-200">{String(mount.prominence)}</td>
+                                <td className="py-2 leading-5 text-mute">{mount.meaning}</td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

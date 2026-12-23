@@ -68,8 +68,22 @@ export function normalizeIpHash(value?: string | null): string {
 export function activeDriver(): DbDriver {
   // Check for D1 binding first (Cloudflare Workers)
   if (typeof globalThis !== "undefined" && (globalThis as any).__D1_DB__) return "d1";
-  // Then check for Neon (DATABASE_URL)
-  return process.env.DATABASE_URL?.trim() ? "neon" : "memory";
+  // Then check for Neon (valid Postgres DATABASE_URL with host and database)
+  const dbUrl = process.env.DATABASE_URL?.trim() ?? "";
+  if (!dbUrl) return "memory";
+  try {
+    const parsed = new URL(dbUrl);
+    if (
+      (parsed.protocol === "postgres:" || parsed.protocol === "postgresql:") &&
+      parsed.hostname &&
+      parsed.pathname.length > 1
+    ) {
+      return "neon";
+    }
+  } catch {
+    return "memory";
+  }
+  return "memory";
 }
 
 /*

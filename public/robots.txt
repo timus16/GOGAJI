@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /account
+Disallow: /gallery
+
+Sitemap: https://nakshatra-canvas.timus1666.workers.dev/sitemap.xml

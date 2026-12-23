@@ -15,6 +15,9 @@ import { captureSubmit } from "~/lib/crm";
 import { REGIONAL_SYSTEMS, type RegionalSystem } from "~/lib/regional-calculations";
 import { generateInternalReport, type InternalAstrologyReport } from "~/lib/astrology-pipeline";
 import { useChart } from "~/components/ChartProvider";
+import { Link } from "@tanstack/react-router";
+import { UpiCheckout } from "~/components/UpiCheckout";
+import { DISPLAY_PRICES } from "~/lib/pricing";
 
 interface Place {
   label: string;
@@ -1051,21 +1054,76 @@ export default function Generator({
           </div>
 
           {chart && (
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-              <button type="button" onClick={() => void download("phone")} disabled={!!busy}
-                className="rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 hover:bg-amber-400/20 disabled:opacity-50">
-                {busy === "phone" ? "Rendering…" : `Download phone PNG ${PHONE.width}×${PHONE.height}`}
-              </button>
-              <button type="button" onClick={() => void download("desktop")} disabled={!!busy}
-                className="rounded-xl border border-white/20 px-4 py-2 text-sm text-neutral-200 hover:bg-white/10 disabled:opacity-50">
-                {busy === "desktop" ? "Rendering…" : `Download desktop PNG ${DESKTOP.width}×${DESKTOP.height}`}
-              </button>
-              {aiWallpaper && (
-                <button type="button" onClick={() => void downloadAI()} disabled={!!busy}
-                  className="rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 hover:bg-amber-400/20 disabled:opacity-50">
-                  {busy === "ai" ? "Saving…" : "Download AI wallpaper"}
+            <div className="mt-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void download("phone")}
+                  disabled={!!busy}
+                  className="min-h-[44px] rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 transition hover:bg-amber-400/20 disabled:opacity-50"
+                >
+                  {busy === "phone" ? "Rendering…" : `Download phone PNG ${PHONE.width}×${PHONE.height}`}
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => void download("desktop")}
+                  disabled={!!busy}
+                  className="min-h-[44px] rounded-xl border border-white/20 px-4 py-2 text-sm text-neutral-200 transition hover:bg-white/10 disabled:opacity-50"
+                >
+                  {busy === "desktop" ? "Rendering…" : `Download desktop PNG ${DESKTOP.width}×${DESKTOP.height}`}
+                </button>
+                {aiWallpaper && (
+                  <button
+                    type="button"
+                    onClick={() => void downloadAI()}
+                    disabled={!!busy}
+                    className="min-h-[44px] rounded-xl border border-amber-400/50 bg-amber-400/10 px-4 py-2 text-sm text-amber-100 transition hover:bg-amber-400/20 disabled:opacity-50"
+                  >
+                    {busy === "ai" ? "Saving…" : "Download AI wallpaper"}
+                  </button>
+                )}
+              </div>
+
+              <div className="mx-auto max-w-md rounded-2xl border border-gold/25 bg-void/70 p-4 text-left sm:p-5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-sm font-medium text-bone">Save HD edition to your gallery</p>
+                  <span className="font-mono text-sm tabular-nums text-gold">{DISPLAY_PRICES.standard}</span>
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-mute">
+                  Direct UPI QR payment (PhonePe, GPay, Paytm, BharatPe) with 0% fee &amp; auto-check.
+                </p>
+                <div className="mt-3">
+                  <UpiCheckout
+                    purchase={{
+                      chartSummary: name.trim() ? `${name.trim()}'s kundli` : "Vedic kundli",
+                      conditions: aiReading?.condition ?? "",
+                      reading: aiReading?.reading ?? "",
+                      wallpaperPrompt: `${name.trim() || "Birth chart"} ${preset} nakshatra kundli wallpaper`,
+                      image: aiWallpaper
+                        ? {
+                            dataUrl: aiWallpaper.dataUrl,
+                            mime: aiWallpaper.mime,
+                            width: aiWallpaper.width,
+                            height: aiWallpaper.height,
+                          }
+                        : undefined,
+                      presetId: preset,
+                      focusAreas,
+                      sku: "standard",
+                    }}
+                    name={name.trim()}
+                    label={`Pay via UPI — ${DISPLAY_PRICES.standard}`}
+                  />
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-mute">
+                  <Link to="/child-wallpaper" className="text-bone underline-offset-4 hover:text-gold hover:underline">
+                    Glassmorphism child ({DISPLAY_PRICES.child_glass}) →
+                  </Link>
+                  <Link to="/pricing" className="text-gold underline-offset-4 hover:underline">
+                    All plans →
+                  </Link>
+                </div>
+              </div>
             </div>
           )}
         </div>

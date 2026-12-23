@@ -18,7 +18,7 @@ import { captureSubmit } from '~/lib/crm';
 import { REGIONAL_SYSTEMS, type RegionalSystem } from '~/lib/regional-calculations';
 import { generateInternalReport, type InternalAstrologyReport } from '~/lib/astrology-pipeline';
 import { Reveal, cx } from '~/lib/ui';
-import { RazorpayCheckout } from "~/components/RazorpayCheckout";
+import { UpiCheckout } from "~/components/UpiCheckout";
 import { useMotionPreference } from '~/components/MotionPreference';
 
 type WallpaperRequestData = BirthInput & {
@@ -582,7 +582,7 @@ export default function GenerateWallpaper({ chart, input, onClose }: GenerateWal
                       <span className="mt-3 block font-semibold text-gold">{DISPLAY_PRICES.yantra}</span>
                     </button>
                   </div>
-                  <RazorpayCheckout
+                  <UpiCheckout
                     purchase={{
                       chartSummary: input.name ? `${input.name}'s kundli` : "Vedic kundli",
                       conditions: aiReading?.condition ?? "",

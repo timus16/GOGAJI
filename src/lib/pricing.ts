@@ -1,6 +1,7 @@
 export const DISPLAY_PRICES = {
-  standard: "₹101",
+  standard: "₹99",
   yantra: "₹199",
+  child_glass: "₹199",
 } as const;
 
 export const SUBSCRIPTION_DISPLAY_PLANS = [
@@ -37,7 +38,7 @@ export const SUBSCRIPTION_DISPLAY_PLANS = [
     highlights: [
       "Everything in Sādhaka (save 25%)",
       "Effective ₹150/mo billed yearly",
-      "Guaranteed 50%+ unit margin",
+      "Saved gallery, share links & priority support",
     ],
   },
 ] as const;

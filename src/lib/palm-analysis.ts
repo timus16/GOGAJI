@@ -243,13 +243,19 @@ export function extractPalmFeatures(landmarks: readonly PalmLandmark[]): {
     return distance(landmarks[mcp], landmarks[tip]) / denominator;
   });
   const palmAspect = palmWidth / palmHeight;
-  const fingerSlenderness = mean(fingerRatios) / palmHeight;
+  // Classical palm ratio: middle-finger length (9->12) relative to palm height (0->9), scale-invariant
+  const middleFingerLen = distance(landmarks[9], landmarks[12]);
+  const fingerSlenderness = middleFingerLen / palmHeight;
+  // Fan spread angles measured with wrist (landmark 0) as the vertex
   const fingerSpread = mean([
-    angleDegrees(landmarks[0], landmarks[5], landmarks[9]),
-    angleDegrees(landmarks[0], landmarks[9], landmarks[13]),
-    angleDegrees(landmarks[0], landmarks[13], landmarks[17]),
+    angleDegrees(landmarks[5], landmarks[0], landmarks[9]),
+    angleDegrees(landmarks[9], landmarks[0], landmarks[13]),
+    angleDegrees(landmarks[13], landmarks[0], landmarks[17]),
   ]);
-  const thumbAngle = angleDegrees(landmarks[0], landmarks[2], landmarks[5]);
+  // Thumb opening angle relative to index knuckle, measured from wrist (landmark 0)
+  const thumbAngle = angleDegrees(landmarks[2], landmarks[0], landmarks[5]);
+  // Keep fingerRatios sanity-checked so malformed joints still throw
+  void fingerRatios;
   const result = { palmAspect, fingerSlenderness, fingerSpread, thumbAngle };
   for (const value of Object.values(result)) {
     if (!Number.isFinite(value)) {
@@ -702,11 +708,11 @@ function houghPeaks(
   return peaks;
 }
 
-function classifySegment(segment: PalmSegment): PalmLineKey | null {
+function classifySegment(segment: PalmSegment, thumbOnRight = false): PalmLineKey | null {
   const horizontalDistance = Math.min(segment.angle, 180 - segment.angle);
   const verticalDistance = Math.abs(segment.angle - 90);
   const nearVertical = verticalDistance <= 25;
-  const thumbSide = segment.centroidX <= 0.32;
+  const thumbSide = thumbOnRight ? segment.centroidX >= 0.68 : segment.centroidX <= 0.32;
   const verticalSpan = segment.maxY - segment.minY;
   const stronglyCurved =
     segment.curvature >= 0.5 &&
@@ -783,6 +789,7 @@ function emptyLineFinding(key: PalmLineKey): PalmLineFinding {
 export function detectPalmLines(
   image: ImageData,
   roi: PalmRoi,
+  thumbOnRight = false,
 ): PalmLineFinding[] {
   if (
     !Number.isFinite(image.width) ||
@@ -848,7 +855,7 @@ export function detectPalmLines(
     if (!segment) {
       continue;
     }
-    const key = classifySegment(segment);
+    const key = classifySegment(segment, thumbOnRight);
     if (key) {
       matches[key].push(segment);
     }

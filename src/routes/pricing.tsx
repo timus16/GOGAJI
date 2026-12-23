@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Check, Sparkles } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { DISPLAY_PRICES, SUBSCRIPTION_DISPLAY_PLANS } from "~/lib/pricing";
 import { SubscriptionCheckout } from "~/components/SubscriptionCheckout";
 
@@ -25,7 +25,37 @@ interface SubscriptionStatusResponse {
   subscription: ActiveSubscriptionInfo | null;
 }
 
+const PRICING_FAQS = [
+  {
+    q: "What stays free forever?",
+    a: "Your deterministic Vedic kundli chart, SVG phone and desktop wallpapers, Vimśottarī daśā timeline, monthly rashifal, live sky transits, Aṣṭakūṭa matchmaking, and the Nakshatra Atlas remain free with no card required.",
+  },
+  {
+    q: "How do one-time HD wallpaper unlocks work?",
+    a: "Choose Standard (₹99), Child Glassmorphism (₹199), or Premium Yantra (₹199) and scan the Direct UPI QR using PhonePe, Google Pay, Paytm, BHIM, or BharatPe. Zero UTR typing required — our checkout polls automatically for webhook confirmation.",
+  },
+  {
+    q: "Can I upgrade or cancel a monthly or annual plan?",
+    a: "Yes. Plans are paid cleanly in INR via UPI with no hidden auto-debit surprises. Your downloaded wallpapers remain yours permanently.",
+  },
+  {
+    q: "How accurate are the planetary calculations?",
+    a: "Every chart uses our deterministic astronomy engine with Lāhiri ayanāṃśa, whole-sign houses, and classical Vimśottarī daśā. AI is only used for optional interpretive copy based on those computed facts.",
+  },
+] as const;
+
 export const Route = createFileRoute("/pricing")({
+  head: () => ({
+    meta: [
+      { title: "Pricing & Plans – Nakshatra Canvas" },
+      {
+        name: "description",
+        content:
+          "Simple INR pricing for HD AI kundli wallpapers (₹99), Child Glassmorphism & Premium Yantra editions (₹199), and Sādhaka plans via Direct UPI QR.",
+      },
+    ],
+    links: [{ rel: "canonical", href: "https://nakshatra-canvas.timus1666.workers.dev/pricing" }],
+  }),
   component: PricingPage,
 });
 
@@ -69,17 +99,18 @@ function PricingPage() {
   const activeSub = status?.active ? status.subscription : null;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 md:px-8">
+    <div className="mx-auto max-w-6xl px-4 py-10 md:px-8 md:py-16">
       <header className="mx-auto max-w-3xl text-center">
-        <p className="mono text-[11px] uppercase tracking-[0.22em] text-gold">
-          Simple INR Pricing · Powered by Razorpay
+        <p className="text-xs font-medium tracking-wide text-gold">
+          Simple INR pricing · Direct UPI QR (0% gateway fee)
         </p>
-        <h1 className="display mt-3 text-4xl tracking-tight text-bone sm:text-5xl">
-          Pay once or subscribe for monthly AI craft
+        <h1 className="display mt-3 text-balance text-3xl tracking-tight text-bone sm:text-5xl">
+          Start free, pay only for HD artwork
         </h1>
         <p className="mt-4 text-base leading-relaxed text-mute">
-          Deterministic SVG kundli charts, Vimśottarī daśā, rashifal, sky transit, match, and atlas
-          always remain free. Pay only for HD AI artwork and deep AI interpretations.
+          Accurate SVG kundli charts, Vimśottarī daśā, rashifal, live sky transits, matchmaking, and
+          the Nakshatra Atlas are free. Pay once for a single wallpaper or subscribe for monthly
+          creations.
         </p>
       </header>
 
@@ -90,7 +121,7 @@ function PricingPage() {
         >
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="mono text-[10px] uppercase tracking-widest text-gold">
+              <p className="text-xs font-medium text-gold">
                 Current plan · {activeSub.status}
               </p>
               <h2 className="display mt-1 text-2xl text-bone">{activeSub.planName}</h2>
@@ -100,15 +131,15 @@ function PricingPage() {
             </div>
             <div className="grid grid-cols-2 gap-3 text-center">
               <div className="rounded-xl border border-gold/20 bg-void/60 px-4 py-2.5">
-                <p className="mono text-[10px] uppercase tracking-wider text-mute">Wallpapers left</p>
-                <p className="mt-1 font-mono text-lg text-gold">
+                <p className="text-[11px] text-mute">Wallpapers left</p>
+                <p className="mt-1 font-mono text-lg tabular-nums text-gold">
                   {activeSub.wallpapersRemaining}
                   <span className="text-xs text-mute"> / {activeSub.wallpapersLimit}</span>
                 </p>
               </div>
               <div className="rounded-xl border border-gold/20 bg-void/60 px-4 py-2.5">
-                <p className="mono text-[10px] uppercase tracking-wider text-mute">Readings left</p>
-                <p className="mt-1 font-mono text-lg text-gold">
+                <p className="text-[11px] text-mute">Readings left</p>
+                <p className="mt-1 font-mono text-lg tabular-nums text-gold">
                   {activeSub.readingsRemaining}
                   <span className="text-xs text-mute"> / {activeSub.readingsLimit}</span>
                 </p>
@@ -118,31 +149,31 @@ function PricingPage() {
         </section>
       ) : null}
 
-      <section aria-label="One-time and free options" className="mt-10 grid gap-6 md:grid-cols-2">
+      <section aria-label="One-time and free options" className="mt-10 grid gap-6 md:grid-cols-3">
         <article className="flex flex-col rounded-2xl border border-gold/15 bg-void/60 p-6">
           <header>
-            <p className="mono text-[10px] uppercase tracking-widest text-mute">Always Free</p>
+            <p className="text-xs text-mute">Always free</p>
             <h2 className="display mt-1 text-2xl text-bone">Free Explorer</h2>
-            <p className="mt-2 font-mono text-3xl text-bone">₹0</p>
+            <p className="mt-2 font-mono text-3xl tabular-nums text-bone">₹0</p>
           </header>
           <ul className="mt-5 flex-1 space-y-2.5 text-sm text-mute">
             <li className="flex items-start gap-2">
               <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
-              <span>Deterministic SVG Vedic kundli &amp; navāṃśa charts</span>
+              <span>SVG Vedic kundli &amp; navāṃśa charts</span>
             </li>
             <li className="flex items-start gap-2">
               <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
-              <span>Vimśottarī daśā, rashifal, sky, match &amp; nakṣatra atlas</span>
+              <span>Phone &amp; desktop PNG downloads</span>
             </li>
             <li className="flex items-start gap-2">
               <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
-              <span>Local browser profiles — no card required</span>
+              <span>Daśā, rashifal, sky, match &amp; atlas</span>
             </li>
           </ul>
           <footer className="mt-6">
             <Link
               to="/chart"
-              className="block w-full rounded-xl border border-gold/30 bg-void/80 px-4 py-2.5 text-center text-sm font-medium text-bone transition hover:border-gold hover:text-gold"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-gold/30 bg-void/80 px-4 py-2.5 text-sm font-medium text-bone transition hover:border-gold hover:text-gold"
             >
               Open free chart
             </Link>
@@ -151,9 +182,9 @@ function PricingPage() {
 
         <article className="flex flex-col rounded-2xl border border-gold/30 bg-void/70 p-6">
           <header>
-            <p className="mono text-[10px] uppercase tracking-widest text-gold">Pay Per Wallpaper</p>
+            <p className="text-xs font-medium text-gold">One-time unlock</p>
             <h2 className="display mt-1 text-2xl text-bone">Single Wallpaper</h2>
-            <p className="mt-2 font-mono text-3xl text-gold">
+            <p className="mt-2 font-mono text-3xl tabular-nums text-gold">
               {DISPLAY_PRICES.standard}
               <span className="ml-2 font-sans text-xs text-mute">one-time</span>
             </p>
@@ -161,34 +192,65 @@ function PricingPage() {
           <ul className="mt-5 flex-1 space-y-2.5 text-sm text-mute">
             <li className="flex items-start gap-2">
               <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
-              <span>1 bespoke HD AI kundli wallpaper unlock</span>
+              <span>1 HD AI kundli wallpaper unlock</span>
             </li>
             <li className="flex items-start gap-2">
               <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
-              <span>Includes up to 2 style regenerations before unlock</span>
+              <span>Up to 2 style regenerations before unlock</span>
             </li>
             <li className="flex items-start gap-2">
               <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
-              <span>Permanent download &amp; share link in your gallery</span>
+              <span>Saved gallery &amp; shareable link</span>
             </li>
           </ul>
           <footer className="mt-6">
             <Link
-              to="/"
-              className="block w-full rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-center text-sm font-medium text-gold transition hover:bg-gold/20"
+              to="/chart"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-sm font-medium text-gold transition hover:bg-gold/20"
             >
-              Create &amp; unlock for {DISPLAY_PRICES.standard}
+              Create &amp; unlock ({DISPLAY_PRICES.standard})
+            </Link>
+          </footer>
+        </article>
+
+        <article className="flex flex-col rounded-2xl border border-gold/35 bg-gold/[0.04] p-6">
+          <header>
+            <p className="text-xs font-medium text-gold">Glassmorphism &amp; Yantra</p>
+            <h2 className="display mt-1 text-2xl text-bone">Child Glass &amp; Yantra</h2>
+            <p className="mt-2 font-mono text-3xl tabular-nums text-gold">
+              {DISPLAY_PRICES.child_glass}
+              <span className="ml-2 font-sans text-xs text-mute">one-time</span>
+            </p>
+          </header>
+          <ul className="mt-5 flex-1 space-y-2.5 text-sm text-mute">
+            <li className="flex items-start gap-2">
+              <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
+              <span>Dedicated frosted glassmorphism child artwork</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
+              <span>Exact Nāmakaraṇa syllable, nakshatra &amp; Navagraha strip</span>
+            </li>
+            <li className="flex items-start gap-2">
+              <Check size={16} className="mt-0.5 shrink-0 text-gold" aria-hidden="true" />
+              <span>Or choose Planetary Yantra with Devanagari mantra</span>
+            </li>
+          </ul>
+          <footer className="mt-6">
+            <Link
+              to="/child-wallpaper"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2.5 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold"
+            >
+              Create glassmorphism ({DISPLAY_PRICES.child_glass})
             </Link>
           </footer>
         </article>
       </section>
 
-      <section aria-label="Subscription plans" className="mt-10">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="display text-2xl text-bone">Monthly &amp; Annual Subscriptions</h2>
-          <p className="mono text-[10px] uppercase tracking-widest text-mute">
-            Cancel anytime via Razorpay
-          </p>
+      <section aria-label="Subscription plans" className="mt-14">
+        <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2 border-b border-gold/15 pb-3">
+          <h2 className="display text-2xl text-bone">Monthly &amp; Annual Plans</h2>
+          <p className="text-xs text-mute">No auto-debit surprises · Direct UPI QR</p>
         </div>
         <div className="grid gap-6 lg:grid-cols-3">
           {SUBSCRIPTION_DISPLAY_PLANS.map((plan) => {
@@ -199,24 +261,20 @@ function PricingPage() {
                 key={plan.id}
                 className={
                   isPopular
-                    ? "relative flex flex-col rounded-2xl border border-gold/50 bg-gold/[0.06] p-6 shadow-xl"
+                    ? "flex flex-col rounded-2xl border border-gold/50 bg-gold/[0.06] p-6 shadow-xl"
                     : "flex flex-col rounded-2xl border border-gold/20 bg-void/65 p-6"
                 }
               >
                 <header>
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="mono text-[10px] uppercase tracking-widest text-gold">
-                      {isCurrent ? "Active Plan" : isPopular ? "Best Value for Regulars" : "Subscription"}
-                    </p>
-                    {isPopular ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-gold/15 px-2.5 py-0.5 text-[10px] font-medium text-gold">
-                        <Sparkles size={11} aria-hidden="true" />
-                        Popular
-                      </span>
-                    ) : null}
-                  </div>
+                  <p className="text-xs font-medium text-gold">
+                    {isCurrent
+                      ? "Active plan"
+                      : isPopular
+                        ? "Most popular · Best for families & regulars"
+                        : "Subscription"}
+                  </p>
                   <h3 className="display mt-2 text-2xl text-bone">{plan.name}</h3>
-                  <p className="mt-2 font-mono text-3xl text-bone">{plan.price}</p>
+                  <p className="mt-2 font-mono text-3xl tabular-nums text-bone">{plan.price}</p>
                 </header>
                 <ul className="mt-5 flex-1 space-y-2.5 text-sm text-mute">
                   {plan.highlights.map((item) => (
@@ -230,7 +288,7 @@ function PricingPage() {
                   {isCurrent ? (
                     <Link
                       to="/account"
-                      className="block w-full rounded-xl border border-gold/40 bg-void/70 px-4 py-2.5 text-center text-sm font-medium text-gold transition hover:bg-gold/10"
+                      className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-gold/40 bg-void/70 px-4 py-2.5 text-sm font-medium text-gold transition hover:bg-gold/10"
                     >
                       Manage in Account
                     </Link>
@@ -252,10 +310,31 @@ function PricingPage() {
         </div>
       </section>
 
-      <footer className="mt-10 text-center text-xs text-mute">
-        All prices are in Indian Rupees (INR). One-time wallpapers and recurring subscriptions are
-        verified server-side with Razorpay HMAC signatures and webhooks.
-      </footer>
+      <section aria-label="Frequently asked questions" className="mx-auto mt-16 max-w-3xl">
+        <h2 className="display text-center text-2xl text-bone sm:text-3xl">
+          Frequently asked questions
+        </h2>
+        <div className="mt-6 divide-y divide-gold/15 border-y border-gold/15">
+          {PRICING_FAQS.map((item) => (
+            <details key={item.q} className="group py-4">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium text-bone sm:text-base [&::-webkit-details-marker]:hidden">
+                <span>{item.q}</span>
+                <ChevronDown
+                  size={16}
+                  className="shrink-0 text-gold transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p className="mt-2.5 max-w-2xl text-sm leading-relaxed text-mute">{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <p className="mt-10 text-center text-xs text-mute">
+        All prices are in Indian Rupees (INR). Payments go directly to our BharatPe UPI merchant
+        account with 0% gateway fee and webhook-ready auto-verification.
+      </p>
     </div>
   );
 }

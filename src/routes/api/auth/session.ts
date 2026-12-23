@@ -4,6 +4,11 @@ import { sessionState, type SessionInput } from "~/server/api-auth.server";
 export const Route = createFileRoute("/api/auth/session")({
   server: {
     handlers: {
+      GET: async () =>
+        new Response(JSON.stringify({ error: "Method not allowed. Use POST." }), {
+          status: 405,
+          headers: { "Content-Type": "application/json", Allow: "POST" },
+        }),
       POST: async ({ request }) => {
         try {
           const data: SessionInput = await request.json();

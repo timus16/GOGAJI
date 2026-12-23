@@ -12,7 +12,14 @@ interface LandingParams {
   initialPlace: string;
 }
 
-const NO_PARAMS: LandingParams = { name: "", subject: "self", autoGenerate: false, initialDate: "", initialTime: "", initialPlace: "" };
+const NO_PARAMS: LandingParams = {
+  name: "",
+  subject: "self",
+  autoGenerate: false,
+  initialDate: "",
+  initialTime: "",
+  initialPlace: "",
+};
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -25,7 +32,10 @@ function Home() {
     const search = new URLSearchParams(window.location.search);
     const name = (search.get("name") ?? "").trim();
     const subjectParam = search.get("for");
-    const subject = subjectParam === "child" || subjectParam === "girl" || subjectParam === "boy" ? "child" : "self";
+    const subject =
+      subjectParam === "child" || subjectParam === "girl" || subjectParam === "boy"
+        ? "child"
+        : "self";
     const autoGenerate = search.get("generate") === "1";
     const initialDate = search.get("date") ?? "";
     const initialTime = search.get("time") ?? "";
@@ -36,7 +46,7 @@ function Home() {
   return (
     <div className="min-h-dvh bg-[#0b0805] bg-[radial-gradient(120%_80%_at_50%_-10%,#2a1a0d_0%,#0b0805_60%)] text-neutral-100">
       <HeroNicheA />
-      <div className="pb-10 pt-12">
+      <section id="generator" aria-label="Birth chart and wallpaper studio" className="scroll-mt-20 pb-16 pt-12">
         <Generator
           initialName={params.name}
           subject={params.subject}
@@ -45,11 +55,7 @@ function Home() {
           initialTime={params.initialTime}
           initialPlace={params.initialPlace}
         />
-      </div>
-      <footer className="mx-auto max-w-6xl px-5 pb-14 text-center text-[0.7rem] leading-relaxed text-neutral-500">
-        Wallpapers are an honest derivation of the birth chart: nakshatra, pada, lagna, planetary positions and
-        the classical planetary yantra. Vedic content is compiled from standard jyotiṣa references.
-      </footer>
+      </section>
     </div>
   );
 }

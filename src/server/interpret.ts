@@ -330,7 +330,7 @@ export async function interpret(req: InterpretRequest): Promise<InterpretResult>
       buildReadingPrompt(sheet.text, req.focusAreas) +
       '\n\n' + scopeBlock +
       '\n\n' + SCOPE_INSTRUCTIONS[req.scope] +
-      ' Reason only from the chart facts above; never compute or correct any astronomical value.' + '\\n\\n' + tierInstruction(req.tier);
+      ' Reason only from the chart facts above; never compute or correct any astronomical value.' + '\n\n' + tierInstruction(req.tier);
     const reading = await withTimeout(geminiReading(prompt, req.keys?.gemini, undefined, INTERPRET_TIMEOUT_MS), INTERPRET_TIMEOUT_MS, 'interpretation');
     return { text: composeReadingText(reading), degraded: false };
   } catch {

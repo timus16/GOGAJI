@@ -14,7 +14,7 @@ function ChartPage() {
 
       <div className="mx-auto max-w-6xl px-4 md:px-8 py-8 md:py-16">
         <Reveal>
-          <Chapter index="01" title="Create Your Chart" sub="Enter your birth details to generate a precise Vedic birth chart and deterministic wallpaper. The chart maths runs entirely on your device." accent="text-gold" />
+          <Chapter as="h1" index="01" title="Create Your Chart" sub="Enter your birth details to generate a precise Vedic birth chart and deterministic wallpaper. The chart math runs entirely on your device." accent="text-gold" />
         </Reveal>
 
         {showGenerator && (
@@ -36,5 +36,16 @@ function ChartPage() {
 }
 
 export const Route = createFileRoute('/chart')({
+  head: () => ({
+    meta: [
+      { title: 'Create Vedic Birth Chart – Nakshatra Canvas' },
+      {
+        name: 'description',
+        content:
+          'Generate an accurate Vedic birth chart with Lāhiri ayanāṃśa, nakshatra pada, lagna, yantra square, and downloadable phone or desktop wallpaper.',
+      },
+    ],
+    links: [{ rel: 'canonical', href: 'https://nakshatra-canvas.timus1666.workers.dev/chart' }],
+  }),
   component: ChartPage,
 });

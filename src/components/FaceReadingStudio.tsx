@@ -3,8 +3,10 @@ import type { FaceLandmarker } from "@mediapipe/tasks-vision";
 import Starfield from "~/components/Starfield";
 import { Reveal, Tag } from "~/lib/ui";
 import { readFace, type FaceReading } from "~/lib/face-analysis";
+import { GRAHAS, RASHIS } from "~/content/vedic-mapping";
+import { useChart } from "~/components/ChartProvider";
 
-const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0/wasm";
+const WASM_PATH = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
 const FACE_MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const WASM_TIMEOUT_MS = 10_000;
 const AMBER = "rounded border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100";
@@ -21,6 +23,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 export function FaceReadingStudio() {
+  const { chart: userChart } = useChart();
   const [adult, setAdult] = useState(false);
   const [streaming, setStreaming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -196,10 +199,12 @@ export function FaceReadingStudio() {
         body: JSON.stringify({
           scope: "face",
           context: {
-            dominantSign: reading.dominant.sign,
-            zone: reading.dominant.zone,
-            traits: reading.dominant.traits,
-            features: reading.features.map((feature) => ({ label: feature.label, value: feature.value, reading: feature.reading })),
+            face: {
+              dominantSign: reading.dominant.sign,
+              zone: reading.dominant.zone,
+              traits: reading.dominant.traits,
+              features: reading.features.map((feature) => ({ label: feature.label, value: feature.value, reading: feature.reading })),
+            },
           },
         }),
       });
@@ -304,24 +309,53 @@ export function FaceReadingStudio() {
               <>
                 <Reveal>
                   <div className="panel p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="mono text-[10px] uppercase tracking-[0.22em] text-mute">Closest match</p>
-                      <Tag tone="gold">{title(reading.dominant.sign)}</Tag>
-                    </div>
-                    <p className="mt-2 display text-xl font-semibold text-bone">
-                      {title(reading.dominant.sign)} - {reading.dominant.zone}
-                    </p>
-                    <ul className="mt-3 space-y-1 text-sm text-mute">
-                      {reading.dominant.traits.map((trait) => (
-                        <li key={trait}>{trait}</li>
-                      ))}
-                    </ul>
-                    {reading.runnerUp ? (
-                      <p className="mt-3 text-xs text-mute">
-                        Runner-up: {title(reading.runnerUp.sign)} ({reading.runnerUp.zone})
-                      </p>
-                    ) : null}
-                    <p className="mt-3 text-sm leading-6 text-bone">{reading.summary}</p>
+                    {(() => {
+                      const rashi = RASHIS.find(
+                        (r) => r.english.toLowerCase() === reading.dominant.sign.toLowerCase(),
+                      );
+                      const lord = rashi ? GRAHAS[rashi.lord] : null;
+                      const matchesLagna =
+                        Boolean(userChart && rashi) &&
+                        RASHIS[userChart!.lagna.signIndex]?.english.toLowerCase() ===
+                          reading.dominant.sign.toLowerCase();
+                      const matchesMoon =
+                        Boolean(userChart && rashi) &&
+                        RASHIS[userChart!.moonSign]?.english.toLowerCase() ===
+                          reading.dominant.sign.toLowerCase();
+                      return (
+                        <>
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <p className="mono text-[10px] uppercase tracking-[0.22em] text-mute">
+                              Samudrika Śāstra match
+                            </p>
+                            <Tag tone="gold">
+                              {rashi ? `${rashi.name} (${rashi.devanagari})` : title(reading.dominant.sign)}
+                            </Tag>
+                          </div>
+                          <p className="mt-2 display text-xl font-semibold text-bone">
+                            {title(reading.dominant.sign)} — {reading.dominant.zone}
+                          </p>
+                          {rashi && lord ? (
+                            <p className="mt-1 text-xs text-gold">
+                              Ruling Graha: {lord.name} ({lord.devanagari})
+                              {matchesLagna ? " · Matches your Birth Lagna" : ""}
+                              {matchesMoon ? " · Matches your Moon Rāśi" : ""}
+                            </p>
+                          ) : null}
+                          <ul className="mt-3 space-y-1 text-sm text-mute">
+                            {reading.dominant.traits.map((trait) => (
+                              <li key={trait}>{trait}</li>
+                            ))}
+                          </ul>
+                          {reading.runnerUp ? (
+                            <p className="mt-3 text-xs text-mute">
+                              Runner-up: {title(reading.runnerUp.sign)} ({reading.runnerUp.zone})
+                            </p>
+                          ) : null}
+                          <p className="mt-3 text-sm leading-6 text-bone">{reading.summary}</p>
+                        </>
+                      );
+                    })()}
                   </div>
                 </Reveal>
 

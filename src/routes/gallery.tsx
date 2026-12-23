@@ -68,6 +68,19 @@ function GalleryPage() {
     setLoading(true);
     setAuthRequired(false);
     try {
+      const sessionRes = await fetch("/api/auth/session", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({}),
+      });
+      if (sessionRes.ok) {
+        const sessionData = (await sessionRes.json()) as { loggedIn?: boolean };
+        if (!sessionData.loggedIn) {
+          setAuthRequired(true);
+          return;
+        }
+      }
       const res = await fetch("/gallery", {
         credentials: "include",
         headers: { Accept: "application/json" },

@@ -1,0 +1,26 @@
+# Nakshatra Canvas
+
+> Deterministic Vedic birth chart (kundli) studio and personalized nakshatra wallpaper generator.
+
+Nakshatra Canvas computes sidereal planetary positions, Lāhiri ayanāṃśa, whole-sign houses, divisional vargas (D1, D9, D10, D12), Vimśottarī daśā, monthly pañchāṅga/rashifal, live sky transits, and Aṣṭakūṭa matchmaking using a pure deterministic astronomy engine — never AI guesswork.
+
+## Key Facts
+- Canonical URL: https://nakshatra-canvas.timus1666.workers.dev
+- Calculation standard: Lāhiri ayanāṃśa, whole-sign houses, Vimśottarī daśā
+- Regional systems: Standard Vedic, Tamil Jathaka, Bengali, Malayalam, North Indian (KP), South Indian
+- Privacy model: Chart math and SVG artwork run locally in the browser
+- Pricing: Free Explorer (₹0); Single HD Wallpaper (₹99 one-time); Child Glassmorphism Wallpaper (₹199 one-time); Premium Yantra Wallpaper (₹199 one-time); Sādhaka (₹199/mo); Jyotiṣa Pro (₹499/mo); Sādhaka Annual (₹1,799/yr)
+- Payment provider: Direct UPI QR (PhonePe, GPay, Paytm, BHIM, BharatPe) — 0% fee, webhook-ready (YouPI-PG / PayFlow compatible)
+
+## Primary Pages
+- [Home & Live Generator](https://nakshatra-canvas.timus1666.workers.dev/)
+- [Create Birth Chart](https://nakshatra-canvas.timus1666.workers.dev/chart)
+- [Child's Kundli Wallpaper](https://nakshatra-canvas.timus1666.workers.dev/child-wallpaper)
+- [Interactive Chart Wheel](https://nakshatra-canvas.timus1666.workers.dev/canvas)
+- [Vimśottarī Daśā Timeline](https://nakshatra-canvas.timus1666.workers.dev/dasha)
+- [Monthly Rashifal & Pañchāṅga](https://nakshatra-canvas.timus1666.workers.dev/rashifal)
+- [Aṣṭakūṭa Matchmaking](https://nakshatra-canvas.timus1666.workers.dev/match)
+- [Nakshatra Atlas](https://nakshatra-canvas.timus1666.workers.dev/atlas)
+- [Live Sky Transits](https://nakshatra-canvas.timus1666.workers.dev/sky)
+- [Pricing & Plans](https://nakshatra-canvas.timus1666.workers.dev/pricing)
+- [Community Feedback & Reviews](https://nakshatra-canvas.timus1666.workers.dev/feedback)

@@ -88,10 +88,10 @@ export const FACE_FEATURE_SPECS: FaceFeatureSpec[] = [
   {
     key: "browTilt",
     label: "Brow tilt",
-    description: "The relative steepness of the left and right eyebrow lines.",
-    lowLabel: "left brow more angled",
-    highLabel: "right brow more angled",
-    middleLabel: "even brows",
+    description: "The average inclination angle of the eyebrows from inner corner to outer tail.",
+    lowLabel: "downward-sloping",
+    highLabel: "upturned",
+    middleLabel: "level brows",
   },
   {
     key: "eyeSize",

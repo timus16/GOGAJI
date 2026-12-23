@@ -53,21 +53,24 @@ export function Chapter({
   title,
   sub,
   accent = 'text-gold',
+  as = 'h2',
 }: {
   index: string;
   title: string;
   sub?: string;
   accent?: string;
+  as?: 'h1' | 'h2';
 }) {
+  const Heading = as;
   return (
     <div className="mb-8 md:mb-12">
       <div className="flex items-center gap-4 md:gap-6">
         <span className={cx('mono text-[10px] md:text-xs tracking-cinema', accent)}>{index}</span>
         <span className="h-px flex-1 bg-gradient-to-r from-gold/40 via-gold/10 to-transparent" />
       </div>
-      <h2 className="display mt-4 text-2xl sm:text-3xl md:text-5xl font-semibold uppercase">
+      <Heading className="display mt-4 text-balance text-2xl sm:text-3xl md:text-5xl font-semibold">
         {title}
-      </h2>
+      </Heading>
       {sub && <p className="mt-3 max-w-2xl text-sm md:text-base text-mute leading-relaxed">{sub}</p>}
     </div>
   );

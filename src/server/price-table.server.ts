@@ -4,7 +4,7 @@ export interface PriceEntry {
 }
 
 export const WALLPAPER_PRICE: PriceEntry = {
-  amount: 10100,
+  amount: 9900,
   currency: "INR",
 };
 
@@ -13,9 +13,16 @@ export const YANTRA_WALLPAPER_PRICE: PriceEntry = {
   currency: "INR",
 };
 
-export const MIN_RAZORPAY_ORDER_AMOUNT = 100;
+export const CHILD_GLASS_WALLPAPER_PRICE: PriceEntry = {
+  amount: 19900,
+  currency: "INR",
+};
 
-export type WallpaperSku = "standard" | "yantra";
+export const MIN_RAZORPAY_ORDER_AMOUNT = 100;
+export const DEFAULT_UPI_MERCHANT_VPA = "BHARATPE.9G0Q0D1J2B475837@unitype";
+export const DEFAULT_UPI_MERCHANT_NAME = "Nakshatra Canvas";
+
+export type WallpaperSku = "standard" | "yantra" | "child_glass";
 
 export type SubscriptionPlanId = "sadhaka_monthly" | "pro_monthly" | "sadhaka_yearly";
 
@@ -77,7 +84,7 @@ export function wallpaperPrice(_request?: PriceRequest): PriceEntry {
 }
 
 export function isKnownSku(value: unknown): value is WallpaperSku {
-  return value === "standard" || value === "yantra";
+  return value === "standard" || value === "yantra" || value === "child_glass";
 }
 
 export function isKnownSubscriptionPlan(value: unknown): value is SubscriptionPlanId {
@@ -91,6 +98,9 @@ export function isKnownSubscriptionPlan(value: unknown): value is SubscriptionPl
 export function wallpaperPriceForSku(sku: unknown): PriceEntry {
   if (sku === "yantra") {
     return { amount: YANTRA_WALLPAPER_PRICE.amount, currency: YANTRA_WALLPAPER_PRICE.currency };
+  }
+  if (sku === "child_glass") {
+    return { amount: CHILD_GLASS_WALLPAPER_PRICE.amount, currency: CHILD_GLASS_WALLPAPER_PRICE.currency };
   }
   return { amount: WALLPAPER_PRICE.amount, currency: WALLPAPER_PRICE.currency };
 }

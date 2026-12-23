@@ -258,7 +258,7 @@ export async function enforceQuota(
         const label = kind === "wallpaper" ? "AI wallpaper" : "AI reading";
         return {
           allowed: false,
-          reason: `Monthly ${label} quota reached. Upgrade your plan or purchase a single wallpaper for ₹101.`,
+          reason: `Monthly ${label} quota reached. Upgrade your plan or purchase a single wallpaper for ₹99.`,
           result: {
             used: limit,
             limit,
