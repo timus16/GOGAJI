@@ -18,11 +18,26 @@ export const CHILD_GLASS_WALLPAPER_PRICE: PriceEntry = {
   currency: "INR",
 };
 
+export const DEITY_MANTRA_WALLPAPER_PRICE: PriceEntry = {
+  amount: 19900,
+  currency: "INR",
+};
+
+export const REGIONAL_PACK_PRICE: PriceEntry = {
+  amount: 29900,
+  currency: "INR",
+};
+
 export const MIN_RAZORPAY_ORDER_AMOUNT = 100;
 export const DEFAULT_UPI_MERCHANT_VPA = "BHARATPE.9G0Q0D1J2B475837@unitype";
 export const DEFAULT_UPI_MERCHANT_NAME = "Nakshatra Canvas";
 
-export type WallpaperSku = "standard" | "yantra" | "child_glass";
+export type WallpaperSku =
+  | "standard"
+  | "yantra"
+  | "child_glass"
+  | "deity_mantra"
+  | "regional_pack";
 
 export type SubscriptionPlanId = "sadhaka_monthly" | "pro_monthly" | "sadhaka_yearly";
 
@@ -84,7 +99,13 @@ export function wallpaperPrice(_request?: PriceRequest): PriceEntry {
 }
 
 export function isKnownSku(value: unknown): value is WallpaperSku {
-  return value === "standard" || value === "yantra" || value === "child_glass";
+  return (
+    value === "standard" ||
+    value === "yantra" ||
+    value === "child_glass" ||
+    value === "deity_mantra" ||
+    value === "regional_pack"
+  );
 }
 
 export function isKnownSubscriptionPlan(value: unknown): value is SubscriptionPlanId {
@@ -101,6 +122,12 @@ export function wallpaperPriceForSku(sku: unknown): PriceEntry {
   }
   if (sku === "child_glass") {
     return { amount: CHILD_GLASS_WALLPAPER_PRICE.amount, currency: CHILD_GLASS_WALLPAPER_PRICE.currency };
+  }
+  if (sku === "deity_mantra") {
+    return { amount: DEITY_MANTRA_WALLPAPER_PRICE.amount, currency: DEITY_MANTRA_WALLPAPER_PRICE.currency };
+  }
+  if (sku === "regional_pack") {
+    return { amount: REGIONAL_PACK_PRICE.amount, currency: REGIONAL_PACK_PRICE.currency };
   }
   return { amount: WALLPAPER_PRICE.amount, currency: WALLPAPER_PRICE.currency };
 }
@@ -126,3 +153,54 @@ export function razorpayPlanIdEnvKey(planId: SubscriptionPlanId): string {
       return "RAZORPAY_PLAN_SADHAKA_YEARLY";
   }
 }
+
+export type WalletPackId = "starter_29" | "sadhaka_49" | "deep_99";
+
+export interface WalletPack {
+  id: WalletPackId;
+  name: string;
+  amount: number;
+  amountRupees: number;
+  currency: "INR";
+  credits: number;
+  description: string;
+}
+
+export const WALLET_PACKS: Record<WalletPackId, WalletPack> = {
+  starter_29: {
+    id: "starter_29",
+    name: "Quick Ask",
+    amount: 2900,
+    amountRupees: 29,
+    currency: "INR",
+    credits: 5,
+    description: "5 AI Jyotiṣa chat credits with persistent chart memory.",
+  },
+  sadhaka_49: {
+    id: "sadhaka_49",
+    name: "Chart Clarity",
+    amount: 4900,
+    amountRupees: 49,
+    currency: "INR",
+    credits: 12,
+    description: "12 AI Jyotiṣa chat credits with chart memory & Hinglish support.",
+  },
+  deep_99: {
+    id: "deep_99",
+    name: "Deep Jyotiṣa",
+    amount: 9900,
+    amountRupees: 99,
+    currency: "INR",
+    credits: 30,
+    description: "30 AI Jyotiṣa chat credits for families and ongoing timing questions.",
+  },
+};
+
+export function isKnownWalletPack(value: unknown): value is WalletPackId {
+  return value === "starter_29" || value === "sadhaka_49" || value === "deep_99";
+}
+
+export function walletPackForId(packId: unknown): WalletPack | null {
+  return isKnownWalletPack(packId) ? WALLET_PACKS[packId] : null;
+}
+

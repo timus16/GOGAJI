@@ -213,19 +213,23 @@ body.vignette::before {
   background-image: radial-gradient(ellipse at 50% 45%, transparent 40%, rgba(4, 6, 11, 0.55) 85%, rgba(4, 6, 11, 0.9) 100%);
 }
 
-/* ---------- Letterbox Bars (agon-agent) ---------- */
+/* ---------- Letterbox Bars ---------- */
 .letterbox {
   position: fixed;
   left: 0;
   right: 0;
-  height: 3.2vh;
+  height: 0;
   background: #000;
-  z-index: 50;
+  z-index: 5;
   pointer-events: none;
   transition: height 0.7s cubic-bezier(0.7, 0, 0.3, 1);
 }
 .letterbox-top { top: 0; }
 .letterbox-bottom { bottom: 0; }
+
+html, body {
+  color-scheme: dark;
+}
 
 /* ---------- Type Utilities ---------- */
 .display {

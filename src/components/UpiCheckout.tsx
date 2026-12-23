@@ -4,7 +4,7 @@ import QRCode from "qrcode";
 import { api } from "~/lib/api-client";
 import { DISPLAY_PRICES } from "~/lib/pricing";
 
-export type CheckoutSku = "standard" | "yantra" | "child_glass";
+export type CheckoutSku = "standard" | "yantra" | "child_glass" | "deity_mantra" | "regional_pack";
 
 export interface CheckoutPurchase {
   chartSummary: string;

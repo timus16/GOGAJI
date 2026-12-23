@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Check, ChevronDown } from "lucide-react";
-import { DISPLAY_PRICES, SUBSCRIPTION_DISPLAY_PLANS } from "~/lib/pricing";
+import {
+  DISPLAY_PRICES,
+  SUBSCRIPTION_DISPLAY_PLANS,
+  WALLET_PACK_DISPLAY_LIST,
+} from "~/lib/pricing";
 import { SubscriptionCheckout } from "~/components/SubscriptionCheckout";
+import { useLanguage } from "~/components/LanguageProvider";
 
 interface ActiveSubscriptionInfo {
   planId: string;
@@ -71,6 +76,7 @@ function formatDate(iso: string | null): string {
 }
 
 function PricingPage() {
+  const { t } = useLanguage();
   const [status, setStatus] = useState<SubscriptionStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -102,10 +108,10 @@ function PricingPage() {
     <div className="mx-auto max-w-6xl px-4 py-10 md:px-8 md:py-16">
       <header className="mx-auto max-w-3xl text-center">
         <p className="text-xs font-medium tracking-wide text-gold">
-          Simple INR pricing · Direct UPI QR (0% gateway fee)
+          {t("pricing.eyebrow")}
         </p>
-        <h1 className="display mt-3 text-balance text-3xl tracking-tight text-bone sm:text-5xl">
-          Start free, pay only for HD artwork
+        <h1 className="display mt-2 text-balance text-2xl tracking-tight text-bone sm:text-4xl">
+          {t("pricing.title")}
         </h1>
         <p className="mt-4 text-base leading-relaxed text-mute">
           Accurate SVG kundli charts, Vimśottarī daśā, rashifal, live sky transits, matchmaking, and
@@ -245,6 +251,116 @@ function PricingPage() {
             </Link>
           </footer>
         </article>
+      </section>
+
+      <section aria-label="Specialised devotional and regional editions" className="mt-6 grid gap-6 md:grid-cols-2">
+        <article className="flex flex-col rounded-2xl border border-gold/30 bg-white/[0.02] p-6">
+          <header>
+            <p className="text-xs font-medium text-gold">Free preview · Pay only to download</p>
+            <h2 className="display mt-1 text-2xl text-bone">Deity &amp; Bīja Mantra Wallpaper</h2>
+            <p className="mt-2 font-mono text-3xl tabular-nums text-gold">
+              {DISPLAY_PRICES.deity_mantra}
+              <span className="ml-2 font-sans text-xs text-mute">HD download</span>
+            </p>
+          </header>
+          <p className="mt-3 flex-1 text-sm leading-relaxed text-mute">
+            Gilded Tanjore temple-frame devotional painting matched deterministically to your birth
+            chart, active daśā, and life concern — with crisp Devanagari &amp; Roman Bīja Mantra plaque.
+          </p>
+          <footer className="mt-5">
+            <Link
+              to="/deity-wallpaper"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-gold/40 bg-gold/10 px-4 py-2.5 text-sm font-medium text-gold transition hover:bg-gold/20"
+            >
+              Generate free preview →
+            </Link>
+          </footer>
+        </article>
+
+        <article className="flex flex-col rounded-2xl border border-gold/35 bg-gold/[0.04] p-6">
+          <header>
+            <p className="text-xs font-medium text-gold">28 States &amp; 8 UTs · Native Scripts</p>
+            <h2 className="display mt-1 text-2xl text-bone">Regional Vedic Calculation Pack</h2>
+            <p className="mt-2 font-mono text-3xl tabular-nums text-gold">
+              {DISPLAY_PRICES.regional_pack}
+              <span className="ml-2 font-sans text-xs text-mute">one-time</span>
+            </p>
+          </header>
+          <p className="mt-3 flex-1 text-sm leading-relaxed text-mute">
+            Real state-authentic amānta/pūrṇimānta lunar month, Śaka/Vikram year rollover,
+            native-script Rāśi &amp; Nakṣatra charts (Tamil, Malayalam, Bengali, Telugu, Kannada,
+            Marathi, Gujarati, Hindi, Odia, Punjabi, Assamese), and full regional report download.
+          </p>
+          <footer className="mt-5">
+            <Link
+              to="/regional"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2.5 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold"
+            >
+              Explore regional studio ({DISPLAY_PRICES.regional_pack})
+            </Link>
+          </footer>
+        </article>
+      </section>
+
+      <section aria-label="AI Jyotiṣa Credit Wallet packs" className="mt-14">
+        <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2 border-b border-gold/15 pb-3">
+          <div>
+            <h2 className="display text-2xl text-bone">AI Jyotiṣa Credit Wallet</h2>
+            <p className="mt-1 text-xs text-mute">
+              Pay-per-question chart-memory chat in English, Hinglish, or हिंदी · 1 credit per reply ·
+              Auto-refunded if AI is offline
+            </p>
+          </div>
+          <Link
+            to="/jyotisha-chat"
+            className="text-xs font-medium text-gold underline-offset-4 hover:underline"
+          >
+            Open Jyotiṣa Chat (5 free starter credits) →
+          </Link>
+        </div>
+        <div className="grid gap-5 md:grid-cols-3">
+          {WALLET_PACK_DISPLAY_LIST.map((pack) => {
+            const featured = Boolean(pack.featured);
+            return (
+              <article
+                key={pack.id}
+                className={
+                  featured
+                    ? "flex flex-col rounded-2xl border border-gold/45 bg-gold/[0.06] p-5"
+                    : "flex flex-col rounded-2xl border border-gold/20 bg-void/65 p-5"
+                }
+              >
+                <header>
+                  <p className="text-xs font-medium text-gold">
+                    {featured ? "Most popular · Best per-question value" : "Pay-as-you-go pack"}
+                  </p>
+                  <h3 className="display mt-1.5 text-xl text-bone">{pack.name}</h3>
+                  <div className="mt-2 flex items-baseline gap-2">
+                    <span className="font-mono text-3xl tabular-nums text-bone">
+                      {pack.price}
+                    </span>
+                    <span className="text-xs text-mute">
+                      {pack.credits} credits ({pack.perQuestion})
+                    </span>
+                  </div>
+                </header>
+                <p className="mt-3 flex-1 text-sm leading-relaxed text-mute">{pack.tagline}</p>
+                <footer className="mt-5">
+                  <Link
+                    to="/jyotisha-chat"
+                    className={
+                      featured
+                        ? "flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-gold to-gold-deep px-4 py-2.5 text-sm font-semibold text-void transition hover:from-gold-light hover:to-gold"
+                        : "flex min-h-[44px] w-full items-center justify-center rounded-xl border border-gold/35 bg-void/80 px-4 py-2.5 text-sm font-medium text-bone transition hover:border-gold hover:text-gold"
+                    }
+                  >
+                    Top up in Jyotiṣa Chat
+                  </Link>
+                </footer>
+              </article>
+            );
+          })}
+        </div>
       </section>
 
       <section aria-label="Subscription plans" className="mt-14">

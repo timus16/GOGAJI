@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import crypto from "crypto";
-import { settleWallpaperPayment } from "~/server/db";
+import { settleWalletOrder, settleWallpaperPayment } from "~/server/db";
 import { isKnownSku, wallpaperPriceForSku, type WallpaperSku } from "~/server/price-table.server";
 import { getKey } from "~/lib/env";
 import { syncedEnv } from "~/server/env-sync";
@@ -100,11 +100,12 @@ export const Route = createFileRoute("/api/payment/upi/webhook")({
             (isRecord(payload.metadata) ? payload.metadata.sku : undefined);
           const sku: WallpaperSku = isKnownSku(rawSku) ? rawSku : "standard";
 
-          if (!providerRef || !wallpaperId || !userId) {
-            return json({ ok: false, error: "Missing required order identifiers" }, 400);
-          }
-
-          const expected = wallpaperPriceForSku(sku);
+          const orderRef =
+            (typeof payload.orderRef === "string" && payload.orderRef.trim()) ||
+            (typeof payload.tr === "string" && payload.tr.trim()) ||
+            "";
+          const orderType =
+            typeof payload.orderType === "string" ? payload.orderType.toLowerCase() : "";
           const reportedPaise =
             typeof payload.amountPaise === "number"
               ? payload.amountPaise
@@ -113,6 +114,28 @@ export const Route = createFileRoute("/api/payment/upi/webhook")({
                   ? Math.round(payload.amount)
                   : Math.round(payload.amount * 100)
                 : null;
+
+          if (orderRef && (orderType === "wallet_topup" || orderRef.toUpperCase().startsWith("NCW"))) {
+            const walletSettled = await settleWalletOrder({
+              orderRef,
+              providerRef: providerRef ? `upi_${providerRef}` : `upi_${orderRef}`,
+              status: status === "failed" ? "failed" : "paid",
+              reportedPaise,
+            });
+            if (!walletSettled.ok) {
+              return json({ ok: false, error: "Could not settle wallet top-up" }, 500);
+            }
+            if (walletSettled.value === "amount_mismatch") {
+              return json({ ok: false, error: "Amount mismatch" }, 400);
+            }
+            return json({ ok: true, orderType: "wallet_topup", outcome: walletSettled.value }, 200);
+          }
+
+          if (!providerRef || !wallpaperId || !userId) {
+            return json({ ok: false, error: "Missing required order identifiers" }, 400);
+          }
+
+          const expected = wallpaperPriceForSku(sku);
           if (reportedPaise !== null && reportedPaise < expected.amount) {
             return json({ ok: false, error: "Amount mismatch" }, 400);
           }

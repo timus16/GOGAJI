@@ -6,8 +6,10 @@ import {
 } from '@tanstack/react-router';
 import appCss from '~/styles/app.css?url';
 import '~/styles/motion.css';
-import { Nav, Footer } from '~/components/Chrome';
+import { Nav, Footer, RegionalModeBar } from '~/components/Chrome';
 import { ChartProvider } from '~/components/ChartProvider';
+import { RegionalProvider } from '~/components/RegionalProvider';
+import { LanguageProvider } from '~/components/LanguageProvider';
 import { MotionProvider } from '~/components/MotionPreference';
 import { StudioErrorBoundary } from '~/components/StudioErrorBoundary';
 import { ToastContainer } from '~/components/ui/Toast';
@@ -67,6 +69,18 @@ const SCHEMA_JSON_LD = JSON.stringify({
           '@type': 'Offer',
           name: 'Premium Yantra Wallpaper',
           price: '199',
+          priceCurrency: 'INR',
+        },
+        {
+          '@type': 'Offer',
+          name: 'Deity & Bija Mantra Wallpaper',
+          price: '199',
+          priceCurrency: 'INR',
+        },
+        {
+          '@type': 'Offer',
+          name: 'Regional Vedic Calculation Pack',
+          price: '299',
           priceCurrency: 'INR',
         },
       ],
@@ -150,7 +164,7 @@ const RootRoute = createRootRoute({
       {
         rel: 'icon',
         type: 'image/svg+xml',
-        href: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke='%23c9a227' stroke-width='2.5'%3E%3Ccircle cx='24' cy='24' r='20'/%3E%3Cpath d='M24 8v16M24 24l6 4'/%3E%3Ccircle cx='24' cy='24' r='6'/%3E%3C/svg%3E",
+        href: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%23e8c06a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect width='32' height='32' rx='7' fill='%2306080f' stroke='none'/%3E%3Cline x1='16' y1='6.5' x2='16' y2='25.5'/%3E%3Cpath d='M10.5 9.5 C10.5 14 13.5 15.2 16 15.2 C18.5 15.2 21.5 14 21.5 9.5'/%3E%3Cpath d='M12.2 20.5 C14 19.6 18 19.6 19.8 20.5 L12.2 24.5 C14 23.6 18 23.6 19.8 24.5 Z' stroke-width='1.3'/%3E%3Ccircle cx='16' cy='16' r='1.4' fill='%23fff0be' stroke='none'/%3E%3C/svg%3E",
       },
       { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
       {
@@ -177,24 +191,29 @@ const RootRoute = createRootRoute({
           Skip to main content
         </a>
         <MotionProvider>
-          <ChartProvider>
-            <div className="letterbox letterbox-top" aria-hidden="true" />
-            <div className="letterbox letterbox-bottom" aria-hidden="true" />
+          <LanguageProvider>
+            <RegionalProvider>
+              <ChartProvider>
+                <div className="letterbox letterbox-top" aria-hidden="true" />
+                <div className="letterbox letterbox-bottom" aria-hidden="true" />
 
-            <Nav />
+                <Nav />
 
-            <main id="main-content" className="relative z-10 pt-16 pb-20 md:pt-20 md:pb-28">
-              <StudioErrorBoundary fallback={<div className="panel p-6 text-center"><p>Page failed to load. <button onClick={() => window.location.reload()}>Refresh</button></p></div>}>
-                <Outlet />
-              </StudioErrorBoundary>
-            </main>
+                <main id="main-content" className="relative z-10 pt-16 pb-20 md:pt-20 md:pb-28">
+                  <RegionalModeBar />
+                  <StudioErrorBoundary fallback={<div className="panel p-6 text-center"><p>Page failed to load. <button onClick={() => window.location.reload()}>Refresh</button></p></div>}>
+                    <Outlet />
+                  </StudioErrorBoundary>
+                </main>
 
-            <Footer />
+                <Footer />
 
-            <Scripts />
+                <Scripts />
 
-            <ToastContainer />
-          </ChartProvider>
+                <ToastContainer />
+              </ChartProvider>
+            </RegionalProvider>
+          </LanguageProvider>
         </MotionProvider>
       </body>
     </html>

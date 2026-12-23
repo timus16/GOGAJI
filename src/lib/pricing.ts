@@ -2,6 +2,8 @@ export const DISPLAY_PRICES = {
   standard: "₹99",
   yantra: "₹199",
   child_glass: "₹199",
+  deity_mantra: "₹199",
+  regional_pack: "₹299",
 } as const;
 
 export const SUBSCRIPTION_DISPLAY_PLANS = [
@@ -42,3 +44,37 @@ export const SUBSCRIPTION_DISPLAY_PLANS = [
     ],
   },
 ] as const;
+
+export const WALLET_PACK_DISPLAY_LIST = [
+  {
+    id: "starter_29",
+    name: "Quick Ask",
+    price: "₹29",
+    amountRupees: 29,
+    credits: 5,
+    perQuestion: "₹5.80 / question",
+    tagline: "Try follow-up readings on your chart",
+    featured: false,
+  },
+  {
+    id: "sadhaka_49",
+    name: "Chart Clarity",
+    price: "₹49",
+    amountRupees: 49,
+    credits: 12,
+    perQuestion: "₹4.08 / question",
+    tagline: "Best value for career, love & daśā chats",
+    featured: true,
+  },
+  {
+    id: "deep_99",
+    name: "Deep Jyotiṣa",
+    price: "₹99",
+    amountRupees: 99,
+    credits: 30,
+    perQuestion: "₹3.30 / question",
+    tagline: "For families & ongoing monthly guidance",
+    featured: false,
+  },
+] as const;
+

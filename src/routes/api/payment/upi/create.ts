@@ -204,7 +204,11 @@ export const Route = createFileRoute("/api/payment/upi/create")({
               ? "Child Glassmorphism Wallpaper"
               : sku === "yantra"
                 ? "Premium Yantra Wallpaper"
-                : "HD Vedic Wallpaper";
+                : sku === "deity_mantra"
+                  ? "Deity Bija Mantra Wallpaper"
+                  : sku === "regional_pack"
+                    ? "Regional Vedic Calculation Pack"
+                    : "HD Vedic Wallpaper";
           const upiUri = buildUpiIntentUri({
             vpa: merchant.vpa,
             name: merchant.name,

@@ -9,13 +9,16 @@ Nakshatra Canvas computes sidereal planetary positions, Lāhiri ayanāṃśa, wh
 - Calculation standard: Lāhiri ayanāṃśa, whole-sign houses, Vimśottarī daśā
 - Regional systems: Standard Vedic, Tamil Jathaka, Bengali, Malayalam, North Indian (KP), South Indian
 - Privacy model: Chart math and SVG artwork run locally in the browser
-- Pricing: Free Explorer (₹0); Single HD Wallpaper (₹99 one-time); Child Glassmorphism Wallpaper (₹199 one-time); Premium Yantra Wallpaper (₹199 one-time); Sādhaka (₹199/mo); Jyotiṣa Pro (₹499/mo); Sādhaka Annual (₹1,799/yr)
+- Pricing: Free Explorer (₹0); AI Jyotiṣa Credit Wallet (₹29 for 5 credits, ₹49 for 12 credits, ₹99 for 30 credits); Single HD Wallpaper (₹99 one-time); Child Glassmorphism Wallpaper (₹199 one-time); Premium Yantra Wallpaper (₹199 one-time); Deity & Bīja Mantra Wallpaper (₹199 HD download, free preview); Regional Vedic Calculation Pack (₹299 one-time); Sādhaka (₹199/mo); Jyotiṣa Pro (₹499/mo); Sādhaka Annual (₹1,799/yr)
 - Payment provider: Direct UPI QR (PhonePe, GPay, Paytm, BHIM, BharatPe) — 0% fee, webhook-ready (YouPI-PG / PayFlow compatible)
 
 ## Primary Pages
 - [Home & Live Generator](https://nakshatra-canvas.timus1666.workers.dev/)
 - [Create Birth Chart](https://nakshatra-canvas.timus1666.workers.dev/chart)
 - [Child's Kundli Wallpaper](https://nakshatra-canvas.timus1666.workers.dev/child-wallpaper)
+- [AI Jyotiṣa Chat (Chart Memory)](https://nakshatra-canvas.timus1666.workers.dev/jyotisha-chat)
+- [Deity & Bīja Mantra Wallpaper Studio](https://nakshatra-canvas.timus1666.workers.dev/deity-wallpaper)
+- [Pan-India Regional Vedic Astrology](https://nakshatra-canvas.timus1666.workers.dev/regional)
 - [Interactive Chart Wheel](https://nakshatra-canvas.timus1666.workers.dev/canvas)
 - [Vimśottarī Daśā Timeline](https://nakshatra-canvas.timus1666.workers.dev/dasha)
 - [Monthly Rashifal & Pañchāṅga](https://nakshatra-canvas.timus1666.workers.dev/rashifal)
